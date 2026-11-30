@@ -57,3 +57,4 @@ archive/
 backup-yacu-navigation/
 *.bak
 *.backup.txt
+backup-*.sql

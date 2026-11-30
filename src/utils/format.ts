@@ -74,3 +74,5 @@ export function formatMemberSince(iso: string): string {
   if (Number.isNaN(date.getTime())) return '';
   return `Membre depuis ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
+
+

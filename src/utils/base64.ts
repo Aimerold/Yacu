@@ -33,3 +33,4 @@ export function base64ToArrayBuffer(input: string): ArrayBuffer {
 
   return buffer;
 }
+
