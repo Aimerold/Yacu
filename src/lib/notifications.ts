@@ -3,24 +3,29 @@ import { supabase } from '@/lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+type NotificationsModule = typeof import('expo-notifications');
 
-/** Identifiant du canal Android utilisé par les notifications de messages. */
 export const ANDROID_MESSAGES_CHANNEL_ID = 'messages';
-
 
 const TOKEN_STORAGE_KEY = 'yacu.expo_push_token';
 
+let notificationsModule: NotificationsModule | null = null;
 
-/**
- * Affichage des notifications lorsque Yacu est ouvert.
- * Aucune notification n'est affichée pour la conversation déjà ouverte.
- * Ignoré sur le Web.
- */
-if (Platform.OS !== 'web') {
+async function getNotifications(): Promise<NotificationsModule> {
+  if (!notificationsModule) {
+    notificationsModule = await import('expo-notifications');
+  }
+
+  return notificationsModule;
+}
+
+export async function initializeNotifications(): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  const Notifications = await getNotifications();
+
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = notification.request.content.data as
@@ -42,32 +47,22 @@ if (Platform.OS !== 'web') {
   });
 }
 
-
-/**
- * Prépare l'appareil et récupère son Expo Push Token.
- *
- * Retourne null si l'utilisateur refuse les notifications
- * ou si la plateforme n'est pas Android.
- *
- * Lève une erreur si l'appareil n'est pas physique,
- * si le projectId EAS est absent ou si l'obtention du token échoue.
- */
 export async function registerForPushNotificationsAsync(): Promise<
   string | null
 > {
-  // V1 : notifications Android uniquement.
   if (Platform.OS !== 'android') {
     return null;
   }
 
-  // Les notifications push nécessitent un appareil physique.
   if (!Device.isDevice) {
     throw new Error(
       'Les notifications push nécessitent un appareil physique.'
     );
   }
 
-  // Crée le canal Android avant de demander la permission.
+  const Notifications = await getNotifications();
+  const { AndroidImportance } = await import('expo-notifications');
+
   await Notifications.setNotificationChannelAsync(
     ANDROID_MESSAGES_CHANNEL_ID,
     {
@@ -110,7 +105,6 @@ export async function registerForPushNotificationsAsync(): Promise<
       projectId,
     });
 
-    // Mémorise le token pour pouvoir le retirer à la déconnexion.
     await AsyncStorage.setItem(
       TOKEN_STORAGE_KEY,
       token.data
@@ -131,13 +125,6 @@ export async function registerForPushNotificationsAsync(): Promise<
   }
 }
 
-
-/**
- * Enregistre le token Expo Push pour l'utilisateur connecté.
- *
- * L'identité est déterminée par la session côté serveur.
- * Le paramètre userId est conservé pour compatibilité.
- */
 export async function savePushToken(
   _userId: string,
   expoPushToken: string
@@ -165,18 +152,12 @@ export async function savePushToken(
   }
 }
 
-
 export type PushRegistrationResult =
   | 'registered'
   | 'unsupported'
   | 'denied'
   | 'error';
 
-
-/**
- * Obtient le token de l'appareil et l'enregistre en base.
- * Ne lève jamais d'erreur : chaque issue est journalisée.
- */
 export async function registerAndSavePushToken(): Promise<PushRegistrationResult> {
   if (Platform.OS !== 'android') {
     return 'unsupported';
@@ -202,10 +183,6 @@ export async function registerAndSavePushToken(): Promise<PushRegistrationResult
   }
 }
 
-
-/**
- * Supprime un token de la table push_tokens.
- */
 export async function deletePushToken(
   expoPushToken: string
 ): Promise<void> {
@@ -219,15 +196,6 @@ export async function deletePushToken(
   }
 }
 
-
-/**
- * Retire de la base le token mémorisé sur cet appareil.
- *
- * À appeler avant la fermeture de session ou lorsque
- * l'utilisateur désactive les notifications.
- *
- * Sans effet si aucun token n'est mémorisé.
- */
 export async function unregisterStoredPushToken(): Promise<void> {
   try {
     const token = await AsyncStorage.getItem(
@@ -249,23 +217,19 @@ export async function unregisterStoredPushToken(): Promise<void> {
   }
 }
 
-
-/**
- * Écoute les notifications reçues et les interactions
- * lorsque l'utilisateur clique sur une notification.
- */
-export function addNotificationListeners(
+export async function addNotificationListeners(
   onReceived: (
-    notification: Notifications.Notification
+    notification: import('expo-notifications').Notification
   ) => void,
   onResponse: (
-    response: Notifications.NotificationResponse
+    response: import('expo-notifications').NotificationResponse
   ) => void
-) {
-  // Rien à écouter sur le Web.
+): Promise<() => void> {
   if (Platform.OS === 'web') {
     return () => undefined;
   }
+
+  const Notifications = await getNotifications();
 
   const receivedSubscription =
     Notifications.addNotificationReceivedListener(onReceived);
@@ -275,7 +239,6 @@ export function addNotificationListeners(
       onResponse
     );
 
-  // Nettoyage des écouteurs.
   return () => {
     receivedSubscription.remove();
     responseSubscription.remove();

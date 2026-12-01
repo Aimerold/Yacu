@@ -1,22 +1,36 @@
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { router } from 'expo-router';
+import { Platform } from 'react-native';
 
+type NotificationsModule = typeof import('expo-notifications');
 
+let notificationsModule: NotificationsModule | null = null;
+
+async function getNotifications(): Promise<NotificationsModule> {
+  if (!notificationsModule) {
+    notificationsModule = await import('expo-notifications');
+  }
+
+  return notificationsModule;
+}
 
 export async function registerPushToken(): Promise<void> {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const Notifications = await getNotifications();
+
+  const { data: sessionData } =
+    await supabase.auth.getSession();
 
   const userId = sessionData.session?.user.id;
 
   if (!userId) return;
 
-  const settings = await Notifications.requestPermissionsAsync();
+  const settings =
+    await Notifications.requestPermissionsAsync();
 
   if (!settings.granted) return;
 
-  const tokenResponse = await Notifications.getExpoPushTokenAsync();
+  const tokenResponse =
+    await Notifications.getExpoPushTokenAsync();
 
   const token = tokenResponse.data;
 
@@ -28,7 +42,8 @@ export async function registerPushToken(): Promise<void> {
       {
         user_id: userId,
         token,
-        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        platform:
+          Platform.OS === 'ios' ? 'ios' : 'android',
       },
       {
         onConflict: 'token',
@@ -36,8 +51,15 @@ export async function registerPushToken(): Promise<void> {
     );
 }
 
+export async function configurePushNotifications(): Promise<
+  () => void
+> {
+  if (Platform.OS === 'web') {
+    return () => undefined;
+  }
 
-export function configurePushNotifications() {
+  const Notifications = await getNotifications();
+
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowAlert: true,
@@ -48,27 +70,37 @@ export function configurePushNotifications() {
     }),
   });
 
-  return Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response.notification.request.content.data as
-      | {
-          type?: string;
-          callId?: string;
-          conversationId?: string;
-        }
-      | undefined;
+  const subscription =
+    Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        const data = response.notification.request.content
+          .data as
+          | {
+              type?: string;
+              callId?: string;
+              conversationId?: string;
+            }
+          | undefined;
 
-    if (
-      data?.type === 'incoming_call' &&
-      typeof data.callId === 'string' &&
-      typeof data.conversationId === 'string'
-    ) {
-      router.push({
-        pathname: '/call/[callId]',
-        params: {
-          callId: data.callId,
-          conversationId: data.conversationId,
-        },
-      });
-    }
-  });
+        if (
+          data?.type === 'incoming_call' &&
+          typeof data.callId === 'string' &&
+          typeof data.conversationId === 'string'
+        ) {
+          router.push({
+            pathname: '/call/[callId]',
+            params: {
+              callId: data.callId,
+              conversationId: data.conversationId,
+            },
+          });
+        }
+      }
+    );
+
+  return () => {
+    subscription.remove();
+  };
 }
+
+

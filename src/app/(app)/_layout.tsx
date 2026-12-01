@@ -48,10 +48,27 @@ export default function AppLayout() {
   }, []);
 
   useEffect(() => {
-    const subscription = configurePushNotifications();
+    let cleanup: (() => void) | undefined;
+    let mounted = true;
+
+    configurePushNotifications()
+      .then((unsubscribe) => {
+        if (mounted) {
+          cleanup = unsubscribe;
+        } else {
+          unsubscribe();
+        }
+      })
+      .catch((error) => {
+        console.error(
+          'Erreur de configuration des notifications :',
+          error
+        );
+      });
 
     return () => {
-      subscription.remove();
+      mounted = false;
+      cleanup?.();
     };
   }, []);
 
@@ -85,3 +102,6 @@ export default function AppLayout() {
     </>
   );
 }
+
+
+
