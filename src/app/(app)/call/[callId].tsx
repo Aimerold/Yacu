@@ -1,3 +1,4 @@
+
 import Avatar from '@/components/ui/Avatar';
 
 import {
@@ -39,7 +40,8 @@ import {
   View,
 } from 'react-native';
 
-// Enregistrement des API WebRTC LiveKit
+// IMPORTANT: This file is for native platforms.
+// Never import it from a shared Web layout.
 registerGlobals();
 
 const CALL_TIMEOUT_MS = 45 * 1000;
@@ -65,23 +67,60 @@ export default function CallScreen() {
   const [muted, setMuted] = useState(false);
   const [callStatus, setCallStatus] = useState<string | null>(null);
 
-  // Une seule Room LiveKit pendant la durée de vie du composant
+  // One LiveKit Room per screen instance.
   const room = useMemo(() => new Room(), []);
 
-  // Protection contre les doubles navigations
+  // Lifecycle and navigation protection.
+  const mountedRef = useRef(false);
   const hasNavigatedRef = useRef(false);
-
-  // État de la session audio
-  const audioSessionStartedRef = useRef(false);
-
-  // État du composant
-  const mountedRef = useRef(true);
-
-  // Indique une déconnexion volontaire
   const isLeavingRef = useRef(false);
 
+  // Prevent duplicate call initialization.
+  const startAttemptRef = useRef(false);
+
+  // Audio session state.
+  const audioSessionStartedRef = useRef(false);
+
   /**
-   * Retourner à l'écran précédent une seule fois.
+   * Check whether the screen can still perform operations.
+   */
+  const canContinue = useCallback(() => {
+    return mountedRef.current && !isLeavingRef.current;
+  }, []);
+
+  /**
+   * Stop the audio session safely.
+   */
+  const stopAudioSession = useCallback(async () => {
+    if (!audioSessionStartedRef.current) return;
+
+    // Prevent concurrent cleanup attempts.
+    audioSessionStartedRef.current = false;
+
+    try {
+      await AudioSession.stopAudioSession();
+    } catch (error) {
+      console.warn('LiveKit audio session cleanup failed:', error);
+    }
+  }, []);
+
+  /**
+   * Disconnect LiveKit and stop the audio session.
+   */
+  const disconnectCall = useCallback(async () => {
+    try {
+      if (room.state !== 'disconnected') {
+        await room.disconnect();
+      }
+    } catch (error) {
+      console.warn('LiveKit disconnect failed:', error);
+    } finally {
+      await stopAudioSession();
+    }
+  }, [room, stopAudioSession]);
+
+  /**
+   * Navigate back only once.
    */
   const exitScreen = useCallback(() => {
     if (hasNavigatedRef.current) return;
@@ -90,27 +129,38 @@ export default function CallScreen() {
 
     if (router.canGoBack()) {
       router.back();
+    } else {
+      router.replace('/(app)/(tabs)/chats');
     }
   }, [router]);
 
   /**
-   * Connecter l'utilisateur à l'appel LiveKit.
+   * Initialize and connect the LiveKit call.
    */
   const startCall = useCallback(async () => {
-    if (!callId || !conversationId) return;
+    if (
+      !callId ||
+      !conversationId ||
+      startAttemptRef.current ||
+      !canContinue()
+    ) {
+      return;
+    }
+
+    startAttemptRef.current = true;
 
     try {
-      // 1. Vérifier que l'appel existe et récupérer le participant
+      // 1. Retrieve the call and participant.
       const { call, participant } =
         await getCallWithParticipant(callId);
 
-      if (!mountedRef.current) return;
+      if (!canContinue()) return;
 
       setParticipantName(participant.fullName || 'Appel');
       setParticipantAvatar(participant.avatarUrl);
       setCallStatus(call.status);
 
-      // 2. Vérifier le statut de l'appel
+      // 2. Validate call status.
       if (
         call.status !== 'ringing' &&
         call.status !== 'accepted'
@@ -118,9 +168,11 @@ export default function CallScreen() {
         throw new Error('Cet appel n’est plus actif.');
       }
 
-      // 3. Demander la permission microphone
+      // 3. Request microphone permission.
       const permission =
         await requestRecordingPermissionsAsync();
+
+      if (!canContinue()) return;
 
       if (!permission.granted) {
         throw new Error(
@@ -128,104 +180,128 @@ export default function CallScreen() {
         );
       }
 
-      if (!mountedRef.current) return;
-
-      // 4. Récupérer les informations de connexion LiveKit
+      // 4. Retrieve LiveKit connection credentials.
       const connection = await getLiveKitConnection(
         callId,
         conversationId
       );
 
-      if (!mountedRef.current) return;
+      if (!canContinue()) return;
 
-      // 5. Démarrer la session audio AVANT room.connect()
+      // 5. Start native audio session before connecting.
       await AudioSession.startAudioSession();
 
       audioSessionStartedRef.current = true;
 
-      if (!mountedRef.current) {
-        await AudioSession.stopAudioSession();
-        audioSessionStartedRef.current = false;
+      if (!canContinue()) {
+        await stopAudioSession();
         return;
       }
 
-      // 6. Connecter la Room LiveKit
+      // 6. Connect to LiveKit.
       await room.connect(
         connection.url,
         connection.token
       );
 
-      if (!mountedRef.current) {
-        await room.disconnect();
+      // The user may have ended the call while connecting.
+      if (!canContinue()) {
+        await disconnectCall();
         return;
       }
 
-      // 7. Activer le microphone et publier la piste audio
+      // 7. Enable microphone.
       await room.localParticipant.setMicrophoneEnabled(true);
 
-      if (!mountedRef.current) {
-        await room.disconnect();
+      if (!canContinue()) {
+        await disconnectCall();
         return;
       }
 
       setMuted(false);
       setConnected(true);
+
     } catch (e) {
       const message =
         e instanceof Error
           ? e.message
           : 'Impossible de rejoindre l’appel.';
 
-      if (mountedRef.current) {
+      if (canContinue()) {
         setError(message);
       }
 
-      // Nettoyer une éventuelle connexion partielle
-      try {
-        if (room.state !== 'disconnected') {
-          await room.disconnect();
-        }
-      } catch {
-        // Ignorer les erreurs de déconnexion
-      }
+      // Clean up partially initialized connections.
+      await disconnectCall();
 
-      if (audioSessionStartedRef.current) {
-        try {
-          await AudioSession.stopAudioSession();
-          audioSessionStartedRef.current = false;
-        } catch {
-          // Ignorer les erreurs de nettoyage audio
-        }
-      }
     } finally {
       if (mountedRef.current) {
         setConnecting(false);
       }
     }
-  }, [callId, conversationId, room]);
+  }, [
+    callId,
+    conversationId,
+    canContinue,
+    room,
+    disconnectCall,
+    stopAudioSession,
+  ]);
 
- /**
- * Démarrer la connexion à l'ouverture de l'écran.
- */
-useEffect(() => {
-  const timer = setTimeout(() => {
-    void startCall();
-  }, 0);
-
-  return () => clearTimeout(timer);
-}, [startCall]);
   /**
-   * Gestion de la déconnexion LiveKit.
+   * Initialize screen lifecycle.
+   */
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+      isLeavingRef.current = true;
+      hasNavigatedRef.current = true;
+
+      void disconnectCall();
+    };
+  }, [disconnectCall]);
+
+  /**
+   * Start the call when the screen opens.
+   */
+  useEffect(() => {
+    if (!callId || !conversationId) {
+      exitScreen();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void startCall();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [
+    callId,
+    conversationId,
+    startCall,
+    exitScreen,
+  ]);
+
+  /**
+   * Listen for LiveKit disconnections.
    */
   useEffect(() => {
     const handleDisconnected = () => {
+      if (!mountedRef.current) return;
+
       setConnected(false);
       setMuted(false);
 
       if (isLeavingRef.current) {
         exitScreen();
-      } else if (mountedRef.current) {
-        setError('La connexion à l’appel a été interrompue.');
+      } else {
+        setError(
+          'La connexion à l’appel a été interrompue.'
+        );
+
+        void stopAudioSession();
       }
     };
 
@@ -240,10 +316,10 @@ useEffect(() => {
         handleDisconnected
       );
     };
-  }, [room, exitScreen]);
+  }, [room, exitScreen, stopAudioSession]);
 
   /**
-   * Écouter les changements de statut de l'appel dans Supabase.
+   * Listen for call status updates from Supabase.
    */
   useEffect(() => {
     if (!callId) return;
@@ -259,23 +335,28 @@ useEffect(() => {
           filter: `id=eq.${callId}`,
         },
         (payload) => {
+          if (!mountedRef.current) return;
+
           const updatedCall = payload.new as {
             status: string;
           };
 
           setCallStatus(updatedCall.status);
 
+          const terminalStatuses = [
+            'declined',
+            'cancelled',
+            'missed',
+            'ended',
+            'failed',
+          ];
+
           if (
-            updatedCall.status === 'declined' ||
-            updatedCall.status === 'cancelled' ||
-            updatedCall.status === 'missed' ||
-            updatedCall.status === 'ended' ||
-            updatedCall.status === 'failed'
+            terminalStatuses.includes(updatedCall.status)
           ) {
             isLeavingRef.current = true;
 
-            void room.disconnect();
-
+            void disconnectCall();
             exitScreen();
           }
         }
@@ -285,11 +366,14 @@ useEffect(() => {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [callId, room, exitScreen]);
+  }, [
+    callId,
+    disconnectCall,
+    exitScreen,
+  ]);
 
   /**
-   * Gestion du délai maximal de sonnerie.
-   * Le délai s'applique uniquement aux appels en attente.
+   * Handle unanswered calls.
    */
   useEffect(() => {
     if (
@@ -301,22 +385,26 @@ useEffect(() => {
       return;
     }
 
-    const timer = setTimeout(() => {
-      void markCallMissed(callId)
-        .then(() => {
-          isLeavingRef.current = true;
+    const timer = setTimeout(async () => {
+      try {
+        await markCallMissed(callId);
 
-          void room.disconnect();
+        if (!mountedRef.current) return;
 
-          exitScreen();
-        })
-        .catch(() => {
-          if (mountedRef.current) {
-            setError(
-              'Impossible de terminer le délai de sonnerie.'
-            );
-          }
-        });
+        isLeavingRef.current = true;
+
+        await disconnectCall();
+        exitScreen();
+
+      } catch (e) {
+        if (mountedRef.current) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : 'Impossible de terminer le délai de sonnerie.'
+          );
+        }
+      }
     }, CALL_TIMEOUT_MS);
 
     return () => clearTimeout(timer);
@@ -325,12 +413,12 @@ useEffect(() => {
     callStatus,
     connected,
     error,
-    room,
+    disconnectCall,
     exitScreen,
   ]);
 
   /**
-   * Compteur de durée de l'appel.
+   * Call duration counter.
    */
   useEffect(() => {
     if (!connected) return;
@@ -343,10 +431,10 @@ useEffect(() => {
   }, [connected]);
 
   /**
-   * Activer ou désactiver le microphone.
+   * Toggle microphone.
    */
   const toggleMute = useCallback(async () => {
-    if (!connected || ending) return;
+    if (!connected || ending || !canContinue()) return;
 
     const nextMuted = !muted;
 
@@ -355,40 +443,57 @@ useEffect(() => {
         !nextMuted
       );
 
-      setMuted(nextMuted);
+      if (canContinue()) {
+        setMuted(nextMuted);
+      }
+
     } catch {
-      setError(
-        'Impossible de modifier le microphone.'
-      );
+      if (canContinue()) {
+        setError(
+          'Impossible de modifier le microphone.'
+        );
+      }
     }
-  }, [connected, ending, muted, room]);
+  }, [
+    connected,
+    ending,
+    muted,
+    room,
+    canContinue,
+  ]);
 
   /**
-   * Terminer l'appel.
+   * End the call.
    */
   const endCall = useCallback(async () => {
-    if (!callId || ending) return;
+    if (!callId || ending || !canContinue()) return;
+
+    setEnding(true);
+
+    // Prevent ongoing initialization from continuing.
+    isLeavingRef.current = true;
 
     try {
-      setEnding(true);
-
       await updateCallStatus(
         callId,
         connected ? 'ended' : 'cancelled'
       );
 
-      isLeavingRef.current = true;
-
-      await room.disconnect();
+      await disconnectCall();
 
       exitScreen();
-    } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : "Impossible de terminer l'appel.";
 
-      setError(message);
+    } catch (e) {
+      if (mountedRef.current) {
+        isLeavingRef.current = false;
+
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Impossible de terminer l'appel."
+        );
+      }
+
     } finally {
       if (mountedRef.current) {
         setEnding(false);
@@ -396,63 +501,24 @@ useEffect(() => {
     }
   }, [
     callId,
-    connected,
     ending,
-    room,
+    connected,
+    canContinue,
+    disconnectCall,
     exitScreen,
   ]);
 
   /**
-   * Nettoyage à la fermeture de l'écran.
+   * Format call duration.
    */
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      isLeavingRef.current = true;
-      hasNavigatedRef.current = true;
-
-      void (async () => {
-        try {
-          if (room.state !== 'disconnected') {
-            await room.disconnect();
-          }
-        } catch {
-          // Ignorer les erreurs de déconnexion
-        }
-
-        if (audioSessionStartedRef.current) {
-          try {
-            await AudioSession.stopAudioSession();
-
-            audioSessionStartedRef.current = false;
-          } catch {
-            // Ignorer les erreurs de nettoyage audio
-          }
-        }
-      })();
-    };
-  }, [room]);
-
-  /**
-   * Vérifier l'identifiant de l'appel.
-   */
-  useEffect(() => {
-    if (!callId || !conversationId) {
-      exitScreen();
-    }
-  }, [callId, conversationId, exitScreen]);
-
-  /**
-   * Formater la durée de l'appel.
-   */
-  function formatDuration(seconds: number) {
+  const formatDuration = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
 
     return `${minutes}:${remainingSeconds
       .toString()
       .padStart(2, '0')}`;
-  }
+  };
 
   return (
     <View style={styles.container}>
@@ -492,9 +558,8 @@ useEffect(() => {
           </Text>
         )}
 
-        {/* Commandes de l'appel */}
         <View style={styles.actions}>
-          {/* Bouton microphone */}
+          {/* Microphone */}
           <Pressable
             style={[
               styles.controlButton,
@@ -517,7 +582,7 @@ useEffect(() => {
             />
           </Pressable>
 
-          {/* Bouton terminer l'appel */}
+          {/* End call */}
           <Pressable
             style={styles.endButton}
             onPress={endCall}
