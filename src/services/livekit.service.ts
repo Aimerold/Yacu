@@ -6,38 +6,46 @@ export type LiveKitConnection = {
   room: string;
 };
 
-
 export async function getLiveKitConnection(
   callId: string,
   conversationId: string
 ): Promise<LiveKitConnection> {
-  const { data: session } = await supabase.auth.getSession();
+  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const apiKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!session.session) {
+  if (!supabaseUrl || !apiKey) {
+    throw new Error('Configuration Supabase manquante dans ce build.');
+  }
+
+  const { data } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+
+  if (!accessToken) {
     throw new Error('Session invalide. Reconnecte-toi.');
   }
 
   const response = await fetch(
-    `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/generate-call-token`,
+    `${supabaseUrl}/functions/v1/generate-call-token`,
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.session.access_token}`,
-        apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string,
+        Authorization: `Bearer ${accessToken}`,
+        apikey: apiKey,
       },
-      body: JSON.stringify({
-        callId,
-        conversationId,
-      }),
+      body: JSON.stringify({ callId, conversationId }),
     }
   );
 
-  const payload = await response.json();
+  const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(payload.error ?? 'Impossible de rejoindre l’appel.');
+    throw new Error(
+      payload?.error ?? 'Impossible de rejoindre l’appel.'
+    );
   }
 
   return payload as LiveKitConnection;
 }
+
+
