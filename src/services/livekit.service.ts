@@ -11,7 +11,7 @@ export async function getLiveKitConnection(
   conversationId: string
 ): Promise<LiveKitConnection> {
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const apiKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  const apiKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   if (!supabaseUrl || !apiKey) {
     throw new Error('Configuration Supabase manquante dans ce build.');
@@ -47,5 +47,7 @@ export async function getLiveKitConnection(
 
   return payload as LiveKitConnection;
 }
+
+
 
 
