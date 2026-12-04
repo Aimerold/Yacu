@@ -525,6 +525,7 @@ export default function CallScreen() {
       .padStart(2, '0')}`;
   };
 
+
   return (
     <View style={styles.container}>
       <View style={styles.center}>
