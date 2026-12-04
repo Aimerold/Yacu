@@ -1,4 +1,3 @@
-
 import Avatar from '@/components/ui/Avatar';
 
 import {
@@ -18,7 +17,8 @@ import {
   registerGlobals,
 } from '@livekit/react-native';
 
-import { requestRecordingPermissionsAsync } from 'expo-audio';
+// 1. AJOUT DE getRecordingPermissionsAsync ICI
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -168,9 +168,12 @@ export default function CallScreen() {
         throw new Error('Cet appel n’est plus actif.');
       }
 
-      // 3. Request microphone permission.
-      const permission =
-        await requestRecordingPermissionsAsync();
+      // 3. Request microphone permission (CORRIGÉ ICI)
+      let permission = await getRecordingPermissionsAsync();
+      
+      if (!permission.granted) {
+        permission = await requestRecordingPermissionsAsync();
+      }
 
       if (!canContinue()) return;
 
@@ -238,6 +241,8 @@ export default function CallScreen() {
       if (mountedRef.current) {
         setConnecting(false);
       }
+      // CORRIGÉ : Permet de réessayer si l'appel a échoué
+      startAttemptRef.current = false;
     }
   }, [
     callId,

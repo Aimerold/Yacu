@@ -1,10 +1,11 @@
+import { supabase } from '@/lib/supabase';
+import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Redirect } from 'expo-router';
-import { supabase } from '@/lib/supabase';
 
 export default function Index() {
   const [session, setSession] = useState<boolean | null>(null);
+  const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -14,15 +15,25 @@ export default function Index() {
 
       if (error) {
         setSession(false);
-        return;
+      } else {
+        setSession(!!data.session);
       }
 
-      setSession(!!data.session);
+      setInitialized(true);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, currentSession) => {
-        if (mounted) setSession(!!currentSession);
+      (event, currentSession) => {
+        if (!mounted || !initialized) return;
+
+        if (event === 'SIGNED_OUT') {
+          setSession(false);
+          return;
+        }
+
+        if (event === 'INITIAL_SESSION') return;
+
+        setSession(!!currentSession);
       }
     );
 
@@ -30,11 +41,18 @@ export default function Index() {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [initialized]);
 
   if (session === null) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#081426', justifyContent: 'center', alignItems: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: '#081426',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
         <ActivityIndicator size="large" color="#FF8A32" />
       </View>
     );
@@ -46,3 +64,5 @@ export default function Index() {
     <Redirect href="/(auth)/login" />
   );
 }
+
+
