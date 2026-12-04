@@ -1,23 +1,26 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const supabaseKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 let client: SupabaseClient | null = null;
 
 function createSupabaseClient(): SupabaseClient {
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!supabaseUrl || !supabaseKey) {
     throw new Error(
       'Configuration Supabase manquante. Vérifie ton fichier .env.'
     );
   }
 
-  return createClient(supabaseUrl, supabaseAnonKey, {
+  return createClient(supabaseUrl, supabaseKey, {
     auth: {
-      persistSession: true,
+      storage: AsyncStorage,
       autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
     },
   });
 }
@@ -35,4 +38,6 @@ export const supabase = new Proxy({} as SupabaseClient, {
       : value;
   },
 });
+
+
 
