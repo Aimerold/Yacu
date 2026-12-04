@@ -1,60 +1,49 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
+﻿# dÃ©pendances
 node_modules/
 
 # Expo
 .expo/
+.expo-shared/
 dist/
 web-build/
 expo-env.d.ts
 
-# Native
-.kotlin/
-*.orig.*
+# natif gÃ©nÃ©rÃ© (retire ces deux lignes si android/ ou ios/ sont versionnÃ©s chez toi)
+/android/
+/ios/
+
+# environnement et secrets
+.env
+.env.*
+!.env.example
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
+*service-account*.json
 
-# Metro
-.metro-health-check*
+# sauvegardes et archives
+*.bak
+*.backup.*
+*.orig
+/archive/
+/backup-yacu-navigation/
 
-# Debug
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# outils
+coverage/
+*.tsbuildinfo
 npm-debug.*
 yarn-debug.*
 yarn-error.*
 
-# macOS
-.DS_Store
-*.pem
 
-# Local env files
-.env
-.env.*
-!.env.example
+backup-yacu-2026-11-30.sql
 
-# TypeScript
-*.tsbuildinfo
-
-# Generated native folders
-/ios
-/android
-
-# Supabase
-supabase/.temp/
-
-# Firebase
 google-services.json
-firebase-adminsdk-*.json
-
-# Coverage
-coverage/
-
-# Backups and archives
-archive/
-backup-yacu-navigation/
-*.bak
-*.backup.txt
-backup-*.sql
