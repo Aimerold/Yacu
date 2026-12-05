@@ -24,6 +24,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { Room, RoomEvent } from 'livekit-client';
 
+const [remoteParticipantCount, setRemoteParticipantCount] = useState(0);
+
 import {
   useCallback,
   useEffect,
@@ -39,6 +41,8 @@ import {
   Text,
   View,
 } from 'react-native';
+
+
 
 // IMPORTANT: This file is for native platforms.
 // Never import it from a shared Web layout.
@@ -222,7 +226,6 @@ export default function CallScreen() {
       }
 
       setMuted(false);
-      setConnected(true);
 
     } catch (e) {
       const message =
@@ -434,6 +437,34 @@ export default function CallScreen() {
 
     return () => clearInterval(timer);
   }, [connected]);
+
+
+  useEffect(() => {
+  const handleParticipantConnected = () => {
+    // Un nouvel utilisateur a rejoint la room
+    setRemoteParticipantCount(room.remoteParticipants.size);
+    // On lance le chrono ici !
+  };
+
+  const handleParticipantDisconnected = () => {
+    // Un utilisateur a quitté la room
+    const count = room.remoteParticipants.size;
+    setRemoteParticipantCount(count);
+    
+    // Si plus personne n'est là, on peut arrêter le chrono
+    if (count === 0) {
+      setConnected(false);
+    }
+  };
+
+  room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
+  room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+
+  return () => {
+    room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
+    room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+  };
+  }, [room]);
 
   /**
    * Toggle microphone.
@@ -677,3 +708,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+
