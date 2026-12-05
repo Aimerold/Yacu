@@ -1,3 +1,4 @@
+
 import Avatar from '@/components/ui/Avatar';
 import type { Call } from '@/services/call.service';
 import {
@@ -6,7 +7,7 @@ import {
 } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
-import { Audio } from 'expo-av'; // Import pour la sonnerie
+import { useAudioPlaylist } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -33,7 +34,7 @@ export default function IncomingCallModal({
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
 
-  // 1. Récupérer les infos de l'appelant
+  // 1. Récupérer les informations de l'appelant
   useEffect(() => {
     if (!call) return;
 
@@ -52,41 +53,28 @@ export default function IncomingCallModal({
     };
   }, [call]);
 
-  // 2. Gérer la sonnerie en boucle
+  // 2. Créer une playlist avec répétition de la sonnerie
+  const player = useAudioPlaylist({
+    sources: [
+      require('../../../../assets/sounds/ringtone.mp3'),
+    ],
+    loop: 'single',
+  });
+
+  // 3. Jouer la sonnerie pendant l'appel entrant
   useEffect(() => {
     if (!call) return;
 
-    let sound: Audio.Sound | null = null;
-    let isMounted = true;
-
-    async function playRingtone() {
-      try {
-        // Charge le son (assure-toi d'avoir un fichier ringtone.mp3 dans tes assets)
-        const { sound: newSound } = await Audio.Sound.createAsync(
-          require('../../../../assets/sounds/ringtone.mp3'), 
-          { shouldPlay: true, isLooping: true }
-        );
-        
-        if (isMounted) {
-          sound = newSound;
-        } else {
-          await newSound.unloadAsync();
-        }
-      } catch (e) {
-        console.log('Erreur lecture sonnerie:', e);
-      }
+    try {
+      player.play();
+    } catch (e) {
+      console.log('Erreur lecture sonnerie:', e);
     }
 
-    void playRingtone();
-
-    // Nettoyage quand le modal se ferme
     return () => {
-      isMounted = false;
-      if (sound) {
-        void sound.unloadAsync();
-      }
+      player.pause();
     };
-  }, [call]);
+  }, [call, player]);
 
   if (!call) return null;
 
@@ -235,7 +223,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
 });
-
 
 
 
