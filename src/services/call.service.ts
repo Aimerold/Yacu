@@ -1,8 +1,5 @@
 import { supabase } from '@/lib/supabase';
 
-
-
-
 export type CallStatus =
   | 'ringing'
   | 'accepted'
@@ -140,11 +137,15 @@ export async function getCallWithParticipant(callId: string) {
       caller:profiles!calls_caller_id_fkey(
         id,
         full_name,
+        username,
+        display_name,
         avatar_url
       ),
       callee:profiles!calls_callee_id_fkey(
         id,
         full_name,
+        username,
+        display_name,
         avatar_url
       )
     `
@@ -170,11 +171,18 @@ export async function getCallWithParticipant(callId: string) {
     throw new Error('Correspondant introuvable.');
   }
 
+  // On utilise full_name, puis username, puis display_name, puis 'Utilisateur'
+  const displayName = 
+    participant.full_name || 
+    participant.display_name || 
+    participant.username || 
+    'Utilisateur';
+
   return {
     call: data,
     participant: {
       id: participant.id,
-      fullName: participant.full_name,
+      fullName: displayName,
       avatarUrl: participant.avatar_url,
     },
   };
@@ -199,11 +207,15 @@ export async function getCallHistory() {
       caller:profiles!calls_caller_id_fkey(
         id,
         full_name,
+        username,
+        display_name,
         avatar_url
       ),
       callee:profiles!calls_callee_id_fkey(
         id,
         full_name,
+        username,
+        display_name,
         avatar_url
       )
     `
@@ -223,6 +235,13 @@ export async function getCallHistory() {
       ? participantData[0]
       : participantData;
 
+    // On utilise full_name, puis username, puis display_name, puis 'Utilisateur'
+    const displayName = 
+      participant?.full_name || 
+      participant?.display_name || 
+      participant?.username || 
+      'Utilisateur';
+
     return {
       id: item.id,
       conversationId: item.conversation_id,
@@ -231,8 +250,10 @@ export async function getCallHistory() {
       startedAt: item.started_at,
       endedAt: item.ended_at,
       isIncoming: !isCaller,
-      participantName: participant?.full_name || 'Utilisateur',
+      participantName: displayName,
       participantAvatar: participant?.avatar_url || null,
     };
   });
 }
+
+

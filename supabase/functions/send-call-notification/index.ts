@@ -1,24 +1,20 @@
+
+
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-
 
 const SUPABASE_SECRET_KEYS = JSON.parse(
   Deno.env.get('SUPABASE_SECRET_KEYS')!
 );
-
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
   SUPABASE_SECRET_KEYS['default']
 );
 
-
-
 Deno.serve(async (req) => {
   try {
     const webhookSecret = Deno.env.get('PUSH_WEBHOOK_SECRET');
     const providedSecret = req.headers.get('x-webhook-secret');
-
 
     if (
       !webhookSecret ||
@@ -28,53 +24,53 @@ Deno.serve(async (req) => {
       return new Response('unauthorized', { status: 401 });
     }
 
-
     const payload = await req.json();
-
-
     const call = payload.record;
 
-
-
+    // On n'envoie la notification que si l'appel est en train de sonner
     if (!call || call.status !== 'ringing') {
       return new Response('ignored', { status: 200 });
     }
 
-
+    // Récupérer les tokens du destinataire (le callee)
     const { data: tokens } = await supabase
       .from('push_tokens')
       .select('token')
       .eq('user_id', call.callee_id);
 
-
     if (!tokens || tokens.length === 0) {
       return new Response('no_tokens', { status: 200 });
     }
 
-
+    // Récupérer le nom de l'appelant (avec fallback)
     const { data: caller } = await supabase
       .from('profiles')
-      .select('full_name')
+      .select('full_name, display_name, username')
       .eq('id', call.caller_id)
       .single();
 
+    const callerName = 
+      caller?.full_name || 
+      caller?.display_name || 
+      caller?.username || 
+      'Quelqu’un';
 
-    const callerName = caller?.full_name || 'Quelqu’un';
-
-
+    // Préparer les notifications
     const messages = tokens.map((item) => ({
       to: item.token,
       sound: 'default',
+      priority: 'high',
+      channelId: 'calls', // 
       title: 'Appel entrant',
       body: `${callerName} t’appelle`,
       data: {
-        type: 'incoming_call',
-        callId: call.id,
-        conversationId: call.conversation_id,
+      type: 'incoming_call',
+      callId: call.id,
+      conversationId: call.conversation_id,
       },
     }));
 
-
+    // Envoyer à Expo
     await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: {
@@ -83,9 +79,11 @@ Deno.serve(async (req) => {
       body: JSON.stringify(messages),
     });
 
-
     return new Response('sent', { status: 200 });
-  } catch {
+  } catch (error) {
+    console.error('send-call-notification failed:', error);
     return new Response('error', { status: 500 });
   }
 });
+
+

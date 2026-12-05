@@ -404,6 +404,7 @@ export default function ConversationScreen() {
       'change',
       (state) => {
         if (state === 'active') {
+          markRead();
           void syncLatest();
           void flushPendingMessages();
         }
@@ -411,7 +412,7 @@ export default function ConversationScreen() {
     );
 
     return () => subscription.remove();
-  }, [syncLatest, flushPendingMessages]);
+  }, [markRead, syncLatest, flushPendingMessages]);
 
   async function loadOlder() {
     if (!conversationId || loadingMore || !hasMore) {
@@ -1065,3 +1066,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+

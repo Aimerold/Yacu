@@ -174,6 +174,7 @@ Deno.serve(async (request) => {
       priority: 'high',
       channelId: ANDROID_CHANNEL_ID,
       data: {
+        type: 'message',
         conversationId: message.conversation_id,
         messageId: message.id,
       },
