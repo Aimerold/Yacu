@@ -1,28 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Call } from '@/services/call.service';
-
-
-
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useIncomingCalls() {
   const [incomingCall, setIncomingCall] = useState<Call | null>(null);
+  const incomingCallIdRef = useRef<string | null>(null);
 
   const clearIncomingCall = useCallback(() => {
+    incomingCallIdRef.current = null;
     setIncomingCall(null);
   }, []);
 
   useEffect(() => {
     let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
     async function subscribe() {
       const { data: sessionData } = await supabase.auth.getSession();
-
       const userId = sessionData.session?.user.id;
 
       if (!userId || !active) return;
 
-      const channel = supabase
+      channel = supabase
         .channel(`incoming-calls:${userId}`)
         .on(
           'postgres_changes',
@@ -34,8 +33,8 @@ export function useIncomingCalls() {
           },
           (payload) => {
             const call = payload.new as Call;
-
             if (call.status === 'ringing') {
+              incomingCallIdRef.current = call.id;
               setIncomingCall(call);
             }
           }
@@ -50,33 +49,25 @@ export function useIncomingCalls() {
           },
           (payload) => {
             const call = payload.new as Call;
-
-            if (
-              incomingCall?.id === call.id &&
-              call.status !== 'ringing'
-            ) {
+            // Si c'est l'appel en cours qui a changé de statut
+            if (incomingCallIdRef.current === call.id && call.status !== 'ringing') {
+              incomingCallIdRef.current = null;
               setIncomingCall(null);
             }
           }
         )
         .subscribe();
-
-      return () => {
-        supabase.removeChannel(channel);
-      };
     }
 
-    let unsubscribe: (() => void) | undefined;
-
-    void subscribe().then((cleanup) => {
-      unsubscribe = cleanup;
-    });
+    void subscribe();
 
     return () => {
       active = false;
-      unsubscribe?.();
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
-  }, [incomingCall?.id]);
+  }, []); //  Dépendances vides (le canal reste ouvert)
 
   return {
     incomingCall,

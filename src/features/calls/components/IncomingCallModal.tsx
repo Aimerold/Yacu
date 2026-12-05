@@ -1,4 +1,13 @@
-
+import Avatar from '@/components/ui/Avatar';
+import type { Call } from '@/services/call.service';
+import {
+  getCallWithParticipant,
+  updateCallStatus,
+} from '@/services/call.service';
+import { colors } from '@/theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
+import { Audio } from 'expo-av'; // Import pour la sonnerie
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,15 +17,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import Avatar from '@/components/ui/Avatar';
-import { colors } from '@/theme/tokens';
-import type { Call } from '@/services/call.service';
-import {
-  getCallWithParticipant,
-  updateCallStatus,
-} from '@/services/call.service';
 
 type Props = {
   call: Call | null;
@@ -33,6 +33,7 @@ export default function IncomingCallModal({
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
 
+  // 1. Récupérer les infos de l'appelant
   useEffect(() => {
     if (!call) return;
 
@@ -41,7 +42,6 @@ export default function IncomingCallModal({
     void getCallWithParticipant(call.id)
       .then(({ participant }) => {
         if (!active) return;
-
         setCallerName(participant.fullName || 'Appel entrant');
         setCallerAvatar(participant.avatarUrl);
       })
@@ -49,6 +49,42 @@ export default function IncomingCallModal({
 
     return () => {
       active = false;
+    };
+  }, [call]);
+
+  // 2. Gérer la sonnerie en boucle
+  useEffect(() => {
+    if (!call) return;
+
+    let sound: Audio.Sound | null = null;
+    let isMounted = true;
+
+    async function playRingtone() {
+      try {
+        // Charge le son (assure-toi d'avoir un fichier ringtone.mp3 dans tes assets)
+        const { sound: newSound } = await Audio.Sound.createAsync(
+          require('../../../../assets/sounds/ringtone.mp3'), 
+          { shouldPlay: true, isLooping: true }
+        );
+        
+        if (isMounted) {
+          sound = newSound;
+        } else {
+          await newSound.unloadAsync();
+        }
+      } catch (e) {
+        console.log('Erreur lecture sonnerie:', e);
+      }
+    }
+
+    void playRingtone();
+
+    // Nettoyage quand le modal se ferme
+    return () => {
+      isMounted = false;
+      if (sound) {
+        void sound.unloadAsync();
+      }
     };
   }, [call]);
 
@@ -82,7 +118,6 @@ export default function IncomingCallModal({
     } catch (e) {
       const message =
         e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
-
       setError(message);
     } finally {
       setHandling(false);
@@ -101,7 +136,6 @@ export default function IncomingCallModal({
     } catch (e) {
       const message =
         e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
-
       setError(message);
     } finally {
       setHandling(false);
@@ -109,7 +143,7 @@ export default function IncomingCallModal({
   }
 
   return (
-    <Modal transparent visible>
+    <Modal transparent visible animationType="fade">
       <View style={styles.overlay}>
         <View style={styles.card}>
           <Avatar name={callerName} uri={callerAvatar} size={88} />
@@ -201,3 +235,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
 });
+
+
+
+
