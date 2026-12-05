@@ -26,15 +26,19 @@
       "output": "server",
       "favicon": "./assets/images/iconemoderne.png"
     },
-    
     "plugins": [
       "expo-audio",
       "expo-image",
       "expo-asset",
       "expo-router",
       "@livekit/react-native-expo-plugin",
-      "@config-plugins/react-native-webrtc",
-      
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Autoriser Yacu à accéder à votre caméra",
+          "microphonePermission": "Autoriser Yacu à accéder à votre microphone"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -51,8 +55,6 @@
         }
       ]
     ],
-
-
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
