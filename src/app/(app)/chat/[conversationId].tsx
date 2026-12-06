@@ -414,6 +414,13 @@ export default function ConversationScreen() {
     return () => subscription.remove();
   }, [markRead, syncLatest, flushPendingMessages]);
 
+
+  useEffect(() => {
+  if (messages.length > 0) {
+    markRead();
+  }
+  }, [messages.length, markRead]);
+
   async function loadOlder() {
     if (!conversationId || loadingMore || !hasMore) {
       return;

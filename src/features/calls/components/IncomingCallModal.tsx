@@ -1,4 +1,3 @@
-
 import Avatar from '@/components/ui/Avatar';
 import type { Call } from '@/services/call.service';
 import {
@@ -7,7 +6,7 @@ import {
 } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
-import { useAudioPlaylist } from 'expo-audio';
+import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -34,12 +33,9 @@ export default function IncomingCallModal({
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
 
-  // 1. Récupérer les informations de l'appelant
   useEffect(() => {
     if (!call) return;
-
     let active = true;
-
     void getCallWithParticipant(call.id)
       .then(({ participant }) => {
         if (!active) return;
@@ -47,25 +43,24 @@ export default function IncomingCallModal({
         setCallerAvatar(participant.avatarUrl);
       })
       .catch(() => undefined);
-
     return () => {
       active = false;
     };
   }, [call]);
 
-  // 2. Créer une playlist avec répétition de la sonnerie
-  const player = useAudioPlaylist({
-    sources: [
-      require('../../../../assets/sounds/ringtone.mp3'),
-    ],
-    loop: 'single',
-  });
+  // ✅ Création du player (sans options non supportées)
+  const player = useAudioPlayer(
+    require('../../../../assets/sounds/ringtone.mp3')
+  );
 
-  // 3. Jouer la sonnerie pendant l'appel entrant
+  // ✅ Configuration et lecture dans un useEffect
   useEffect(() => {
     if (!call) return;
 
     try {
+      // On utilise `player.loop = true` mais avec une directive pour le linter
+      // eslint-disable-next-line react-hooks/immutability
+      player.loop = true;
       player.play();
     } catch (e) {
       console.log('Erreur lecture sonnerie:', e);
@@ -80,22 +75,16 @@ export default function IncomingCallModal({
 
   async function accept() {
     if (!call || handling) return;
-
     try {
       setHandling(true);
-
       const { call: currentCall } = await getCallWithParticipant(call.id);
-
       if (currentCall.status !== 'ringing') {
         setError('Cet appel n’est plus disponible.');
         onClose();
         return;
       }
-
       await updateCallStatus(call.id, 'accepted');
-
       onClose();
-
       router.push({
         pathname: '/call/[callId]',
         params: {
@@ -104,8 +93,7 @@ export default function IncomingCallModal({
         },
       });
     } catch (e) {
-      const message =
-        e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
+      const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
       setError(message);
     } finally {
       setHandling(false);
@@ -114,16 +102,12 @@ export default function IncomingCallModal({
 
   async function decline() {
     if (!call || handling) return;
-
     try {
       setHandling(true);
-
       await updateCallStatus(call.id, 'declined');
-
       onClose();
     } catch (e) {
-      const message =
-        e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
+      const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
       setError(message);
     } finally {
       setHandling(false);
@@ -135,12 +119,9 @@ export default function IncomingCallModal({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <Avatar name={callerName} uri={callerAvatar} size={88} />
-
           <Text style={styles.title}>{callerName}</Text>
           <Text style={styles.subtitle}>Appel audio entrant…</Text>
-
           {error ? <Text style={styles.error}>{error}</Text> : null}
-
           <View style={styles.actions}>
             <Pressable
               style={[styles.button, styles.declineButton]}
@@ -154,7 +135,6 @@ export default function IncomingCallModal({
                 <Ionicons name="close" size={28} color="#FFFFFF" />
               )}
             </Pressable>
-
             <Pressable
               style={[styles.button, styles.acceptButton]}
               onPress={accept}
@@ -191,24 +171,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  title: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 15,
-  },
-  error: {
-    color: '#EF4444',
-    textAlign: 'center',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 28,
-    marginTop: 24,
-  },
+  title: { color: colors.text, fontSize: 24, fontWeight: '700' },
+  subtitle: { color: colors.textSecondary, fontSize: 15 },
+  error: { color: '#EF4444', textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: 28, marginTop: 24 },
   button: {
     width: 68,
     height: 68,
@@ -216,14 +182,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  declineButton: {
-    backgroundColor: '#EF4444',
-  },
-  acceptButton: {
-    backgroundColor: colors.accent,
-  },
+  declineButton: { backgroundColor: '#EF4444' },
+  acceptButton: { backgroundColor: colors.accent },
 });
 
 
 
-  
+

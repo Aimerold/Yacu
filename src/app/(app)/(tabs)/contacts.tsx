@@ -1,4 +1,15 @@
-import { useMemo, useState } from 'react';
+import AppHeader from '@/components/layout/AppHeader';
+import Avatar from '@/components/ui/Avatar';
+import FriendActionButton from '@/features/contacts/components/FriendActionButton';
+import { useFriendships } from '@/features/contacts/hooks/useFriendships';
+import type { FriendshipRequest, RelationState } from '@/services/friendship.service';
+import type { Profile } from '@/services/profile.service';
+import type { DiscoverUser } from '@/services/user-search.service';
+import { getDiscoverUsers, searchUsers } from '@/services/user-search.service';
+import { colors } from '@/theme/tokens';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import type { SectionListData } from 'react-native';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,16 +20,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { SectionListData } from 'react-native';
-import { useRouter } from 'expo-router';
-import AppHeader from '@/components/layout/AppHeader';
-import Avatar from '@/components/ui/Avatar';
-import FriendActionButton from '@/features/contacts/components/FriendActionButton';
-import { useFriendships } from '@/features/contacts/hooks/useFriendships';
-import { searchUsers } from '@/services/user-search.service';
-import type { Profile } from '@/services/profile.service';
-import type { FriendshipRequest, RelationState } from '@/services/friendship.service';
-import { colors } from '@/theme/tokens';
 
 type ContactSectionKind = 'received' | 'sent' | 'friend';
 type ContactSection = {
@@ -35,12 +36,30 @@ export default function ContactsScreen() {
   const [activeTab, setActiveTab] = useState<ContactTab>('discover');
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<Profile[]>([]);
+  const [discoverUsers, setDiscoverUsers] = useState<DiscoverUser[]>([]);
+  const [discoverLoading, setDiscoverLoading] = useState(true);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
+
   const friendships = useFriendships({
     userIds: users.map((user) => user.id),
     loadLists: activeTab !== 'discover',
   });
+
+  // ✅ Chargement initial de la liste "Découvrir"
+  useEffect(() => {
+    async function loadDiscover() {
+      try {
+        const results = await getDiscoverUsers(100);
+        setDiscoverUsers(results);
+      } catch (error) {
+        console.error('Erreur chargement découverte:', error);
+      } finally {
+        setDiscoverLoading(false);
+      }
+    }
+    void loadDiscover();
+  }, []);
 
   async function handleSearch() {
     if (query.trim().length < 2) {
@@ -99,24 +118,26 @@ export default function ContactsScreen() {
     );
   }
 
-  function renderSearchResult({ item }: { item: Profile }) {
-    const name = item.display_name || item.username;
+  function renderSearchResult({ item }: { item: Profile | DiscoverUser }) {
+    const isOnline = 'isOnline' in item ? item.isOnline : false;
+
     return (
       <View style={styles.userCard}>
-        <Avatar name={name} uri={item.avatar_url} size={46} />
+        <View style={styles.avatarWrapper}>
+          <Avatar name={item.username} uri={item.avatar_url} size={46} />
+          {/* ✅ Point de statut */}
+          <View
+            style={[
+              styles.statusDot,
+              { backgroundColor: isOnline ? '#4ADE80' : '#64748B' },
+            ]}
+          />
+        </View>
 
         <View style={styles.userInfo}>
           <Text style={styles.displayName} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.username} numberOfLines={1}>
             @{item.username}
           </Text>
-          {!!item.bio && (
-            <Text style={styles.bio} numberOfLines={2}>
-              {item.bio}
-            </Text>
-          )}
         </View>
 
         <View style={styles.cardActions}>
@@ -233,7 +254,7 @@ export default function ContactsScreen() {
               </Pressable>
             </View>
 
-            {searchLoading ? (
+            {searchLoading || discoverLoading ? (
               <ActivityIndicator color={colors.accent} />
             ) : (
               <>
@@ -241,11 +262,14 @@ export default function ContactsScreen() {
                   <Text style={styles.message}>{searchError}</Text>
                 )}
                 <FlatList
-                  data={users}
+                  data={query.trim() ? users : discoverUsers}
                   keyExtractor={(item) => item.id}
                   contentContainerStyle={styles.list}
                   keyboardShouldPersistTaps="handled"
                   renderItem={renderSearchResult}
+                  ListEmptyComponent={
+                    <EmptyState message="Aucun utilisateur à découvrir pour le moment." />
+                  }
                 />
               </>
             )}
@@ -529,4 +553,23 @@ const styles = StyleSheet.create({
     marginTop: 8,
     lineHeight: 20,
   },
+  //  Nouveaux styles pour le point de statut
+  avatarWrapper: {
+    position: 'relative',
+  },
+  statusDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
 });
+
+
+
+
+

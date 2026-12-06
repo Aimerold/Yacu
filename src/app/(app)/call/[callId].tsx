@@ -36,37 +36,31 @@ const CALL_TIMEOUT_MS = 45 * 1000;
 
 export default function CallScreen() {
   const router = useRouter();
-
   const { callId, conversationId } = useLocalSearchParams<{
     callId: string;
     conversationId: string;
   }>();
 
   const [ending, setEnding] = useState(false);
-  const [connecting, setConnecting] = useState(true);
+  const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
+  const [callStatus, setCallStatus] = useState<string | null>(null);
+  
+  const [isCaller, setIsCaller] = useState<boolean | null>(null);
+  const [hasAccepted, setHasAccepted] = useState(false);
 
   const [participantName, setParticipantName] = useState('Appel');
-  const [participantAvatar, setParticipantAvatar] =
-    useState<string | null>(null);
+  const [participantAvatar, setParticipantAvatar] = useState<string | null>(null);
 
   const [callDuration, setCallDuration] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [callStatus, setCallStatus] = useState<string | null>(null);
 
-  // One LiveKit Room per screen instance.
   const room = useMemo(() => new Room(), []);
-
-  // Lifecycle and navigation protection.
   const mountedRef = useRef(false);
   const hasNavigatedRef = useRef(false);
   const isLeavingRef = useRef(false);
-
-  // Prevent duplicate call initialization.
   const startAttemptRef = useRef(false);
-
-  // Audio session state.
   const audioSessionStartedRef = useRef(false);
 
   const canContinue = useCallback(() => {
@@ -105,7 +99,7 @@ export default function CallScreen() {
     }
   }, [router]);
 
-  const startCall = useCallback(async () => {
+  const connectToLiveKit = useCallback(async () => {
     if (
       !callId ||
       !conversationId ||
@@ -116,43 +110,29 @@ export default function CallScreen() {
     }
 
     startAttemptRef.current = true;
+    setConnecting(true);
 
     try {
-      const { call, participant } =
-        await getCallWithParticipant(callId);
-
+      const { call, participant } = await getCallWithParticipant(callId);
       if (!canContinue()) return;
 
       setParticipantName(participant.fullName || 'Appel');
       setParticipantAvatar(participant.avatarUrl);
-      setCallStatus(call.status);
 
-      if (
-        call.status !== 'ringing' &&
-        call.status !== 'accepted'
-      ) {
+      if (call.status !== 'ringing' && call.status !== 'accepted') {
         throw new Error('Cet appel n’est plus actif.');
       }
 
       let permission = await getRecordingPermissionsAsync();
-      
       if (!permission.granted) {
         permission = await requestRecordingPermissionsAsync();
       }
-
       if (!canContinue()) return;
-
       if (!permission.granted) {
-        throw new Error(
-          'Permission microphone refusée. Autorisez le microphone pour appeler.'
-        );
+        throw new Error('Permission microphone refusée.');
       }
 
-      const connection = await getLiveKitConnection(
-        callId,
-        conversationId
-      );
-
+      const connection = await getLiveKitConnection(callId, conversationId);
       if (!canContinue()) return;
 
       await AudioSession.startAudioSession();
@@ -163,55 +143,75 @@ export default function CallScreen() {
         return;
       }
 
-      await room.connect(
-        connection.url,
-        connection.token
-      );
-
+      await room.connect(connection.url, connection.token);
       if (!canContinue()) {
         await disconnectCall();
         return;
       }
 
       await room.localParticipant.setMicrophoneEnabled(true);
-
       if (!canContinue()) {
         await disconnectCall();
         return;
       }
 
       setMuted(false);
-
     } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : 'Impossible de rejoindre l’appel.';
-
-      if (canContinue()) {
-        setError(message);
-      }
-
+      const message = e instanceof Error ? e.message : 'Impossible de rejoindre l’appel.';
+      if (canContinue()) setError(message);
       await disconnectCall();
-
     } finally {
-      if (mountedRef.current) {
-        setConnecting(false);
-      }
+      if (mountedRef.current) setConnecting(false);
       startAttemptRef.current = false;
     }
-  }, [
-    callId,
-    conversationId,
-    canContinue,
-    room,
-    disconnectCall,
-    stopAudioSession,
-  ]);
+  }, [callId, conversationId, canContinue, room, disconnectCall, stopAudioSession]);
+
+  // ✅ Chargement initial : déterminer le rôle et se connecter si nécessaire
+  useEffect(() => {
+    if (!callId || !conversationId) {
+      exitScreen();
+      return;
+    }
+
+    let active = true;
+
+    async function init() {
+      try {
+        const { call } = await getCallWithParticipant(callId);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const currentUserId = sessionData.session?.user.id;
+        
+        if (!active) return;
+
+        const caller = call.caller_id === currentUserId;
+        setIsCaller(caller);
+        setCallStatus(call.status);
+
+        if (call.status === 'accepted') {
+          setHasAccepted(true);
+          await connectToLiveKit();
+        } else if (caller) {
+          await connectToLiveKit();
+        } else {
+          setConnecting(false);
+        }
+      } catch (e) {
+        if (active) {
+          setError('Impossible de charger l’appel.');
+          setConnecting(false);
+        }
+      }
+    }
+
+    void init();
+
+    return () => {
+      active = false;
+    };
+  }, [callId, conversationId, connectToLiveKit, exitScreen]);
 
   useEffect(() => {
     mountedRef.current = true;
-
     return () => {
       mountedRef.current = false;
       isLeavingRef.current = true;
@@ -220,48 +220,7 @@ export default function CallScreen() {
     };
   }, [disconnectCall]);
 
-  useEffect(() => {
-    if (!callId || !conversationId) {
-      exitScreen();
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      void startCall();
-    }, 0);
-
-    return () => clearTimeout(timer);
-  }, [
-    callId,
-    conversationId,
-    startCall,
-    exitScreen,
-  ]);
-
-  useEffect(() => {
-    const handleDisconnected = () => {
-      if (!mountedRef.current) return;
-
-      setConnected(false);
-      setMuted(false);
-
-      if (isLeavingRef.current) {
-        exitScreen();
-      } else {
-        setError(
-          'La connexion à l’appel a été interrompue.'
-        );
-        void stopAudioSession();
-      }
-    };
-
-    room.on(RoomEvent.Disconnected, handleDisconnected);
-
-    return () => {
-      room.off(RoomEvent.Disconnected, handleDisconnected);
-    };
-  }, [room, exitScreen, stopAudioSession]);
-
+  // ✅ Écouter les changements de statut
   useEffect(() => {
     if (!callId) return;
 
@@ -269,33 +228,22 @@ export default function CallScreen() {
       .channel(`call-status:${callId}`)
       .on(
         'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'calls',
-          filter: `id=eq.${callId}`,
-        },
+        { event: 'UPDATE', schema: 'public', table: 'calls', filter: `id=eq.${callId}` },
         (payload) => {
           if (!mountedRef.current) return;
-
-          const updatedCall = payload.new as {
-            status: string;
-          };
-
+          const updatedCall = payload.new as { status: string };
           setCallStatus(updatedCall.status);
 
-          const terminalStatuses = [
-            'declined',
-            'cancelled',
-            'missed',
-            'ended',
-            'failed',
-          ];
-
+          const terminalStatuses = ['declined', 'cancelled', 'missed', 'ended', 'failed'];
           if (terminalStatuses.includes(updatedCall.status)) {
             isLeavingRef.current = true;
             void disconnectCall();
             exitScreen();
+          }
+
+          if (updatedCall.status === 'accepted' && !hasAccepted) {
+            setHasAccepted(true);
+            void connectToLiveKit();
           }
         }
       )
@@ -304,17 +252,11 @@ export default function CallScreen() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [callId, disconnectCall, exitScreen]);
+  }, [callId, disconnectCall, exitScreen, hasAccepted, connectToLiveKit]);
 
+  // ✅ Timeout pour les appels non répondus
   useEffect(() => {
-    if (
-      !callId ||
-      connected ||
-      error ||
-      callStatus !== 'ringing'
-    ) {
-      return;
-    }
+    if (!callId || connected || error || callStatus !== 'ringing') return;
 
     const timer = setTimeout(async () => {
       try {
@@ -324,68 +266,75 @@ export default function CallScreen() {
         await disconnectCall();
         exitScreen();
       } catch (e) {
-        if (mountedRef.current) {
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'Impossible de terminer le délai de sonnerie.'
-          );
-        }
+        if (mountedRef.current) setError('Impossible de terminer le délai de sonnerie.');
       }
     }, CALL_TIMEOUT_MS);
 
     return () => clearTimeout(timer);
-  }, [
-    callId,
-    callStatus,
-    connected,
-    error,
-    disconnectCall,
-    exitScreen,
-  ]);
+  }, [callId, callStatus, connected, error, disconnectCall, exitScreen]);
 
+  // ✅ Chrono
   useEffect(() => {
     if (!connected) return;
-    const timer = setInterval(() => {
-      setCallDuration((value) => value + 1);
-    }, 1000);
+    const timer = setInterval(() => setCallDuration((v) => v + 1), 1000);
     return () => clearInterval(timer);
   }, [connected]);
 
-  // ✅ Ce useEffect gère l'arrivée du participant
+  // ✅ Détection de connexion du participant distant
   useEffect(() => {
-    const handleParticipantConnected = () => {
-      setConnected(true); // 👈 C'est ICI qu'on lance le chrono
+    const handleConnected = () => setConnected(true);
+    const handleDisconnected = () => {
+      if (room.remoteParticipants.size === 0) setConnected(false);
     };
 
-    const handleParticipantDisconnected = () => {
-      const count = room.remoteParticipants.size;
-      if (count === 0) {
-        setConnected(false);
-      }
-    };
-
-    room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
-    room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+    room.on(RoomEvent.ParticipantConnected, handleConnected);
+    room.on(RoomEvent.ParticipantDisconnected, handleDisconnected);
 
     return () => {
-      room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
-      room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+      room.off(RoomEvent.ParticipantConnected, handleConnected);
+      room.off(RoomEvent.ParticipantDisconnected, handleDisconnected);
     };
   }, [room]);
+
+  // ✅ Accepter l'appel (destinataire uniquement)
+  const acceptCall = useCallback(async () => {
+    if (!callId || !canContinue()) return;
+    try {
+      setConnecting(true);
+      await updateCallStatus(callId, 'accepted');
+      setHasAccepted(true);
+      await connectToLiveKit();
+    } catch (e) {
+      if (mountedRef.current) {
+        setError(e instanceof Error ? e.message : "Impossible d'accepter l'appel.");
+        setConnecting(false);
+      }
+    }
+  }, [callId, canContinue, connectToLiveKit]);
+
+  // ✅ Refuser l'appel (destinataire uniquement)
+  const declineCall = useCallback(async () => {
+    if (!callId || !canContinue()) return;
+    isLeavingRef.current = true;
+    try {
+      await updateCallStatus(callId, 'declined');
+      await disconnectCall();
+      exitScreen();
+    } catch (e) {
+      if (mountedRef.current) {
+        setError(e instanceof Error ? e.message : "Impossible de refuser l'appel.");
+      }
+    }
+  }, [callId, canContinue, disconnectCall, exitScreen]);
 
   const toggleMute = useCallback(async () => {
     if (!connected || ending || !canContinue()) return;
     const nextMuted = !muted;
     try {
       await room.localParticipant.setMicrophoneEnabled(!nextMuted);
-      if (canContinue()) {
-        setMuted(nextMuted);
-      }
+      if (canContinue()) setMuted(nextMuted);
     } catch {
-      if (canContinue()) {
-        setError('Impossible de modifier le microphone.');
-      }
+      if (canContinue()) setError('Impossible de modifier le microphone.');
     }
   }, [connected, ending, muted, room, canContinue]);
 
@@ -394,25 +343,16 @@ export default function CallScreen() {
     setEnding(true);
     isLeavingRef.current = true;
     try {
-      await updateCallStatus(
-        callId,
-        connected ? 'ended' : 'cancelled'
-      );
+      await updateCallStatus(callId, connected ? 'ended' : 'cancelled');
       await disconnectCall();
       exitScreen();
     } catch (e) {
       if (mountedRef.current) {
         isLeavingRef.current = false;
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Impossible de terminer l'appel."
-        );
+        setError(e instanceof Error ? e.message : "Impossible de terminer l'appel.");
       }
     } finally {
-      if (mountedRef.current) {
-        setEnding(false);
-      }
+      if (mountedRef.current) setEnding(false);
     }
   }, [callId, ending, connected, canContinue, disconnectCall, exitScreen]);
 
@@ -440,33 +380,48 @@ export default function CallScreen() {
             Appel connecté • {formatDuration(callDuration)}
           </Text>
         ) : (
-          <Text style={styles.subtitle}>Sonnerie…</Text>
+          <Text style={styles.subtitle}>
+            {isCaller ? 'Appel en cours…' : 'Appel entrant…'}
+          </Text>
         )}
 
         <View style={styles.actions}>
-          <Pressable
-            style={[
-              styles.controlButton,
-              muted && styles.controlButtonActive,
-              (!connected || ending) && styles.disabledButton,
-            ]}
-            onPress={toggleMute}
-            disabled={!connected || ending}
-          >
-            <Ionicons name={muted ? 'mic-off' : 'mic'} size={26} color="#FFFFFF" />
-          </Pressable>
+          {/* ✅ Si destinataire et appel pas encore accepté : Refuser + Accepter */}
+          {!isCaller && callStatus === 'ringing' && !connected && (
+            <>
+              <Pressable style={styles.declineButton} onPress={declineCall}>
+                <Ionicons name="close" size={30} color="#FFFFFF" />
+              </Pressable>
+              <Pressable style={styles.acceptButton} onPress={acceptCall}>
+                <Ionicons name="call" size={30} color="#081426" />
+              </Pressable>
+            </>
+          )}
 
-          <Pressable
-            style={styles.endButton}
-            onPress={endCall}
-            disabled={ending}
-          >
-            {ending ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Ionicons name="close" size={30} color="#FFFFFF" />
-            )}
-          </Pressable>
+          {/* ✅ Si connecté (ou appelant) : Micro + Raccrocher */}
+          {(connected || isCaller) && (
+            <>
+              <Pressable
+                style={[
+                  styles.controlButton,
+                  muted && styles.controlButtonActive,
+                  (!connected || ending) && styles.disabledButton,
+                ]}
+                onPress={toggleMute}
+                disabled={!connected || ending}
+              >
+                <Ionicons name={muted ? 'mic-off' : 'mic'} size={26} color="#FFFFFF" />
+              </Pressable>
+
+              <Pressable style={styles.endButton} onPress={endCall} disabled={ending}>
+                {ending ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="close" size={30} color="#FFFFFF" />
+                )}
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
     </View>
@@ -484,6 +439,10 @@ const styles = StyleSheet.create({
   controlButtonActive: { backgroundColor: '#EF4444' },
   disabledButton: { opacity: 0.45 },
   endButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  declineButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  acceptButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#4ADE80', alignItems: 'center', justifyContent: 'center' },
 });
+
+
 
 

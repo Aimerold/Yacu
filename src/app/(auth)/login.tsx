@@ -224,6 +224,7 @@ export default function HomeScreen() {
             data: {
               username: cleanUsername,
               display_name: displayName.trim(),
+              full_name: displayName.trim(),
             },
           },
         });

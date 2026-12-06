@@ -5,6 +5,7 @@ import {
   configurePushNotifications,
   registerPushToken,
 } from '@/services/push.service';
+import { markAllDelivered } from '@/services/receipt.service'; // 👈 NOUVEL IMPORT
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -26,6 +27,7 @@ export default function AppLayout() {
 
       if (hasSession) {
         void registerPushToken();
+        void markAllDelivered().catch(() => undefined); // 👈 AJOUT
       }
     });
 
@@ -37,6 +39,7 @@ export default function AppLayout() {
 
         if (session) {
           void registerPushToken();
+          void markAllDelivered().catch(() => undefined); // 👈 AJOUT
         }
       }
     );
@@ -102,6 +105,7 @@ export default function AppLayout() {
     </>
   );
 }
+
 
 
 

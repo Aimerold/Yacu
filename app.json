@@ -16,7 +16,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#FF7900",
-        "foregroundImage": "./assets/images/iconemoderne.png", 
+        "foregroundImage": "./assets/images/iconemoderne.png",
         "backgroundImage": "./assets/images/iconemoderne.png",
         "monochromeImage": "./assets/images/LogoYacu.png"
       },
@@ -39,6 +39,7 @@
           "microphonePermission": "Autoriser Yacu à accéder à votre microphone"
         }
       ],
+      "./plugins/withRingtone",
       [
         "expo-splash-screen",
         {
@@ -51,7 +52,8 @@
         "expo-notifications",
         {
           "color": "#FF7900",
-          "defaultChannel": "messages"
+          "defaultChannel": "messages",
+          "sounds": ["./assets/sounds/ringtone.mp3"]
         }
       ]
     ],
@@ -71,3 +73,8 @@
     }
   }
 }
+
+
+
+
+
