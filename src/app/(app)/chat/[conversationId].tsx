@@ -799,9 +799,8 @@ export default function ConversationScreen() {
   function handleSendAudio(prepared: PreparedAudio, waveform: number[]) {
     if (!conversationId || !myId) return;
 
-    const durationMs = Math.round(
-      audioRecorder.currentTime * 1000
-    );
+    // ✅ Utiliser prepared.durationMs (calculé par stopRecording)
+    const durationMs = Math.round(prepared.durationMs);
 
     if (durationMs < 500) {
       setNotice('Message vocal trop court.');
@@ -826,7 +825,7 @@ export default function ConversationScreen() {
       file_name: null,
       file_size: null,
       audio_duration_ms: durationMs,
-      audio_waveform: waveform, // ✅ Utiliser la waveform
+      audio_waveform: waveform,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,

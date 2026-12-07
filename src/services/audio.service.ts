@@ -70,6 +70,9 @@ export async function startRecording(recorder: AudioRecorder): Promise<void> {
 
 /** Arrête l'enregistrement et retourne les métadonnées du fichier. */
 export async function stopRecording(recorder: AudioRecorder): Promise<PreparedAudio> {
+  // ✅ Lire la durée AVANT d'arrêter (currentTime est remis à 0 après stop)
+  const durationMs = Math.round(recorder.currentTime * 1000);
+
   await recorder.stop();
 
   const uri = recorder.uri;
@@ -82,7 +85,7 @@ export async function stopRecording(recorder: AudioRecorder): Promise<PreparedAu
 
   return {
     ...info,
-    durationMs: Math.round(recorder.currentTime * 1000),
+    durationMs, // ✅ Utiliser la durée capturée avant stop
   };
 }
 
