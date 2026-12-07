@@ -1,4 +1,8 @@
 import { supabase } from '@/lib/supabase';
+import { base64ToArrayBuffer } from '@/utils/base64';
+import { MediaError } from '@/services/media.service';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 export type GroupMember = {
   user_id: string;
@@ -115,6 +119,32 @@ export async function updateGroup(
   if (error) throw new Error(error.message);
 }
 
+/** Promouvoir un membre en administrateur. */
+export async function promoteToAdmin(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  const { error } = await supabase.rpc('promote_to_admin', {
+    p_conversation_id: conversationId,
+    p_user_id: userId,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Rétrograder un administrateur en membre simple. */
+export async function demoteFromAdmin(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  const { error } = await supabase.rpc('demote_from_admin', {
+    p_conversation_id: conversationId,
+    p_user_id: userId,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
 export type AvailableUser = {
   id: string;
   username: string;
@@ -156,4 +186,131 @@ export async function getAvailableUsersToAdd(
   );
 
   return users;
+}
+
+
+export const GROUP_AVATARS_BUCKET = 'group-avatars';
+
+const GROUP_AVATAR_SIZE = 512;
+const GROUP_AVATAR_QUALITY = 0.8;
+const GROUP_AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+export type PreparedGroupAvatar = {
+  uri: string;
+  base64: string;
+};
+
+/** Recadre en carré (centre), réduit à 512 px et compresse en JPEG. */
+async function prepareGroupAvatar(
+  asset: ImagePicker.ImagePickerAsset
+): Promise<PreparedGroupAvatar> {
+  let result: { uri: string; base64?: string };
+
+  try {
+    const side = Math.min(asset.width, asset.height);
+    const context = ImageManipulator.manipulate(asset.uri);
+
+    context.crop({
+      originX: Math.floor((asset.width - side) / 2),
+      originY: Math.floor((asset.height - side) / 2),
+      width: side,
+      height: side,
+    });
+
+    if (side > GROUP_AVATAR_SIZE) {
+      context.resize({ width: GROUP_AVATAR_SIZE });
+    }
+
+    const rendered = await context.renderAsync();
+
+    result = await rendered.saveAsync({
+      format: SaveFormat.JPEG,
+      compress: GROUP_AVATAR_QUALITY,
+      base64: true,
+    });
+  } catch {
+    throw new MediaError('Impossible de préparer la photo.');
+  }
+
+  if (!result.base64) {
+    throw new MediaError('Impossible de préparer la photo.');
+  }
+
+  if (Math.floor((result.base64.length * 3) / 4) > GROUP_AVATAR_MAX_BYTES) {
+    throw new MediaError('Photo trop volumineuse (2 Mo maximum).');
+  }
+
+  return { uri: result.uri, base64: result.base64 };
+}
+
+/** Choisit une photo (galerie ou caméra). Retourne null si l'utilisateur annule. */
+export async function pickGroupAvatar(
+  source: 'library' | 'camera'
+): Promise<PreparedGroupAvatar | null> {
+  if (source === 'camera') {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+    if (!permission.granted) {
+      throw new MediaError(
+        "Autorise l'accès à la caméra dans les réglages de ton téléphone."
+      );
+    }
+  }
+
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 1,
+  };
+
+  const result =
+    source === 'camera'
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync(options);
+
+  if (result.canceled || !result.assets[0]) return null;
+
+  return prepareGroupAvatar(result.assets[0]);
+}
+
+/** Envoie l'avatar dans Storage et met à jour la conversation. */
+export async function uploadGroupAvatar(
+  conversationId: string,
+  imageBase64: string
+): Promise<string> {
+  const estimatedBytes = Math.floor((imageBase64.length * 3) / 4);
+
+  if (estimatedBytes > GROUP_AVATAR_MAX_BYTES) {
+    throw new MediaError('Photo trop volumineuse (2 Mo maximum).');
+  }
+
+  const path = `${conversationId}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(GROUP_AVATARS_BUCKET)
+    .upload(path, base64ToArrayBuffer(imageBase64), {
+      contentType: 'image/jpeg',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw new MediaError("Impossible d'envoyer la photo. Réessaie.");
+  }
+
+  const url = supabase.storage
+    .from(GROUP_AVATARS_BUCKET)
+    .getPublicUrl(path).data.publicUrl;
+
+  const { error: updateError } = await supabase
+    .from('conversations')
+    .update({ avatar_url: url })
+    .eq('id', conversationId)
+    .eq('type', 'group');
+
+  if (updateError) {
+    throw new MediaError("Impossible d'enregistrer la photo. Réessaie.");
+  }
+
+  return url;
 }
