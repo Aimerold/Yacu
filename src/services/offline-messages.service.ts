@@ -10,6 +10,7 @@ export type PendingTextMessage = {
   id: string;
   conversationId: string;
   content: string;
+  replyToId?: string | null;
   createdAt: string;
 };
 
@@ -68,7 +69,10 @@ export async function getPendingTextMessages(): Promise<
         typeof item.id === 'string' &&
         typeof item.conversationId === 'string' &&
         typeof item.content === 'string' &&
-        typeof item.createdAt === 'string'
+        typeof item.createdAt === 'string' &&
+        (item.replyToId === undefined ||
+          item.replyToId === null ||
+          typeof item.replyToId === 'string')
     );
   } catch {
     return [];

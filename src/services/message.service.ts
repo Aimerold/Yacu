@@ -7,6 +7,7 @@ export type Message = {
   type: 'text' | 'image';
   content: string | null;
   media_path: string | null;
+  reply_to_id: string | null;
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
@@ -19,7 +20,7 @@ export const MESSAGE_MAX_LENGTH = 5000;
 export const EDIT_WINDOW_MINUTES = 15;
 
 const MESSAGE_COLUMNS =
-  'id, conversation_id, sender_id, type, content, media_path, created_at, edited_at, deleted_at';
+  'id, conversation_id, sender_id, type, content, media_path, reply_to_id, created_at, edited_at, deleted_at';
 
 /**
  * Charge une page de messages, du plus récent au plus ancien.
@@ -87,17 +88,24 @@ export async function sendTextMessage(params: {
   id: string;
   conversationId: string;
   content: string;
+  replyToId?: string;
 }): Promise<Message> {
   const content = params.content.trim();
 
   if (!content) throw new Error('Message vide.');
   if (content.length > MESSAGE_MAX_LENGTH) throw new Error('Message trop long.');
 
-  return insertMessage(params.id, {
+  const row: Record<string, unknown> = {
     conversation_id: params.conversationId,
     type: 'text',
     content,
-  });
+  };
+
+  if (params.replyToId) {
+    row.reply_to_id = params.replyToId;
+  }
+
+  return insertMessage(params.id, row);
 }
 
 /** Enregistre un message image dont le fichier est déjà dans le stockage. */
@@ -105,12 +113,19 @@ export async function sendImageMessage(params: {
   id: string;
   conversationId: string;
   mediaPath: string;
+  replyToId?: string;
 }): Promise<Message> {
-  return insertMessage(params.id, {
+  const row: Record<string, unknown> = {
     conversation_id: params.conversationId,
     type: 'image',
     media_path: params.mediaPath,
-  });
+  };
+
+  if (params.replyToId) {
+    row.reply_to_id = params.replyToId;
+  }
+
+  return insertMessage(params.id, row);
 }
 
 /**
