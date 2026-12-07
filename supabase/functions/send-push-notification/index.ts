@@ -62,10 +62,10 @@ Deno.serve(async (request) => {
   });
 
   try {
-    // 1. Récupérer le message
+    // 1. Récupérer le message (avec file_name)
     const { data: message } = await admin
       .from('messages')
-      .select('id, conversation_id, sender_id, type, content, deleted_at')
+      .select('id, conversation_id, sender_id, type, content, file_name, deleted_at')
       .eq('id', messageId)
       .maybeSingle();
 
@@ -88,7 +88,6 @@ Deno.serve(async (request) => {
     let recipientIds: string[] = [];
 
     if (conversation.type === 'group') {
-      // GROUPE : tous les membres sauf l'expéditeur
       const { data: members } = await admin
         .from('conversation_members')
         .select('user_id')
@@ -97,7 +96,6 @@ Deno.serve(async (request) => {
 
       recipientIds = (members ?? []).map((m) => m.user_id);
     } else {
-      // CONVERSATION PRIVÉE : l'autre personne
       const recipientId =
         conversation.user_a_id === message.sender_id
           ? conversation.user_b_id
@@ -109,7 +107,7 @@ Deno.serve(async (request) => {
       return json({ skipped: 'no_recipients' });
     }
 
-    // 4. Récupérer les tokens de tous les destinataires
+    // 4. Récupérer les tokens
     const { data: devices } = await admin
       .from('push_tokens')
       .select('token, user_id')
@@ -121,7 +119,7 @@ Deno.serve(async (request) => {
       return json({ skipped: 'no_device' });
     }
 
-    // 5. Vérifier les réglages de notification
+    // 5. Vérifier les réglages
     const { data: settings } = await admin
       .from('user_settings')
       .select('user_id, push_notifications_enabled')
@@ -133,7 +131,6 @@ Deno.serve(async (request) => {
         .map((s) => s.user_id)
     );
 
-    // Filtrer les tokens des utilisateurs qui ont désactivé les notifications
     const validTokens = (devices ?? [])
       .filter((d) => !disabledUsers.has(d.user_id))
       .map((d) => d.token);
@@ -156,12 +153,18 @@ Deno.serve(async (request) => {
         ? conversation.name || 'Groupe'
         : senderName;
 
+    // ✅ CORRECTION : Gérer les fichiers
+    const messagePreview =
+      message.type === 'image'
+        ? '📷 Photo'
+        : message.type === 'file'
+          ? `📎 Fichier : ${message.file_name ?? 'document'}`
+          : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
+
     const body =
       conversation.type === 'group'
-        ? `${senderName}: ${message.type === 'image' ? '📷 Photo' : String(message.content ?? '').slice(0, BODY_MAX_LENGTH)}`
-        : message.type === 'image'
-          ? '📷 Photo'
-          : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
+        ? `${senderName}: ${messagePreview}`
+        : messagePreview;
 
     // 7. Envoyer les notifications
     const payloads = validTokens.map((token) => ({
@@ -214,5 +217,7 @@ Deno.serve(async (request) => {
     return json({ error: 'push_failed' }, 500);
   }
 });
+
+
 
 
