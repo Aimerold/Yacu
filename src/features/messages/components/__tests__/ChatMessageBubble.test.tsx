@@ -37,6 +37,7 @@ function makeMessage(
     type: 'text',
     content: 'Hello',
     media_path: null,
+    reply_to_id: null,
     created_at: new Date().toISOString(),
     edited_at: null,
     deleted_at: null,
