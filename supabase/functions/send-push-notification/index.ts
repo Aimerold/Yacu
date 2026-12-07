@@ -11,16 +11,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Comparaison à durée constante, pour ne pas révéler le secret par le temps de réponse. */
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
-
   let diff = 0;
-
   for (let i = 0; i < a.length; i += 1) {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
-
   return diff === 0;
 }
 
@@ -37,27 +33,19 @@ Deno.serve(async (request) => {
 
   const secret = Deno.env.get('PUSH_WEBHOOK_SECRET');
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-
-  const secretKeys = JSON.parse(
-    Deno.env.get('SUPABASE_SECRET_KEYS')!
-  );
-
+  const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!);
   const serviceKey = secretKeys['default'];
 
   if (!secret || !supabaseUrl || !serviceKey) {
     return json({ error: 'server_misconfigured' }, 500);
   }
 
-  // 1. Authentification de l'appelant (le webhook de la base)
   const provided = request.headers.get('x-webhook-secret') ?? '';
-
   if (!safeEqual(provided, secret)) {
     return json({ error: 'unauthorized' }, 401);
   }
 
-  // 2. Identifiant du message, seul élément repris de la requête
   let messageId: unknown;
-
   try {
     const body = await request.json();
     messageId = body?.record?.id ?? body?.message_id;
@@ -74,7 +62,7 @@ Deno.serve(async (request) => {
   });
 
   try {
-    // 3. Le message, relu en base
+    // 1. Récupérer le message
     const { data: message } = await admin
       .from('messages')
       .select('id, conversation_id, sender_id, type, content, deleted_at')
@@ -85,9 +73,10 @@ Deno.serve(async (request) => {
       return json({ skipped: 'message_unavailable' });
     }
 
+    // 2. Récupérer la conversation (type inclus)
     const { data: conversation } = await admin
       .from('conversations')
-      .select('user_a_id, user_b_id')
+      .select('id, type, user_a_id, user_b_id, name')
       .eq('id', message.conversation_id)
       .maybeSingle();
 
@@ -95,78 +84,87 @@ Deno.serve(async (request) => {
       return json({ skipped: 'conversation_unavailable' });
     }
 
-    const recipientId =
-      conversation.user_a_id === message.sender_id
-        ? conversation.user_b_id
-        : conversation.user_a_id;
+    // 3. Déterminer les destinataires
+    let recipientIds: string[] = [];
 
-    // 4. Blocage dans un sens ou dans l'autre
-    const { data: blocks } = await admin
-      .from('blocked_users')
-      .select('blocker_id')
-      .or(
-        `and(blocker_id.eq.${recipientId},blocked_id.eq.${message.sender_id}),` +
-          `and(blocker_id.eq.${message.sender_id},blocked_id.eq.${recipientId})`,
-      )
-      .limit(1);
+    if (conversation.type === 'group') {
+      // GROUPE : tous les membres sauf l'expéditeur
+      const { data: members } = await admin
+        .from('conversation_members')
+        .select('user_id')
+        .eq('conversation_id', conversation.id)
+        .neq('user_id', message.sender_id);
 
-    if (blocks && blocks.length > 0) {
-      return json({ skipped: 'blocked' });
+      recipientIds = (members ?? []).map((m) => m.user_id);
+    } else {
+      // CONVERSATION PRIVÉE : l'autre personne
+      const recipientId =
+        conversation.user_a_id === message.sender_id
+          ? conversation.user_b_id
+          : conversation.user_a_id;
+      if (recipientId) recipientIds = [recipientId];
     }
 
-    // 5. Réglage du destinataire
-    const { data: settings } = await admin
-      .from('user_settings')
-      .select('push_notifications_enabled')
-      .eq('user_id', recipientId)
-      .maybeSingle();
-
-    if (settings && settings.push_notifications_enabled === false) {
-      return json({ skipped: 'notifications_disabled' });
+    if (recipientIds.length === 0) {
+      return json({ skipped: 'no_recipients' });
     }
 
-    // 6. Appareils du destinataire
+    // 4. Récupérer les tokens de tous les destinataires
     const { data: devices } = await admin
       .from('push_tokens')
-      .select('token')
-      .eq('user_id', recipientId);
+      .select('token, user_id')
+      .in('user_id', recipientIds);
 
-    const tokens: string[] = (devices ?? []).map(
-      (device: { token: string }) => device.token,
-    );
+    const tokens: string[] = (devices ?? []).map((d) => d.token);
 
     if (tokens.length === 0) {
       return json({ skipped: 'no_device' });
     }
 
-    // 7. Un seul envoi par message : on « réserve » le message
-    const { data: claimed } = await admin
-      .from('push_deliveries')
-      .upsert(
-        { message_id: message.id },
-        { onConflict: 'message_id', ignoreDuplicates: true },
-      )
-      .select('message_id');
+    // 5. Vérifier les réglages de notification
+    const { data: settings } = await admin
+      .from('user_settings')
+      .select('user_id, push_notifications_enabled')
+      .in('user_id', recipientIds);
 
-    if (!claimed || claimed.length === 0) {
-      return json({ skipped: 'already_sent' });
+    const disabledUsers = new Set(
+      (settings ?? [])
+        .filter((s) => s.push_notifications_enabled === false)
+        .map((s) => s.user_id)
+    );
+
+    // Filtrer les tokens des utilisateurs qui ont désactivé les notifications
+    const validTokens = (devices ?? [])
+      .filter((d) => !disabledUsers.has(d.user_id))
+      .map((d) => d.token);
+
+    if (validTokens.length === 0) {
+      return json({ skipped: 'notifications_disabled' });
     }
 
-    // 8. Contenu de la notification
+    // 6. Contenu de la notification
     const { data: sender } = await admin
       .from('profiles')
       .select('display_name, username')
       .eq('id', message.sender_id)
       .maybeSingle();
 
-    const title = sender?.display_name || sender?.username || 'Yacu';
+    const senderName = sender?.display_name || sender?.username || 'Yacu';
+
+    const title =
+      conversation.type === 'group'
+        ? conversation.name || 'Groupe'
+        : senderName;
 
     const body =
-      message.type === 'image'
-        ? '📷 Photo'
-        : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
+      conversation.type === 'group'
+        ? `${senderName}: ${message.type === 'image' ? '📷 Photo' : String(message.content ?? '').slice(0, BODY_MAX_LENGTH)}`
+        : message.type === 'image'
+          ? '📷 Photo'
+          : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
 
-    const payloads = tokens.map((token) => ({
+    // 7. Envoyer les notifications
+    const payloads = validTokens.map((token) => ({
       to: token,
       title,
       body,
@@ -180,7 +178,6 @@ Deno.serve(async (request) => {
       },
     }));
 
-    // 9. Envoi
     const response = await fetch(EXPO_PUSH_URL, {
       method: 'POST',
       headers: {
@@ -193,9 +190,9 @@ Deno.serve(async (request) => {
     const result = (await response.json()) as { data?: ExpoTicket[] };
     const tickets = result.data ?? [];
 
-    // 10. Nettoyage des jetons qui ne sont plus valides
+    // 8. Nettoyer les tokens invalides
     const invalid = tickets
-      .map((ticket, index) => ({ ticket, token: tokens[index] }))
+      .map((ticket, index) => ({ ticket, token: validTokens[index] }))
       .filter(
         ({ ticket }) =>
           ticket.status === 'error' &&
@@ -207,9 +204,15 @@ Deno.serve(async (request) => {
       await admin.from('push_tokens').delete().in('token', invalid);
     }
 
-    return json({ sent: tickets.filter((t) => t.status === 'ok').length });
+    return json({
+      sent: tickets.filter((t) => t.status === 'ok').length,
+      group: conversation.type === 'group',
+      recipients: recipientIds.length,
+    });
   } catch (error) {
     console.error('send-push-notification failed:', error);
     return json({ error: 'push_failed' }, 500);
   }
 });
+
+
