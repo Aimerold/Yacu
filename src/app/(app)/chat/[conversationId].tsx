@@ -218,7 +218,9 @@ export default function ConversationScreen() {
 
     markConversationRead(conversationId)
       .then(() => announceRead())
-      .catch(() => undefined);
+      .catch((e) => {
+        console.warn('[Yacu Chat] markConversationRead failed:', e);
+      });
   }, [conversationId, announceRead]);
 
   const syncLatest = useCallback(async () => {
