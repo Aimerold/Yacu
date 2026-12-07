@@ -17,12 +17,18 @@ import Avatar from '@/components/ui/Avatar';
 
 import type { GroupMember } from '@/services/group.service';
 import {
+  demoteFromAdmin,
   getGroupMembers,
   leaveGroup,
+  promoteToAdmin,
   removeGroupMember,
 } from '@/services/group.service';
 
-import { getCurrentUserId } from '@/services/conversation.service';
+import {
+  getCurrentUserId,
+  getGroupById,
+  type ConversationSummary,
+} from '@/services/conversation.service';
 import { colors } from '@/theme/tokens';
 
 export default function GroupInfoScreen() {
@@ -33,6 +39,7 @@ export default function GroupInfoScreen() {
 
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [myId, setMyId] = useState<string | null>(null);
+  const [group, setGroup] = useState<ConversationSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -44,12 +51,13 @@ export default function GroupInfoScreen() {
       throw new Error('Identifiant du groupe introuvable.');
     }
 
-    const [result, userId] = await Promise.all([
+    const [result, groupResult, userId] = await Promise.all([
       getGroupMembers(conversationId),
+      getGroupById(conversationId),
       getCurrentUserId(),
     ]);
 
-    return { result, userId };
+    return { result, groupResult, userId };
   }, [conversationId]);
 
   // Chargement initial : les mises à jour d'état sont faites après la réponse réseau.
@@ -57,10 +65,11 @@ export default function GroupInfoScreen() {
     let active = true;
 
     fetchGroupData()
-      .then(({ result, userId }) => {
+      .then(({ result, groupResult, userId }) => {
         if (!active) return;
 
         setMembers(result);
+        setGroup(groupResult);
         setMyId(userId);
         setError('');
       })
@@ -93,9 +102,10 @@ export default function GroupInfoScreen() {
     }
 
     try {
-      const { result, userId } = await fetchGroupData();
+      const { result, groupResult, userId } = await fetchGroupData();
 
       setMembers(result);
+      setGroup(groupResult);
       setMyId(userId);
       setError('');
     } catch (e) {
@@ -210,6 +220,95 @@ export default function GroupInfoScreen() {
     );
   }
 
+  function handlePromote(member: GroupMember) {
+    if (!conversationId) return;
+
+    const name = member.display_name || member.username;
+
+    Alert.alert(
+      'Promouvoir admin',
+      `Donner les droits admin à ${name} ?`,
+      [
+        {
+          text: 'Annuler',
+          style: 'cancel',
+        },
+        {
+          text: 'Promouvoir',
+          onPress: () => {
+            void (async () => {
+              try {
+                await promoteToAdmin(
+                  conversationId,
+                  member.user_id
+                );
+
+                await load(true);
+              } catch (e) {
+                const message =
+                  e instanceof Error
+                    ? e.message
+                    : 'Impossible de promouvoir ce membre.';
+
+                console.log(
+                  '[Yacu GroupInfo] Erreur promote:',
+                  e
+                );
+
+                Alert.alert('Erreur', message);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
+  function handleDemote(member: GroupMember) {
+    if (!conversationId) return;
+
+    const name = member.display_name || member.username;
+
+    Alert.alert(
+      'Rétrograder',
+      `Retirer les droits admin à ${name} ?`,
+      [
+        {
+          text: 'Annuler',
+          style: 'cancel',
+        },
+        {
+          text: 'Rétrograder',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await demoteFromAdmin(
+                  conversationId,
+                  member.user_id
+                );
+
+                await load(true);
+              } catch (e) {
+                const message =
+                  e instanceof Error
+                    ? e.message
+                    : 'Impossible de rétrograder ce membre.';
+
+                console.log(
+                  '[Yacu GroupInfo] Erreur demote:',
+                  e
+                );
+
+                Alert.alert('Erreur', message);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
   function renderMember({ item }: { item: GroupMember }) {
     const isMe = item.user_id === myId;
     const name = item.display_name || item.username;
@@ -243,26 +342,105 @@ export default function GroupInfoScreen() {
           {item.role === 'admin' ? 'Admin' : 'Membre'}
         </Text>
 
-        {isAdmin && !isMe && item.role !== 'admin' && (
-          <Pressable
-            onPress={() => handleRemove(item)}
-            hitSlop={10}
-            accessibilityLabel={`Retirer ${name} du groupe`}
-          >
-            <Ionicons
-              name="person-remove"
-              size={20}
-              color="#ef4444"
-            />
-          </Pressable>
+        {isAdmin && !isMe && (
+          <View style={styles.memberActions}>
+            {item.role === 'admin' ? (
+              <Pressable
+                onPress={() => handleDemote(item)}
+                hitSlop={10}
+                accessibilityLabel={`Rétrograder ${name}`}
+                style={styles.actionButton}
+              >
+                <Ionicons
+                  name="shield-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => handlePromote(item)}
+                hitSlop={10}
+                accessibilityLabel={`Promouvoir ${name} admin`}
+                style={styles.actionButton}
+              >
+                <Ionicons
+                  name="shield"
+                  size={20}
+                  color={colors.accent}
+                />
+              </Pressable>
+            )}
+
+            <Pressable
+              onPress={() => handleRemove(item)}
+              hitSlop={10}
+              accessibilityLabel={`Retirer ${name} du groupe`}
+              style={styles.actionButton}
+            >
+              <Ionicons
+                name="person-remove"
+                size={20}
+                color="#ef4444"
+              />
+            </Pressable>
+          </View>
         )}
       </View>
     );
   }
 
   function renderHeader() {
+    const groupName = group?.name ?? 'Groupe';
+
     return (
       <View>
+        <View style={styles.groupHeader}>
+          <Avatar
+            name={groupName}
+            uri={group?.avatar_url}
+            size={80}
+          />
+
+          <View style={styles.groupHeaderText}>
+            <Text
+              style={styles.groupName}
+              numberOfLines={1}
+            >
+              {groupName}
+            </Text>
+
+            <Text style={styles.groupMeta}>
+              {members.length} membre
+              {members.length > 1 ? 's' : ''}
+            </Text>
+          </View>
+        </View>
+
+        {isAdmin && (
+          <Pressable
+            style={styles.editPhotoButton}
+            onPress={() =>
+              router.push({
+                pathname:
+                  '/group/[conversationId]/edit-group',
+                params: { conversationId },
+              })
+            }
+            accessibilityLabel="Modifier la photo du groupe"
+          >
+            <Ionicons
+              name="camera"
+              size={18}
+              color={colors.onAccent}
+            />
+
+            <Text style={styles.editPhotoText}>
+              Modifier la photo
+            </Text>
+          </Pressable>
+        )}
+
         <Text style={styles.title}>
           Membres du groupe
         </Text>
@@ -478,6 +656,59 @@ const styles = StyleSheet.create({
 
   memberText: {
     flex: 1,
+  },
+
+  memberActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  actionButton: {
+    padding: 4,
+  },
+
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 14,
+    marginBottom: 20,
+  },
+
+  groupHeaderText: {
+    flex: 1,
+  },
+
+  groupName: {
+    color: colors.text,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+
+  groupMeta: {
+    color: colors.textMuted,
+    fontSize: 14,
+    marginTop: 4,
+  },
+
+  editPhotoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginBottom: 20,
+  },
+
+  editPhotoText: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
   },
 
   memberName: {

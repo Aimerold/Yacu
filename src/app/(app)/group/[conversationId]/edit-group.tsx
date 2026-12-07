@@ -1,7 +1,14 @@
 import AppHeader from '@/components/layout/AppHeader';
+import Avatar from '@/components/ui/Avatar';
 import { getGroupById } from '@/services/conversation.service';
-import { updateGroup } from '@/services/group.service';
+import {
+  pickGroupAvatar,
+  type PreparedGroupAvatar,
+  updateGroup,
+  uploadGroupAvatar,
+} from '@/services/group.service';
 import { colors } from '@/theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -24,8 +31,15 @@ export default function EditGroupScreen() {
   }>();
 
   const [name, setName] = useState('');
+  const [group, setGroup] = useState<{
+    name: string;
+    avatar_url: string | null;
+  } | null>(null);
+  const [selectedAvatar, setSelectedAvatar] =
+    useState<PreparedGroupAvatar | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -33,22 +47,26 @@ export default function EditGroupScreen() {
       throw new Error('Identifiant du groupe introuvable.');
     }
 
-    const group = await getGroupById(conversationId);
+    const groupResult = await getGroupById(conversationId);
 
-    if (!group) {
+    if (!groupResult) {
       throw new Error('Groupe introuvable ou accès refusé.');
     }
 
-    return group.name ?? '';
+    return {
+      name: groupResult.name ?? '',
+      avatar_url: groupResult.avatar_url ?? null,
+    };
   }, [conversationId]);
 
   useEffect(() => {
     let active = true;
 
     load()
-      .then((groupName) => {
+      .then((groupData) => {
         if (active) {
-          setName(groupName);
+          setName(groupData.name);
+          setGroup(groupData);
           setError('');
         }
       })
@@ -73,6 +91,55 @@ export default function EditGroupScreen() {
     };
   }, [load]);
 
+  function handlePickAvatar() {
+    Alert.alert(
+      'Photo du groupe',
+      'Choisis une source',
+      [
+        {
+          text: 'Galerie',
+          onPress: () => {
+            void (async () => {
+              try {
+                const picked = await pickGroupAvatar('library');
+                if (picked) setSelectedAvatar(picked);
+              } catch (e) {
+                const message =
+                  e instanceof Error
+                    ? e.message
+                    : 'Impossible de sélectionner la photo.';
+
+                Alert.alert('Erreur', message);
+              }
+            })();
+          },
+        },
+        {
+          text: 'Appareil photo',
+          onPress: () => {
+            void (async () => {
+              try {
+                const picked = await pickGroupAvatar('camera');
+                if (picked) setSelectedAvatar(picked);
+              } catch (e) {
+                const message =
+                  e instanceof Error
+                    ? e.message
+                    : 'Impossible de prendre la photo.';
+
+                Alert.alert('Erreur', message);
+              }
+            })();
+          },
+        },
+        {
+          text: 'Annuler',
+          style: 'cancel',
+        },
+      ]
+    );
+  }
+
   async function handleSave() {
     if (!conversationId) return;
 
@@ -87,13 +154,25 @@ export default function EditGroupScreen() {
       setSaving(true);
       setError('');
 
-      await updateGroup(conversationId, trimmedName, null);
+      let avatarUrl: string | null = group?.avatar_url ?? null;
+
+      if (selectedAvatar) {
+        setUploadingAvatar(true);
+        avatarUrl = await uploadGroupAvatar(
+          conversationId,
+          selectedAvatar.base64
+        );
+        setUploadingAvatar(false);
+      }
+
+      await updateGroup(conversationId, trimmedName, avatarUrl);
 
       router.back();
     } catch (e) {
       const message =
         e instanceof Error ? e.message : 'Impossible de modifier le groupe.';
 
+      setUploadingAvatar(false);
       setError(message);
       Alert.alert('Erreur', message);
     } finally {
@@ -120,6 +199,43 @@ export default function EditGroupScreen() {
             <ActivityIndicator color={colors.accent} size="large" />
           ) : (
             <>
+              <View style={styles.avatarSection}>
+                <Avatar
+                  name={name || 'Groupe'}
+                  uri={selectedAvatar?.uri ?? group?.avatar_url}
+                  size={120}
+                />
+
+                <Pressable
+                  style={[
+                    styles.changePhotoButton,
+                    uploadingAvatar && styles.disabledButton,
+                  ]}
+                  onPress={handlePickAvatar}
+                  disabled={uploadingAvatar}
+                  accessibilityLabel="Changer la photo du groupe"
+                >
+                  {uploadingAvatar ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.accent}
+                    />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="camera"
+                        size={18}
+                        color={colors.accent}
+                      />
+
+                      <Text style={styles.changePhotoText}>
+                        Changer la photo
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+
               <Text style={styles.label}>Nom du groupe</Text>
               <TextInput
                 style={styles.input}
@@ -133,9 +249,12 @@ export default function EditGroupScreen() {
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
               <Pressable
-                style={[styles.saveButton, saving && styles.disabledButton]}
+                style={[
+                  styles.saveButton,
+                  (saving || uploadingAvatar) && styles.disabledButton,
+                ]}
                 onPress={handleSave}
-                disabled={saving}
+                disabled={saving || uploadingAvatar}
                 accessibilityLabel="Enregistrer les modifications"
               >
                 {saving ? (
@@ -186,6 +305,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 48,
     marginBottom: 20,
+  },
+
+  avatarSection: {
+    alignItems: 'center',
+    marginBottom: 24,
+    gap: 14,
+  },
+
+  changePhotoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+
+  changePhotoText: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
   },
   error: {
     color: '#ef4444',
