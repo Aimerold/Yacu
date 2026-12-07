@@ -17,6 +17,7 @@ import {
   editMessage,
   getMessages,
   markConversationRead,
+  sendFileMessage,
   sendImageMessage,
   sendTextMessage,
   subscribeToConversationMessages,
@@ -39,7 +40,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ChatComposer from '@/features/messages/components/ChatComposer';
 import ChatEditBanner from '@/features/messages/components/ChatEditBanner';
+import ChatFileDraft from '@/features/messages/components/ChatFileDraft';
 import ChatImageDraft from '@/features/messages/components/ChatImageDraft';
+import type { PreparedFile } from '@/services/file.service';
+import {
+  FileError,
+  buildChatFilePath,
+  fileToArrayBuffer,
+  pickChatFile,
+  removeChatFile,
+  uploadChatFile,
+} from '@/services/file.service';
 import type { PreparedImage } from '@/services/media.service';
 import {
   MediaError,
@@ -103,6 +114,8 @@ export default function ConversationScreen() {
   );
   const [draftImage, setDraftImage] =
     useState<PreparedImage | null>(null);
+  const [draftFile, setDraftFile] =
+    useState<PreparedFile | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(
     null
   );
@@ -163,6 +176,9 @@ export default function ConversationScreen() {
 
   const pendingImages = useRef(
     new Map<string, PreparedImage>()
+  );
+  const pendingFiles = useRef(
+    new Map<string, PreparedFile>()
   );
 
   const bottomPadding = keyboardVisible
@@ -228,6 +244,40 @@ export default function ConversationScreen() {
           });
 
           pendingImages.current.delete(message.id);
+        } else if (message.type === 'file') {
+          const file = pendingFiles.current.get(
+            message.id
+          );
+
+          if (
+            !file ||
+            !message.media_path ||
+            !message.file_name ||
+            !message.file_size
+          ) {
+            throw new Error('Fichier indisponible.');
+          }
+
+          const buffer = await fileToArrayBuffer(
+            file.uri
+          );
+
+          await uploadChatFile(
+            message.media_path,
+            buffer,
+            file.mimeType
+          );
+
+          saved = await sendFileMessage({
+            id: message.id,
+            conversationId,
+            mediaPath: message.media_path,
+            fileName: message.file_name,
+            fileSize: message.file_size,
+            replyToId,
+          });
+
+          pendingFiles.current.delete(message.id);
         } else {
           if (!message.content) return;
 
@@ -253,6 +303,7 @@ export default function ConversationScreen() {
       } catch (e) {
         if (isPermissionError(e)) {
           pendingImages.current.delete(message.id);
+          pendingFiles.current.delete(message.id);
           await removePendingTextMessage(message.id);
 
           setMessages((previous) =>
@@ -294,6 +345,8 @@ export default function ConversationScreen() {
           type: 'text',
           content: item.content,
           media_path: null,
+          file_name: null,
+          file_size: null,
           reply_to_id: item.replyToId ?? null,
           created_at: item.createdAt,
           edited_at: null,
@@ -518,6 +571,8 @@ export default function ConversationScreen() {
       type: 'text',
       content,
       media_path: null,
+      file_name: null,
+      file_size: null,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -556,12 +611,34 @@ export default function ConversationScreen() {
           ? await takePhoto()
           : await pickImageFromLibrary();
 
-      if (image) setDraftImage(image);
+      if (image) {
+        setDraftFile(null);
+        setDraftImage(image);
+      }
     } catch (e) {
       setNotice(
         e instanceof MediaError
           ? e.message
           : "Impossible d'ajouter la photo."
+      );
+    }
+  }
+
+  async function handlePickFile() {
+    setNotice('');
+
+    try {
+      const file = await pickChatFile();
+
+      if (file) {
+        setDraftImage(null);
+        setDraftFile(file);
+      }
+    } catch (e) {
+      setNotice(
+        e instanceof FileError
+          ? e.message
+          : "Impossible d'ajouter le fichier."
       );
     }
   }
@@ -583,6 +660,8 @@ export default function ConversationScreen() {
         myId,
         id
       ),
+      file_name: null,
+      file_size: null,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -604,6 +683,46 @@ export default function ConversationScreen() {
     void deliver(optimistic, replyToId);
   }
 
+  function handleSendFile() {
+    if (!draftFile || !conversationId || !myId) return;
+
+    const id = generateId();
+    const replyToId = replyingTo?.id;
+
+    const optimistic: ChatMessage = {
+      id,
+      conversation_id: conversationId,
+      sender_id: myId,
+      type: 'file',
+      content: null,
+      media_path: buildChatFilePath(
+        conversationId,
+        myId,
+        id,
+        draftFile.extension
+      ),
+      file_name: draftFile.name,
+      file_size: draftFile.size,
+      reply_to_id: replyToId ?? null,
+      created_at: new Date().toISOString(),
+      edited_at: null,
+      deleted_at: null,
+      status: 'pending',
+    };
+
+    pendingFiles.current.set(id, draftFile);
+
+    stopTyping();
+    setNotice('');
+    setReplyingTo(null);
+    setMessages((previous) =>
+      upsertMessages(previous, [optimistic])
+    );
+    setDraftFile(null);
+
+    void deliver(optimistic, replyToId);
+  }
+
   function handleRetry(message: ChatMessage) {
     const pending: ChatMessage = {
       ...message,
@@ -614,6 +733,27 @@ export default function ConversationScreen() {
     setMessages((previous) =>
       upsertMessages(previous, [pending])
     );
+
+    if (pending.type === 'file') {
+      const file = pendingFiles.current.get(pending.id);
+
+      if (file) {
+        void deliver(pending);
+        return;
+      }
+
+      setNotice(
+        'Impossible de réessayer : le fichier local n\'est plus disponible.'
+      );
+
+      setMessages((previous) =>
+        upsertMessages(previous, [
+          { ...message, status: 'failed' },
+        ])
+      );
+
+      return;
+    }
 
     void deliver(pending);
   }
@@ -702,6 +842,7 @@ export default function ConversationScreen() {
 
     if (message.status === 'failed') {
       pendingImages.current.delete(message.id);
+      pendingFiles.current.delete(message.id);
       await removePendingTextMessage(message.id);
 
       setMessages((previous) =>
@@ -729,6 +870,15 @@ export default function ConversationScreen() {
         message.media_path
       ) {
         void removeChatImage(
+          message.media_path
+        ).catch(() => undefined);
+      }
+
+      if (
+        message.type === 'file' &&
+        message.media_path
+      ) {
+        void removeChatFile(
           message.media_path
         ).catch(() => undefined);
       }
@@ -834,7 +984,7 @@ export default function ConversationScreen() {
             (original.sender_id === myId
               ? 'Toi'
               : 'Inconnu'),
-          type: original.type,
+          type: original.type === 'image' ? 'image' : 'text',
           content: original.content,
           deleted: !!original.deleted_at,
         };
@@ -1016,6 +1166,14 @@ export default function ConversationScreen() {
               onCancel={() => setDraftImage(null)}
               onSend={handleSendPhoto}
             />
+          ) : draftFile ? (
+            <ChatFileDraft
+              file={draftFile}
+              bottomPadding={bottomPadding}
+              canSend={!!myId}
+              onCancel={() => setDraftFile(null)}
+              onSend={handleSendFile}
+            />
           ) : (
             <View>
               {!!editing && (
@@ -1052,6 +1210,7 @@ export default function ConversationScreen() {
                 onChangeText={handleChangeText}
                 onInputHeightChange={setInputHeight}
                 onPickPhoto={handlePickPhoto}
+                onPickFile={handlePickFile}
                 onSubmit={
                   editing ? handleSaveEdit : handleSend
                 }
