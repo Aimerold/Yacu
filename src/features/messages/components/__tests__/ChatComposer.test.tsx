@@ -32,6 +32,7 @@ type RenderOptions = {
   onChangeText?: (value: string) => void;
   onInputHeightChange?: (height: number) => void;
   onPickPhoto?: (source: 'library' | 'camera') => Promise<void>;
+  onPickFile?: () => Promise<void>;
   onSubmit?: () => Promise<void>;
 };
 
@@ -46,6 +47,7 @@ async function renderComposer(options: RenderOptions = {}) {
     onChangeText = noop,
     onInputHeightChange = noop,
     onPickPhoto = noop as unknown as (source: 'library' | 'camera') => Promise<void>,
+    onPickFile = noop as unknown as () => Promise<void>,
     onSubmit = noop as unknown as () => Promise<void>,
   } = options;
 
@@ -60,6 +62,7 @@ async function renderComposer(options: RenderOptions = {}) {
       onChangeText={onChangeText}
       onInputHeightChange={onInputHeightChange}
       onPickPhoto={onPickPhoto}
+      onPickFile={onPickFile}
       onSubmit={onSubmit}
     />
   );
@@ -164,6 +167,26 @@ describe('ChatComposer — boutons photo', () => {
 
     // Restaure Platform.OS
     (Platform as { OS: string }).OS = originalOS;
+  });
+});
+
+describe('ChatComposer — bouton fichier', () => {
+  it('appelle onPickFile au clic sur le bouton fichier', async () => {
+    const onPickFile = jest.fn().mockResolvedValue(undefined);
+
+    const { getByLabelText } = await renderComposer({ onPickFile });
+
+    fireEvent.press(getByLabelText('Joindre un fichier'));
+
+    expect(onPickFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('masque le bouton fichier en mode édition', async () => {
+    const { queryByLabelText } = await renderComposer({
+      editing: true,
+    });
+
+    expect(queryByLabelText('Joindre un fichier')).toBeNull();
   });
 });
 
