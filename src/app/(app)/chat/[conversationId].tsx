@@ -1,6 +1,9 @@
 import CallHistory from '@/features/calls/components/CallHistory';
 import ChatMessageBubble from '@/features/messages/components/ChatMessageBubble';
+import type { ReplyQuote } from '@/features/messages/components/ChatMessageBubble';
+import ChatReplyBanner from '@/features/messages/components/ChatReplyBanner';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
+import { getGroupMembers } from '@/services/group.service';
 import type { ConversationSummary } from '@/services/conversation.service';
 import {
   getConversationById,
@@ -103,6 +106,9 @@ export default function ConversationScreen() {
   const [editing, setEditing] = useState<ChatMessage | null>(
     null
   );
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(
+    null
+  );
   const [savingEdit, setSavingEdit] = useState(false);
   const [startingCall, setStartingCall] = useState(false);
   const [actionsTarget, setActionsTarget] =
@@ -140,10 +146,20 @@ export default function ConversationScreen() {
   );
 
   const messagesRef = useRef<ChatMessage[]>([]);
+  const [memberNames, setMemberNames] = useState<
+    Map<string, string>
+  >(new Map());
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  const senderName = useCallback(
+    (senderId: string) => {
+      return memberNames.get(senderId) ?? null;
+    },
+    [memberNames]
+  );
 
   const pendingImages = useRef(
     new Map<string, PreparedImage>()
@@ -184,7 +200,7 @@ export default function ConversationScreen() {
   }, [conversationId, markRead]);
 
   const deliver = useCallback(
-    async (message: ChatMessage) => {
+    async (message: ChatMessage, replyToId?: string) => {
       if (!conversationId) return;
 
       try {
@@ -208,6 +224,7 @@ export default function ConversationScreen() {
             id: message.id,
             conversationId,
             mediaPath: message.media_path,
+            replyToId,
           });
 
           pendingImages.current.delete(message.id);
@@ -218,6 +235,7 @@ export default function ConversationScreen() {
             id: message.id,
             conversationId,
             content: message.content,
+            replyToId,
           });
 
           await removePendingTextMessage(message.id);
@@ -268,22 +286,23 @@ export default function ConversationScreen() {
         conversationId
       );
 
-    for (const item of pending) {
-      const message: ChatMessage = {
-        id: item.id,
-        conversation_id: item.conversationId,
-        sender_id: myId ?? '',
-        type: 'text',
-        content: item.content,
-        media_path: null,
-        created_at: item.createdAt,
-        edited_at: null,
-        deleted_at: null,
-        status: 'pending',
-      };
+      for (const item of pending) {
+        const message: ChatMessage = {
+          id: item.id,
+          conversation_id: item.conversationId,
+          sender_id: myId ?? '',
+          type: 'text',
+          content: item.content,
+          media_path: null,
+          reply_to_id: item.replyToId ?? null,
+          created_at: item.createdAt,
+          edited_at: null,
+          deleted_at: null,
+          status: 'pending',
+        };
 
-      await deliver(message);
-    }
+        await deliver(message, item.replyToId ?? undefined);
+      }
   }, [conversationId, myId, deliver]);
 
   useEffect(() => {
@@ -305,7 +324,22 @@ export default function ConversationScreen() {
           getMessages(conversationId),
         ]);
 
+        let members: { user_id: string; display_name: string | null; username: string }[] = [];
+
+        if (conversationResult?.type === 'group') {
+          members = await getGroupMembers(conversationId);
+        }
+
+        const names = new Map(
+          members.map((member) => [
+            member.user_id,
+            member.display_name || member.username,
+          ])
+        );
+
         if (!active) return;
+
+        setMemberNames(names);
 
         if (!conversationResult) {
           setError(
@@ -472,6 +506,7 @@ export default function ConversationScreen() {
 
   async function handleSend() {
     const content = input.trim();
+    const replyToId = replyingTo?.id;
 
     if (!content || !conversationId || !myId) return;
     if (content.length > MESSAGE_MAX_LENGTH) return;
@@ -483,6 +518,7 @@ export default function ConversationScreen() {
       type: 'text',
       content,
       media_path: null,
+      reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted_at: null,
@@ -491,6 +527,7 @@ export default function ConversationScreen() {
 
     stopTyping();
     setNotice('');
+    setReplyingTo(null);
     setMessages((previous) =>
       upsertMessages(previous, [optimistic])
     );
@@ -501,10 +538,11 @@ export default function ConversationScreen() {
       id: optimistic.id,
       conversationId,
       content,
+      replyToId: replyToId ?? null,
       createdAt: optimistic.created_at,
     });
 
-    void deliver(optimistic);
+    void deliver(optimistic, replyToId);
   }
 
   async function handlePickPhoto(
@@ -532,6 +570,7 @@ export default function ConversationScreen() {
     if (!draftImage || !conversationId || !myId) return;
 
     const id = generateId();
+    const replyToId = replyingTo?.id;
 
     const optimistic: ChatMessage = {
       id,
@@ -544,6 +583,7 @@ export default function ConversationScreen() {
         myId,
         id
       ),
+      reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted_at: null,
@@ -555,12 +595,13 @@ export default function ConversationScreen() {
 
     stopTyping();
     setNotice('');
+    setReplyingTo(null);
     setMessages((previous) =>
       upsertMessages(previous, [optimistic])
     );
     setDraftImage(null);
 
-    void deliver(optimistic);
+    void deliver(optimistic, replyToId);
   }
 
   function handleRetry(message: ChatMessage) {
@@ -589,6 +630,7 @@ export default function ConversationScreen() {
     stopTyping();
     setNotice('');
     setDraftImage(null);
+    setReplyingTo(null);
     setEditing(target);
     setInput(target.content ?? '');
   }
@@ -597,6 +639,27 @@ export default function ConversationScreen() {
     setEditing(null);
     setInput('');
     setInputHeight(MIN_INPUT_HEIGHT);
+  }
+
+  function startReply() {
+    const target = actionsTarget;
+
+    setActionsTarget(null);
+
+    if (!target) return;
+    if (target.deleted_at || target.status === 'failed') {
+      return;
+    }
+
+    stopTyping();
+    setNotice('');
+    setDraftImage(null);
+    setEditing(null);
+    setReplyingTo(target);
+  }
+
+  function cancelReply() {
+    setReplyingTo(null);
   }
 
   async function handleSaveEdit() {
@@ -752,12 +815,41 @@ export default function ConversationScreen() {
     input.trim().length > 0 && !!myId && !savingEdit;
 
   function renderMessage({ item }: { item: ChatMessage }) {
+    const isGroupMessage = isGroup && !item.deleted_at;
+    const name = isGroupMessage
+      ? senderName(item.sender_id)
+      : null;
+
+    let repliedMessage: ReplyQuote | null = null;
+
+    if (item.reply_to_id) {
+      const original = messagesRef.current.find(
+        (message) => message.id === item.reply_to_id
+      );
+
+      if (original) {
+        repliedMessage = {
+          senderName:
+            senderName(original.sender_id) ??
+            (original.sender_id === myId
+              ? 'Toi'
+              : 'Inconnu'),
+          type: original.type,
+          content: original.content,
+          deleted: !!original.deleted_at,
+        };
+      }
+    }
+
     return (
       <ChatMessageBubble
         message={item}
         myId={myId}
         receipts={receipts}
+        senderName={name ?? undefined}
+        repliedMessage={repliedMessage}
         onActions={setActionsTarget}
+        onReply={isGroup ? setReplyingTo : undefined}
         onOpenImage={setViewer}
         onRetry={handleRetry}
       />
@@ -933,6 +1025,23 @@ export default function ConversationScreen() {
                 />
               )}
 
+              {!!replyingTo && (
+                <ChatReplyBanner
+                  senderName={
+                    senderName(replyingTo.sender_id) ??
+                    (replyingTo.sender_id === myId
+                      ? 'Toi'
+                      : 'Inconnu')
+                  }
+                  preview={
+                    replyingTo.type === 'image'
+                      ? '📷 Photo'
+                      : replyingTo.content ?? ''
+                  }
+                  onCancel={cancelReply}
+                />
+              )}
+
               <ChatComposer
                 value={input}
                 inputHeight={inputHeight}
@@ -972,11 +1081,16 @@ export default function ConversationScreen() {
                 ),
                 failed:
                   actionsTarget.status === 'failed',
+                canReply:
+                  isGroup &&
+                  !actionsTarget.deleted_at &&
+                  actionsTarget.status !== 'failed',
               }
             : null
         }
         onEdit={startEdit}
         onDelete={confirmDelete}
+        onReply={startReply}
         onClose={() => setActionsTarget(null)}
       />
     </View>
