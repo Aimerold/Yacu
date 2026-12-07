@@ -7,6 +7,8 @@ import {
     View,
 } from 'react-native';
 
+import { colors } from '@/theme/tokens';
+
 import ImageMessage from '@/features/messages/components/ImageMessage';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
@@ -17,11 +19,21 @@ import {
 import type { PeerReceipts } from '@/services/receipt.service';
 import { formatMessageTime } from '@/utils/format';
 
+export type ReplyQuote = {
+  senderName: string;
+  type: 'text' | 'image';
+  content: string | null;
+  deleted: boolean;
+};
+
 type Props = {
   message: ChatMessage;
   myId: string | null;
   receipts: PeerReceipts | null;
+  senderName?: string;
+  repliedMessage?: ReplyQuote | null;
   onActions: (message: ChatMessage) => void;
+  onReply?: (message: ChatMessage) => void;
   onOpenImage: (target: ViewerTarget) => void;
   onRetry: (message: ChatMessage) => void;
 };
@@ -30,7 +42,10 @@ export default function ChatMessageBubble({
   message,
   myId,
   receipts,
+  senderName,
+  repliedMessage,
   onActions,
+  onReply,
   onOpenImage,
   onRetry,
 }: Props) {
@@ -38,8 +53,13 @@ export default function ChatMessageBubble({
   const isImage = message.type === 'image';
   const deleted = !!message.deleted_at;
   const actionable = canActOnMessage(message, myId);
+  const canReply =
+    !deleted &&
+    message.status !== 'failed' &&
+    message.status !== 'pending' &&
+    !!onReply;
 
-  const openActions = actionable
+  const openActions = actionable || canReply
     ? () => onActions(message)
     : undefined;
 
@@ -47,6 +67,47 @@ export default function ChatMessageBubble({
     mine && message.status === 'sent' && !deleted
       ? deliveryOf(message, receipts)
       : null;
+
+  function renderQuote() {
+    if (!repliedMessage) return null;
+
+    return (
+      <View style={styles.quoteRow}>
+        <View
+          style={[
+            styles.quoteBar,
+            mine ? styles.quoteBarMine : styles.quoteBarTheirs,
+          ]}
+        />
+
+        <View style={styles.quoteContent}>
+          <Text
+            style={[
+              styles.quoteName,
+              mine ? styles.quoteNameMine : styles.quoteNameTheirs,
+            ]}
+            numberOfLines={1}
+          >
+            {repliedMessage.senderName}
+          </Text>
+
+          <Text
+            style={[
+              styles.quoteText,
+              mine ? styles.quoteTextMine : styles.quoteTextTheirs,
+            ]}
+            numberOfLines={2}
+          >
+            {repliedMessage.deleted
+              ? 'Message supprimé'
+              : repliedMessage.type === 'image'
+                ? '📷 Photo'
+                : repliedMessage.content}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -61,7 +122,7 @@ export default function ChatMessageBubble({
           mine ? styles.lineMine : styles.lineTheirs,
         ]}
       >
-        {actionable && Platform.OS === 'web' && (
+        {(actionable || canReply) && Platform.OS === 'web' && (
           <Pressable
             onPress={openActions}
             hitSlop={8}
@@ -86,6 +147,20 @@ export default function ChatMessageBubble({
             message.status === 'pending' && styles.bubblePending,
           ]}
         >
+          {!mine && !!senderName && (
+            <Text
+              style={[
+                styles.senderName,
+                mine ? styles.senderNameMine : styles.senderNameTheirs,
+              ]}
+              numberOfLines={1}
+            >
+              {senderName}
+            </Text>
+          )}
+
+          {renderQuote()}
+
           {deleted ? (
             <View style={styles.tombstone}>
               <Ionicons
@@ -267,5 +342,74 @@ const styles = StyleSheet.create({
     color: '#FF8A32',
     fontSize: 12,
     marginTop: 4,
+  },
+
+  senderName: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+
+  senderNameMine: {
+    color: '#5A3511',
+  },
+
+  senderNameTheirs: {
+    color: colors.accent,
+  },
+
+  quoteRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    marginBottom: 6,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+
+  quoteBar: {
+    width: 3,
+    borderTopLeftRadius: 8,
+    borderBottomLeftRadius: 8,
+  },
+
+  quoteBarMine: {
+    backgroundColor: '#5A3511',
+  },
+
+  quoteBarTheirs: {
+    backgroundColor: colors.accent,
+  },
+
+  quoteContent: {
+    flex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(0,0,0,0.15)',
+  },
+
+  quoteName: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  quoteNameMine: {
+    color: '#5A3511',
+  },
+
+  quoteNameTheirs: {
+    color: colors.accent,
+  },
+
+  quoteText: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+
+  quoteTextMine: {
+    color: '#5A3511',
+  },
+
+  quoteTextTheirs: {
+    color: '#A8B6C8',
   },
 });

@@ -8,12 +8,15 @@ export type ActionsTarget = {
   canEdit: boolean;
   /** Message non envoyé : « Supprimer » le retire seulement de l'écran. */
   failed: boolean;
+  /** Le message peut être utilisé comme cible d'une réponse. */
+  canReply: boolean;
 };
 
 type Props = {
   target: ActionsTarget | null;
   onEdit: () => void;
   onDelete: () => void;
+  onReply?: () => void;
   onClose: () => void;
 };
 
@@ -21,6 +24,7 @@ export default function MessageActionsModal({
   target,
   onEdit,
   onDelete,
+  onReply,
   onClose,
 }: Props) {
   return (
@@ -36,6 +40,7 @@ export default function MessageActionsModal({
           target={target}
           onEdit={onEdit}
           onDelete={onDelete}
+          onReply={onReply}
           onClose={onClose}
         />
       )}
@@ -47,6 +52,7 @@ function MessageActionsSheet({
   target,
   onEdit,
   onDelete,
+  onReply,
   onClose,
 }: Props & { target: ActionsTarget }) {
   const [confirming, setConfirming] = useState(false);
@@ -84,6 +90,13 @@ function MessageActionsSheet({
           </View>
         ) : (
           <View>
+            {target.canReply && onReply && (
+              <Pressable style={styles.action} onPress={onReply}>
+                <Ionicons name="arrow-undo-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.actionText}>Répondre</Text>
+              </Pressable>
+            )}
+
             {target.canEdit && (
               <Pressable style={styles.action} onPress={onEdit}>
                 <Ionicons name="create-outline" size={20} color="#FFFFFF" />
