@@ -11,6 +11,13 @@ jest.mock('@/features/messages/components/ImageMessage', () => {
   };
 });
 
+jest.mock('@/features/messages/components/AudioMessage', () => {
+  const { View } = require('react-native');
+  return function MockAudioMessage() {
+    return <View testID="mock-audio-message" />;
+  };
+});
+
 jest.mock('@/services/message.service', () => ({
   EDIT_WINDOW_MINUTES: 15,
 }));
@@ -39,6 +46,8 @@ function makeMessage(
     media_path: null,
     file_name: null,
     file_size: null,
+    audio_duration_ms: null,
+    audio_waveform: null,
     reply_to_id: null,
     created_at: new Date().toISOString(),
     edited_at: null,
@@ -145,6 +154,22 @@ describe('ChatMessageBubble — message image', () => {
     );
 
     expect(getByTestId('mock-image-message')).toBeTruthy();
+    expect(queryByText('Hello')).toBeNull();
+  });
+});
+
+describe('ChatMessageBubble — message audio', () => {
+  it('rend AudioMessage pour un message de type audio', async () => {
+    const { getByTestId, queryByText } = await renderBubble(
+      makeMessage({
+        type: 'audio',
+        content: null,
+        media_path: 'conv-1/user-me/audio.m4a',
+        audio_duration_ms: 12_000,
+      })
+    );
+
+    expect(getByTestId('mock-audio-message')).toBeTruthy();
     expect(queryByText('Hello')).toBeNull();
   });
 });

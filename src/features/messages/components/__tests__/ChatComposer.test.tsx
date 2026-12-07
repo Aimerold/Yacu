@@ -29,10 +29,13 @@ type RenderOptions = {
   editing?: boolean;
   savingEdit?: boolean;
   canSend?: boolean;
+  isRecording?: boolean;
+  recordingDurationMs?: number;
   onChangeText?: (value: string) => void;
   onInputHeightChange?: (height: number) => void;
   onPickPhoto?: (source: 'library' | 'camera') => Promise<void>;
   onPickFile?: () => Promise<void>;
+  onToggleRecording?: () => void;
   onSubmit?: () => Promise<void>;
 };
 
@@ -44,10 +47,13 @@ async function renderComposer(options: RenderOptions = {}) {
     editing = false,
     savingEdit = false,
     canSend = true,
+    isRecording = false,
+    recordingDurationMs,
     onChangeText = noop,
     onInputHeightChange = noop,
     onPickPhoto = noop as unknown as (source: 'library' | 'camera') => Promise<void>,
     onPickFile = noop as unknown as () => Promise<void>,
+    onToggleRecording = noop,
     onSubmit = noop as unknown as () => Promise<void>,
   } = options;
 
@@ -59,10 +65,13 @@ async function renderComposer(options: RenderOptions = {}) {
       editing={editing}
       savingEdit={savingEdit}
       canSend={canSend}
+      isRecording={isRecording}
+      recordingDurationMs={recordingDurationMs}
       onChangeText={onChangeText}
       onInputHeightChange={onInputHeightChange}
       onPickPhoto={onPickPhoto}
       onPickFile={onPickFile}
+      onToggleRecording={onToggleRecording}
       onSubmit={onSubmit}
     />
   );
@@ -92,6 +101,7 @@ describe('ChatComposer — bouton envoyer', () => {
 
     const { getByLabelText } = await renderComposer({
       canSend: true,
+      value: 'Bonjour',
       onSubmit,
     });
 
@@ -105,6 +115,7 @@ describe('ChatComposer — bouton envoyer', () => {
 
     const { getByLabelText } = await renderComposer({
       canSend: false,
+      value: 'Bonjour',
       onSubmit,
     });
 
@@ -167,6 +178,57 @@ describe('ChatComposer — boutons photo', () => {
 
     // Restaure Platform.OS
     (Platform as { OS: string }).OS = originalOS;
+  });
+});
+
+describe('ChatComposer — bouton microphone', () => {
+  it('affiche le bouton micro quand la saisie est vide', async () => {
+    const { getByLabelText } = await renderComposer();
+
+    expect(getByLabelText('Enregistrer un message vocal')).toBeTruthy();
+  });
+
+  it('masque le bouton micro quand un texte est saisi', async () => {
+    const { queryByLabelText } = await renderComposer({
+      value: 'Bonjour',
+    });
+
+    expect(queryByLabelText('Enregistrer un message vocal')).toBeNull();
+  });
+
+  it('appelle onToggleRecording au clic sur le bouton micro', async () => {
+    const onToggleRecording = jest.fn();
+
+    const { getByLabelText } = await renderComposer({
+      onToggleRecording,
+    });
+
+    fireEvent.press(getByLabelText('Enregistrer un message vocal'));
+
+    expect(onToggleRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('affiche le bouton stop en mode enregistrement', async () => {
+    const { getByLabelText, queryByLabelText } = await renderComposer({
+      isRecording: true,
+    });
+
+    expect(getByLabelText("Arrêter l'enregistrement")).toBeTruthy();
+    expect(queryByLabelText('Enregistrer un message vocal')).toBeNull();
+    expect(queryByLabelText('Envoyer le message')).toBeNull();
+  });
+
+  it('appelle onToggleRecording au clic sur le bouton stop', async () => {
+    const onToggleRecording = jest.fn();
+
+    const { getByLabelText } = await renderComposer({
+      isRecording: true,
+      onToggleRecording,
+    });
+
+    fireEvent.press(getByLabelText("Arrêter l'enregistrement"));
+
+    expect(onToggleRecording).toHaveBeenCalledTimes(1);
   });
 });
 

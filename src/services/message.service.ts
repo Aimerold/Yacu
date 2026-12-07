@@ -4,11 +4,13 @@ export type Message = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  type: 'text' | 'image' | 'file';
+  type: 'text' | 'image' | 'file' | 'audio';
   content: string | null;
   media_path: string | null;
   file_name: string | null;
   file_size: number | null;
+  audio_duration_ms: number | null;
+  audio_waveform: number[] | null;
   reply_to_id: string | null;
   created_at: string;
   edited_at: string | null;
@@ -22,7 +24,7 @@ export const MESSAGE_MAX_LENGTH = 5000;
 export const EDIT_WINDOW_MINUTES = 15;
 
 const MESSAGE_COLUMNS =
-  'id, conversation_id, sender_id, type, content, media_path, file_name, file_size, reply_to_id, created_at, edited_at, deleted_at';
+  'id, conversation_id, sender_id, type, content, media_path, file_name, file_size, audio_duration_ms, audio_waveform, reply_to_id, created_at, edited_at, deleted_at';
 
 /**
  * Charge une page de messages, du plus récent au plus ancien.
@@ -146,6 +148,33 @@ export async function sendFileMessage(params: {
     file_name: params.fileName,
     file_size: params.fileSize,
   };
+
+  if (params.replyToId) {
+    row.reply_to_id = params.replyToId;
+  }
+
+  return insertMessage(params.id, row);
+}
+
+/** Enregistre un message vocal dont le fichier est déjà dans le stockage. */
+export async function sendAudioMessage(params: {
+  id: string;
+  conversationId: string;
+  mediaPath: string;
+  audioDurationMs: number;
+  audioWaveform?: number[];
+  replyToId?: string;
+}): Promise<Message> {
+  const row: Record<string, unknown> = {
+    conversation_id: params.conversationId,
+    type: 'audio',
+    media_path: params.mediaPath,
+    audio_duration_ms: params.audioDurationMs,
+  };
+
+  if (params.audioWaveform) {
+    row.audio_waveform = params.audioWaveform;
+  }
 
   if (params.replyToId) {
     row.reply_to_id = params.replyToId;

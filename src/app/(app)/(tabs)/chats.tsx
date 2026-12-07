@@ -28,7 +28,14 @@ function previewOf(conversation: ConversationSummary): string {
   if (!last) return 'Aucun message';
 
 
-  const text = last.type === 'image' ? '📷 Photo' : last.content ?? '';
+  const text =
+    last.type === 'image'
+      ? '📷 Photo'
+      : last.type === 'file'
+        ? '📎 Fichier'
+        : last.type === 'audio'
+          ? '🎙️ Message vocal'
+          : last.content ?? '';
 
 
   return last.mine ? `Toi : ${text}` : text;

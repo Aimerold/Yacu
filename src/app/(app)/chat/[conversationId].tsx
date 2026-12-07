@@ -1,14 +1,14 @@
 import CallHistory from '@/features/calls/components/CallHistory';
-import ChatMessageBubble from '@/features/messages/components/ChatMessageBubble';
 import type { ReplyQuote } from '@/features/messages/components/ChatMessageBubble';
+import ChatMessageBubble from '@/features/messages/components/ChatMessageBubble';
 import ChatReplyBanner from '@/features/messages/components/ChatReplyBanner';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
-import { getGroupMembers } from '@/services/group.service';
 import type { ConversationSummary } from '@/services/conversation.service';
 import {
   getConversationById,
   getCurrentUserId,
 } from '@/services/conversation.service';
+import { getGroupMembers } from '@/services/group.service';
 import type { Message } from '@/services/message.service';
 import {
   MESSAGE_MAX_LENGTH,
@@ -17,14 +17,16 @@ import {
   editMessage,
   getMessages,
   markConversationRead,
+  sendAudioMessage,
   sendFileMessage,
   sendImageMessage,
   sendTextMessage,
   subscribeToConversationMessages,
 } from '@/services/message.service';
 import { Ionicons } from '@expo/vector-icons';
+import { useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -42,6 +44,19 @@ import ChatComposer from '@/features/messages/components/ChatComposer';
 import ChatEditBanner from '@/features/messages/components/ChatEditBanner';
 import ChatFileDraft from '@/features/messages/components/ChatFileDraft';
 import ChatImageDraft from '@/features/messages/components/ChatImageDraft';
+import type { PreparedAudio } from '@/services/audio.service';
+import {
+  AudioError,
+  audioToArrayBuffer,
+  buildChatAudioPath,
+  createWaveformCollector,
+  getRecordingOptions,
+  removeChatAudio,
+  requestAudioPermission,
+  startRecording,
+  stopRecording,
+  uploadChatAudio,
+} from '@/services/audio.service';
 import type { PreparedFile } from '@/services/file.service';
 import {
   FileError,
@@ -180,10 +195,23 @@ export default function ConversationScreen() {
   const pendingFiles = useRef(
     new Map<string, PreparedFile>()
   );
+  const pendingAudios = useRef(
+    new Map<string, PreparedAudio>()
+  );
+
+  // NOUVEAU : Collecteur de waveform
+  const waveformCollector = useRef(createWaveformCollector());
 
   const bottomPadding = keyboardVisible
     ? 8
     : Math.max(insets.bottom, 8) + 8;
+
+  const audioRecorderOptions = useMemo(
+    () => getRecordingOptions(),
+    []
+  );
+  const audioRecorder = useAudioRecorder(audioRecorderOptions);
+  const audioRecorderState = useAudioRecorderState(audioRecorder);
 
   const markRead = useCallback(() => {
     if (!conversationId) return;
@@ -278,6 +306,39 @@ export default function ConversationScreen() {
           });
 
           pendingFiles.current.delete(message.id);
+        } else if (message.type === 'audio') {
+          const audio = pendingAudios.current.get(
+            message.id
+          );
+
+          if (
+            !audio ||
+            !message.media_path ||
+            !message.audio_duration_ms
+          ) {
+            throw new Error('Message vocal indisponible.');
+          }
+
+          const buffer = await audioToArrayBuffer(
+            audio.uri
+          );
+
+          await uploadChatAudio(
+            message.media_path,
+            buffer,
+            audio.mimeType
+          );
+
+          saved = await sendAudioMessage({
+            id: message.id,
+            conversationId,
+            mediaPath: message.media_path,
+            audioDurationMs: message.audio_duration_ms,
+            audioWaveform: message.audio_waveform ?? undefined,
+            replyToId,
+          });
+
+          pendingAudios.current.delete(message.id);
         } else {
           if (!message.content) return;
 
@@ -304,6 +365,7 @@ export default function ConversationScreen() {
         if (isPermissionError(e)) {
           pendingImages.current.delete(message.id);
           pendingFiles.current.delete(message.id);
+          pendingAudios.current.delete(message.id);
           await removePendingTextMessage(message.id);
 
           setMessages((previous) =>
@@ -347,6 +409,8 @@ export default function ConversationScreen() {
           media_path: null,
           file_name: null,
           file_size: null,
+          audio_duration_ms: null,
+          audio_waveform: null,
           reply_to_id: item.replyToId ?? null,
           created_at: item.createdAt,
           edited_at: null,
@@ -573,6 +637,8 @@ export default function ConversationScreen() {
       media_path: null,
       file_name: null,
       file_size: null,
+      audio_duration_ms: null,
+      audio_waveform: null,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -662,6 +728,8 @@ export default function ConversationScreen() {
       ),
       file_name: null,
       file_size: null,
+      audio_duration_ms: null,
+      audio_waveform: null,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -703,6 +771,8 @@ export default function ConversationScreen() {
       ),
       file_name: draftFile.name,
       file_size: draftFile.size,
+      audio_duration_ms: null,
+      audio_waveform: null,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -721,6 +791,98 @@ export default function ConversationScreen() {
     setDraftFile(null);
 
     void deliver(optimistic, replyToId);
+  }
+
+  // ✅ MODIFIÉ : Accepte la waveform
+  function handleSendAudio(prepared: PreparedAudio, waveform: number[]) {
+    if (!conversationId || !myId) return;
+
+    const durationMs = Math.round(
+      audioRecorder.currentTime * 1000
+    );
+
+    if (durationMs < 500) {
+      setNotice('Message vocal trop court.');
+      return;
+    }
+
+    const id = generateId();
+    const replyToId = replyingTo?.id;
+
+    const optimistic: ChatMessage = {
+      id,
+      conversation_id: conversationId,
+      sender_id: myId,
+      type: 'audio',
+      content: null,
+      media_path: buildChatAudioPath(
+        conversationId,
+        myId,
+        id,
+        prepared.extension
+      ),
+      file_name: null,
+      file_size: null,
+      audio_duration_ms: durationMs,
+      audio_waveform: waveform, // ✅ Utiliser la waveform
+      reply_to_id: replyToId ?? null,
+      created_at: new Date().toISOString(),
+      edited_at: null,
+      deleted_at: null,
+      status: 'pending',
+      localUri: prepared.uri,
+    };
+
+    pendingAudios.current.set(id, prepared);
+
+    stopTyping();
+    setNotice('');
+    setReplyingTo(null);
+    setMessages((previous) =>
+      upsertMessages(previous, [optimistic])
+    );
+
+    void deliver(optimistic, replyToId);
+  }
+
+  // ✅ MODIFIÉ : Démarre et arrête le collecteur
+  async function handleToggleRecording() {
+    if (audioRecorderState.isRecording) {
+      try {
+        const prepared = await stopRecording(audioRecorder);
+        // ✅ Récupérer les niveaux AVANT d'envoyer
+        const waveform = waveformCollector.current.stop();
+        handleSendAudio(prepared, waveform);
+      } catch (e) {
+        setNotice(
+          e instanceof AudioError
+            ? e.message
+            : "Impossible d'envoyer le message vocal."
+        );
+      }
+      return;
+    }
+
+    try {
+      const granted = await requestAudioPermission();
+
+      if (!granted) {
+        setNotice(
+          'Autorise l\'accès au microphone dans les réglages de ton téléphone.'
+        );
+        return;
+      }
+
+      await startRecording(audioRecorder);
+      // ✅ Démarrer le collecteur
+      waveformCollector.current.start(audioRecorder);
+    } catch (e) {
+      setNotice(
+        e instanceof AudioError
+          ? e.message
+          : 'Impossible d\'enregistrer le message vocal.'
+      );
+    }
   }
 
   function handleRetry(message: ChatMessage) {
@@ -744,6 +906,27 @@ export default function ConversationScreen() {
 
       setNotice(
         'Impossible de réessayer : le fichier local n\'est plus disponible.'
+      );
+
+      setMessages((previous) =>
+        upsertMessages(previous, [
+          { ...message, status: 'failed' },
+        ])
+      );
+
+      return;
+    }
+
+    if (pending.type === 'audio') {
+      const audio = pendingAudios.current.get(pending.id);
+
+      if (audio) {
+        void deliver(pending);
+        return;
+      }
+
+      setNotice(
+        'Impossible de réessayer : le vocal local n\'est plus disponible.'
       );
 
       setMessages((previous) =>
@@ -882,6 +1065,15 @@ export default function ConversationScreen() {
           message.media_path
         ).catch(() => undefined);
       }
+
+      if (
+        message.type === 'audio' &&
+        message.media_path
+      ) {
+        void removeChatAudio(
+          message.media_path
+        ).catch(() => undefined);
+      }
     } catch {
       setNotice(
         'Impossible de supprimer le message. Réessaie.'
@@ -984,7 +1176,14 @@ export default function ConversationScreen() {
             (original.sender_id === myId
               ? 'Toi'
               : 'Inconnu'),
-          type: original.type === 'image' ? 'image' : 'text',
+          type:
+            original.type === 'image'
+              ? 'image'
+              : original.type === 'file'
+                ? 'file'
+                : original.type === 'audio'
+                  ? 'audio'
+                  : 'text',
           content: original.content,
           deleted: !!original.deleted_at,
         };
@@ -1194,7 +1393,11 @@ export default function ConversationScreen() {
                   preview={
                     replyingTo.type === 'image'
                       ? '📷 Photo'
-                      : replyingTo.content ?? ''
+                      : replyingTo.type === 'file'
+                        ? '📎 Fichier'
+                        : replyingTo.type === 'audio'
+                          ? '🎙️ Message vocal'
+                          : replyingTo.content ?? ''
                   }
                   onCancel={cancelReply}
                 />
@@ -1207,10 +1410,15 @@ export default function ConversationScreen() {
                 editing={!!editing}
                 savingEdit={savingEdit}
                 canSend={canSend}
+                isRecording={audioRecorderState.isRecording}
+                recordingDurationMs={
+                  audioRecorderState.durationMillis
+                }
                 onChangeText={handleChangeText}
                 onInputHeightChange={setInputHeight}
                 onPickPhoto={handlePickPhoto}
                 onPickFile={handlePickFile}
+                onToggleRecording={handleToggleRecording}
                 onSubmit={
                   editing ? handleSaveEdit : handleSend
                 }
@@ -1233,7 +1441,11 @@ export default function ConversationScreen() {
                 preview:
                   actionsTarget.type === 'image'
                     ? '📷 Photo'
-                    : actionsTarget.content ?? '',
+                    : actionsTarget.type === 'file'
+                      ? '📎 Fichier'
+                      : actionsTarget.type === 'audio'
+                        ? '🎙️ Message vocal'
+                        : actionsTarget.content ?? '',
                 canEdit: canEditMessage(
                   actionsTarget,
                   myId
@@ -1346,5 +1558,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+
 
 

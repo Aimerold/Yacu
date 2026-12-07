@@ -62,10 +62,10 @@ Deno.serve(async (request) => {
   });
 
   try {
-    // 1. Récupérer le message (avec file_name)
+    // 1. Récupérer le message (avec file_name et audio_duration_ms)
     const { data: message } = await admin
       .from('messages')
-      .select('id, conversation_id, sender_id, type, content, file_name, deleted_at')
+      .select('id, conversation_id, sender_id, type, content, file_name, audio_duration_ms, deleted_at')
       .eq('id', messageId)
       .maybeSingle();
 
@@ -153,13 +153,15 @@ Deno.serve(async (request) => {
         ? conversation.name || 'Groupe'
         : senderName;
 
-    // ✅ CORRECTION : Gérer les fichiers
+    // ✅ CORRECTION : Gérer les fichiers ET les audios
     const messagePreview =
       message.type === 'image'
         ? '📷 Photo'
         : message.type === 'file'
           ? `📎 Fichier : ${message.file_name ?? 'document'}`
-          : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
+          : message.type === 'audio'
+            ? `🎤 Message vocal (${Math.round((message.audio_duration_ms ?? 0) / 1000)}s)`
+            : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
 
     const body =
       conversation.type === 'group'

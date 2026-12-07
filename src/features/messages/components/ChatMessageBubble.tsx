@@ -9,6 +9,7 @@ import {
 
 import { colors } from '@/theme/tokens';
 
+import AudioMessage from '@/features/messages/components/AudioMessage';
 import FileMessage from '@/features/messages/components/FileMessage';
 import ImageMessage from '@/features/messages/components/ImageMessage';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
@@ -22,7 +23,7 @@ import { formatMessageTime } from '@/utils/format';
 
 export type ReplyQuote = {
   senderName: string;
-  type: 'text' | 'image' | 'file';
+  type: 'text' | 'image' | 'file' | 'audio';
   content: string | null;
   deleted: boolean;
 };
@@ -53,6 +54,7 @@ export default function ChatMessageBubble({
   const mine = message.sender_id === myId;
   const isImage = message.type === 'image';
   const isFile = message.type === 'file';
+  const isAudio = message.type === 'audio';
   const deleted = !!message.deleted_at;
   const actionable = canActOnMessage(message, myId);
   const canReply =
@@ -106,7 +108,9 @@ export default function ChatMessageBubble({
                 ? '📷 Photo'
                 : repliedMessage.type === 'file'
                   ? '📎 Fichier'
-                  : repliedMessage.content}
+                  : repliedMessage.type === 'audio'
+                    ? '🎙️ Message vocal'
+                    : repliedMessage.content}
           </Text>
         </View>
       </View>
@@ -149,6 +153,7 @@ export default function ChatMessageBubble({
             mine ? styles.bubbleMine : styles.bubbleTheirs,
             isImage && !deleted && styles.bubbleImage,
             isFile && !deleted && styles.bubbleFile,
+            isAudio && !deleted && styles.bubbleAudio,
             message.status === 'pending' && styles.bubblePending,
           ]}
         >
@@ -205,6 +210,15 @@ export default function ChatMessageBubble({
                 })
               }
             />
+          ) : isAudio ? (
+            <AudioMessage
+              mediaPath={message.media_path}
+              localUri={message.localUri}
+              durationMs={message.audio_duration_ms ?? 0}
+              waveform={message.audio_waveform}
+              mine={mine}
+              onLongPress={openActions}
+            />
           ) : (
             <Text
               style={mine ? styles.textMine : styles.textTheirs}
@@ -216,7 +230,7 @@ export default function ChatMessageBubble({
           <View
             style={[
               styles.metaRow,
-              (isImage || isFile) && !deleted && styles.metaAttached,
+              (isImage || isFile || isAudio) && !deleted && styles.metaAttached,
             ]}
           >
             <Text
@@ -299,6 +313,9 @@ const styles = StyleSheet.create({
   },
   bubbleFile: {
     padding: 6,
+  },
+  bubbleAudio: {
+    padding: 10,
   },
   bubbleMine: {
     backgroundColor: '#FF8A32',
