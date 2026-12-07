@@ -24,6 +24,7 @@ type Props = {
   onChangeText: (value: string) => void;
   onInputHeightChange: (height: number) => void;
   onPickPhoto: (source: 'library' | 'camera') => Promise<void>;
+  onPickFile: () => Promise<void>;
   onSubmit: () => Promise<void>;
 };
 
@@ -37,6 +38,7 @@ export default function ChatComposer({
   onChangeText,
   onInputHeightChange,
   onPickPhoto,
+  onPickFile,
   onSubmit,
 }: Props) {
   return (
@@ -108,6 +110,19 @@ export default function ChatComposer({
                 />
               </Pressable>
             )}
+
+            <Pressable
+              style={styles.pillButton}
+              onPress={onPickFile}
+              accessibilityLabel="Joindre un fichier"
+              hitSlop={4}
+            >
+              <Ionicons
+                name="document-attach-outline"
+                size={22}
+                color="#A8B6C8"
+              />
+            </Pressable>
           </>
         )}
       </View>

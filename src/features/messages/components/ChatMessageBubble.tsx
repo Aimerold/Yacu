@@ -9,6 +9,7 @@ import {
 
 import { colors } from '@/theme/tokens';
 
+import FileMessage from '@/features/messages/components/FileMessage';
 import ImageMessage from '@/features/messages/components/ImageMessage';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
@@ -21,7 +22,7 @@ import { formatMessageTime } from '@/utils/format';
 
 export type ReplyQuote = {
   senderName: string;
-  type: 'text' | 'image';
+  type: 'text' | 'image' | 'file';
   content: string | null;
   deleted: boolean;
 };
@@ -51,6 +52,7 @@ export default function ChatMessageBubble({
 }: Props) {
   const mine = message.sender_id === myId;
   const isImage = message.type === 'image';
+  const isFile = message.type === 'file';
   const deleted = !!message.deleted_at;
   const actionable = canActOnMessage(message, myId);
   const canReply =
@@ -102,7 +104,9 @@ export default function ChatMessageBubble({
               ? 'Message supprimé'
               : repliedMessage.type === 'image'
                 ? '📷 Photo'
-                : repliedMessage.content}
+                : repliedMessage.type === 'file'
+                  ? '📎 Fichier'
+                  : repliedMessage.content}
           </Text>
         </View>
       </View>
@@ -144,6 +148,7 @@ export default function ChatMessageBubble({
             styles.bubble,
             mine ? styles.bubbleMine : styles.bubbleTheirs,
             isImage && !deleted && styles.bubbleImage,
+            isFile && !deleted && styles.bubbleFile,
             message.status === 'pending' && styles.bubblePending,
           ]}
         >
@@ -180,6 +185,13 @@ export default function ChatMessageBubble({
                 Message supprimé
               </Text>
             </View>
+          ) : isFile ? (
+            <FileMessage
+              fileName={message.file_name}
+              fileSize={message.file_size}
+              mediaPath={message.media_path}
+              onLongPress={openActions}
+            />
           ) : isImage ? (
             <ImageMessage
               mediaPath={message.media_path}
@@ -204,7 +216,7 @@ export default function ChatMessageBubble({
           <View
             style={[
               styles.metaRow,
-              isImage && !deleted && styles.metaImage,
+              (isImage || isFile) && !deleted && styles.metaAttached,
             ]}
           >
             <Text
@@ -214,7 +226,7 @@ export default function ChatMessageBubble({
                   : styles.metaTheirsText
               }
             >
-              {message.edited_at && !deleted ? 'modifié · ' : ''}
+              {message.edited_at && !deleted && !isFile ? 'modifié · ' : ''}
               {formatMessageTime(message.created_at)}
               {mine && message.status === 'pending'
                 ? ' · Envoi…'
@@ -285,6 +297,9 @@ const styles = StyleSheet.create({
   bubbleImage: {
     padding: 4,
   },
+  bubbleFile: {
+    padding: 6,
+  },
   bubbleMine: {
     backgroundColor: '#FF8A32',
     borderBottomRightRadius: 4,
@@ -334,7 +349,7 @@ const styles = StyleSheet.create({
     color: '#8493A8',
     fontSize: 11,
   },
-  metaImage: {
+  metaAttached: {
     paddingHorizontal: 6,
     paddingBottom: 2,
   },
