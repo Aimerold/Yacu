@@ -30,9 +30,17 @@ export function upsertMessages(
 }
 
 export function isPermissionError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message.toLowerCase() : '';
+
+  // On ne considère comme erreur de permission que les violations RLS portant
+  // sur les messages ou les conversations. Une violation RLS sur le stockage
+  // (bucket chat-audio, table storage.objects) doit être traitée comme une
+  // erreur technique, pas comme un refus d'accès à la conversation.
   return (
-    error instanceof Error &&
-    error.message.toLowerCase().includes('row-level security')
+    text.includes('row-level security') &&
+    (text.includes('messages') ||
+      text.includes('conversation') ||
+      text.includes('conversation_members'))
   );
 }
 

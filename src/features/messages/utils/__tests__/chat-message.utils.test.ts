@@ -172,18 +172,36 @@ describe('upsertMessages', () => {
 // ─── isPermissionError ───────────────────────────────────────────────────
 
 describe('isPermissionError', () => {
-  it('retourne true pour une erreur RLS', () => {
+  it('retourne true pour une erreur RLS sur les messages', () => {
     const error = new Error(
-      'new row violates row-level security policy'
+      'new row violates row-level security policy for table "messages"'
+    );
+
+    expect(isPermissionError(error)).toBe(true);
+  });
+
+  it('retourne true pour une erreur RLS sur une conversation', () => {
+    const error = new Error(
+      'row-level security policy violation on conversation_members'
     );
 
     expect(isPermissionError(error)).toBe(true);
   });
 
   it('retourne true même si la casse diffère', () => {
-    const error = new Error('ROW-LEVEL SECURITY violation');
+    const error = new Error(
+      'ROW-LEVEL SECURITY violation on table "conversation"'
+    );
 
     expect(isPermissionError(error)).toBe(true);
+  });
+
+  it('retourne false pour une erreur RLS sur le stockage', () => {
+    const error = new Error(
+      'new row violates row-level security policy for table "objects"'
+    );
+
+    expect(isPermissionError(error)).toBe(false);
   });
 
   it('retourne false pour une erreur réseau', () => {

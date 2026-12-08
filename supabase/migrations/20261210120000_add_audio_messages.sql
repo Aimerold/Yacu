@@ -50,13 +50,17 @@ AS $$
     where cm.user_id = auth.uid()
       and cm.conversation_id = (
         case
-          when p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$'
+          when p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$'
           then split_part(p_name, '/', 1)::uuid
           else null::uuid
         end
       )
   );
 $$;
+
+GRANT ALL ON FUNCTION public.is_chat_audio_member(text) TO anon;
+GRANT ALL ON FUNCTION public.is_chat_audio_member(text) TO authenticated;
+GRANT ALL ON FUNCTION public.is_chat_audio_member(text) TO service_role;
 
 -- Politiques RLS
 CREATE POLICY "Conversation members can read audio"

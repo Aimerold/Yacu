@@ -313,6 +313,13 @@ export default function ConversationScreen() {
             message.id
           );
 
+          console.log('[chat] deliver audio - audio:', {
+            hasAudio: !!audio,
+            mediaPath: message.media_path,
+            durationMs: message.audio_duration_ms,
+            mimeType: audio?.mimeType,
+          });
+
           if (
             !audio ||
             !message.media_path ||
@@ -324,6 +331,8 @@ export default function ConversationScreen() {
           const buffer = await audioToArrayBuffer(
             audio.uri
           );
+
+          console.log('[chat] deliver audio - buffer byteLength:', buffer.byteLength);
 
           await uploadChatAudio(
             message.media_path,
@@ -381,6 +390,15 @@ export default function ConversationScreen() {
           );
 
           return;
+        }
+
+        // Erreur technique (stockage, réseau, fichier vide…) : on signale
+        // précisément le problème pour un vocal, sans l'afficher comme un
+        // refus de permission.
+        if (message.type === 'audio') {
+          setNotice(
+            "Impossible d'envoyer le message vocal. Vérifie ta connexion ou réessaie."
+          );
         }
 
         setMessages((previous) =>
@@ -798,6 +816,15 @@ export default function ConversationScreen() {
   // ✅ MODIFIÉ : Accepte la waveform
   function handleSendAudio(prepared: PreparedAudio, waveform: number[]) {
     if (!conversationId || !myId) return;
+
+    console.log('[chat] handleSendAudio - prepared:', {
+      uri: prepared.uri,
+      durationMs: prepared.durationMs,
+      size: prepared.size,
+      mimeType: prepared.mimeType,
+      extension: prepared.extension,
+      waveformLength: waveform.length,
+    });
 
     // ✅ Utiliser prepared.durationMs (calculé par stopRecording)
     const durationMs = Math.round(prepared.durationMs);
