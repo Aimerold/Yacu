@@ -245,6 +245,8 @@ export async function getCallHistory() {
     return {
       id: item.id,
       conversationId: item.conversation_id,
+      callerId: item.caller_id,
+      calleeId: item.callee_id,
       status: item.status,
       createdAt: item.created_at,
       startedAt: item.started_at,

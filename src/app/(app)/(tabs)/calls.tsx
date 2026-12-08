@@ -1,6 +1,7 @@
 import Avatar from '@/components/ui/Avatar';
-import { getCallHistory } from '@/services/call.service';
+import { getCallHistory, startAudioCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
+import { formatCallDate } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -19,6 +20,8 @@ import {
 type CallHistoryItem = {
   id: string;
   conversationId: string;
+  callerId: string;
+  calleeId: string;
   status: string;
   createdAt: string;
   startedAt: string | null;
@@ -94,17 +97,32 @@ export default function CallsScreen() {
 
   function getIconColor(item: CallHistoryItem) {
     if (item.status === 'missed') return '#EF4444';
+    if (item.status === 'accepted') return '#16A34A';
 
     return colors.textSecondary;
   }
 
-  function openConversation(item: CallHistoryItem) {
-    router.push({
-      pathname: '/chat/[conversationId]',
-      params: {
-        conversationId: item.conversationId,
-      },
-    });
+  async function handleCallPress(item: CallHistoryItem) {
+    try {
+      const calleeId = item.isIncoming ? item.callerId : item.calleeId;
+
+      const call = await startAudioCall(item.conversationId, calleeId);
+
+      router.push({
+        pathname: '/call/[callId]',
+        params: {
+          callId: call.id,
+          conversationId: item.conversationId,
+        },
+      });
+    } catch (e) {
+      const message =
+        e instanceof Error
+          ? e.message
+          : "Impossible de relancer l'appel.";
+
+      setError(message);
+    }
   }
 
 
@@ -139,7 +157,7 @@ export default function CallsScreen() {
         renderItem={({ item }) => (
           <Pressable
             style={styles.row}
-            onPress={() => openConversation(item)}
+            onPress={() => handleCallPress(item)}
           >
             <Avatar
               name={item.participantName}
@@ -155,10 +173,11 @@ export default function CallsScreen() {
 
 
             <View style={styles.right}>
+              <Text style={styles.date}>{formatCallDate(item.createdAt)}</Text>
+
               {formatDuration(item) ? (
                 <Text style={styles.duration}>{formatDuration(item)}</Text>
               ) : null}
-
 
               <Ionicons
                 name={getIcon(item)}
@@ -223,6 +242,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   duration: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  date: {
     color: colors.textSecondary,
     fontSize: 12,
   },

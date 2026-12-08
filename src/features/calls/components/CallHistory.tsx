@@ -1,8 +1,9 @@
 
 import { supabase } from '@/lib/supabase';
 import type { Call } from '@/services/call.service';
-import { getLatestCall } from '@/services/call.service';
+import { getLatestCall, startAudioCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
+import { formatCallDate } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -119,14 +120,13 @@ export default function CallHistory({ conversationId }: Props) {
         : 'arrow-up';
 
   const iconColor =
-    call.status === 'missed' ? '#EF4444' : colors.textSecondary;
+    call.status === 'missed'
+      ? '#EF4444'
+      : call.status === 'accepted'
+        ? '#16A34A'
+        : colors.textSecondary;
 
-  const time = call.created_at
-    ? new Date(call.created_at).toLocaleTimeString('fr-FR', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '';
+  const callDate = call.created_at ? formatCallDate(call.created_at) : '';
 
   // Formater la durée de l'appel
   function formatDuration(seconds: number) {
@@ -155,26 +155,48 @@ export default function CallHistory({ conversationId }: Props) {
 
   const duration = getDuration(call);
 
-  // Ouvrir l'écran de l'appel
-  function openCall() {
+  // Relancer l'appel (ou rejoindre si encore actif)
+  async function openCall() {
     const currentCall = call;
 
     if (!currentCall) return;
 
+    // Si l'appel est toujours actif, on rejoint l'écran existant
     if (
-      currentCall.status !== 'ringing' &&
-      currentCall.status !== 'accepted'
+      currentCall.status === 'ringing' ||
+      currentCall.status === 'accepted'
     ) {
+      router.push({
+        pathname: '/call/[callId]',
+        params: {
+          callId: currentCall.id,
+          conversationId: currentCall.conversation_id,
+        },
+      });
       return;
     }
 
-    router.push({
-      pathname: '/call/[callId]',
-      params: {
-        callId: currentCall.id,
-        conversationId: currentCall.conversation_id,
-      },
-    });
+    // Sinon, on relance un nouvel appel vers le correspondant
+    try {
+      const calleeId = isIncoming
+        ? currentCall.caller_id
+        : currentCall.callee_id;
+
+      const newCall = await startAudioCall(
+        currentCall.conversation_id,
+        calleeId
+      );
+
+      router.push({
+        pathname: '/call/[callId]',
+        params: {
+          callId: newCall.id,
+          conversationId: currentCall.conversation_id,
+        },
+      });
+    } catch (e) {
+      console.error('Impossible de relancer l’appel :', e);
+    }
   }
 
 
@@ -188,7 +210,7 @@ export default function CallHistory({ conversationId }: Props) {
         <Text style={styles.duration}>{duration}</Text>
       ) : null}
 
-      <Text style={styles.time}>{time}</Text>
+      <Text style={styles.time}>{callDate}</Text>
     </Pressable>
   );
 }

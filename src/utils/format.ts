@@ -43,6 +43,40 @@ export function formatListTime(iso: string): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
 }
 
+/**
+ * Date relative courte pour un appel :
+ * « il y a 5 min », « il y a 2 h », « Hier à 18:30 », « Aujourd'hui à 14:05 »,
+ * « le 03/11 à 14:05 ».
+ */
+export function formatCallDate(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
+
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24 && date.toDateString() === now.toDateString()) {
+    return `il y a ${hours} h`;
+  }
+
+  const time = formatMessageTime(iso);
+
+  if (date.toDateString() === now.toDateString()) {
+    return `aujourd'hui à ${time}`;
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return `hier à ${time}`;
+  }
+
+  return `le ${pad(date.getDate())}/${pad(date.getMonth() + 1)} à ${time}`;
+}
+
 /** Dernière activité : « vu à l'instant », « vu il y a 5 min », « vu hier à 18:30 »… */
 export function formatLastSeen(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
