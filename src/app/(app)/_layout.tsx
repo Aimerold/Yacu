@@ -1,5 +1,6 @@
 import IncomingCallModal from '@/features/calls/components/IncomingCallModal';
 import { useIncomingCalls } from '@/features/calls/hooks/useIncomingCalls';
+import { useAppPresence } from '@/features/presence/hooks/useAppPresence';
 import { supabase } from '@/lib/supabase';
 import {
   configurePushNotifications,
@@ -14,6 +15,9 @@ export default function AppLayout() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
 
   const { incomingCall, clearIncomingCall } = useIncomingCalls();
+
+  // Battement de cœur de présence + marquage « reçu », pour toute la zone connectée
+  useAppPresence();
 
   useEffect(() => {
     let mounted = true;
