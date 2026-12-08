@@ -12,7 +12,12 @@ import {
   AudioSession,
   registerGlobals,
 } from '@livekit/react-native';
-import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
+import {
+  createAudioPlayer,
+  getRecordingPermissionsAsync,
+  requestRecordingPermissionsAsync,
+  type AudioPlayer,
+} from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Room, RoomEvent } from 'livekit-client';
 import {
@@ -55,6 +60,10 @@ export default function CallScreen() {
 
   const [callDuration, setCallDuration] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [isAccepted, setIsAccepted] = useState(false);
+
+  const ringtonePlayerRef = useRef<AudioPlayer | null>(null);
+  const ringtonePlayingRef = useRef(false);
 
   const room = useMemo(() => new Room(), []);
   const mountedRef = useRef(false);
@@ -180,7 +189,7 @@ export default function CallScreen() {
         const { call } = await getCallWithParticipant(callId);
         const { data: sessionData } = await supabase.auth.getSession();
         const currentUserId = sessionData.session?.user.id;
-        
+
         if (!active) return;
 
         const caller = call.caller_id === currentUserId;
@@ -189,13 +198,14 @@ export default function CallScreen() {
 
         if (call.status === 'accepted') {
           setHasAccepted(true);
+          setIsAccepted(true);
           await connectToLiveKit();
         } else if (caller) {
           await connectToLiveKit();
         } else {
           setConnecting(false);
         }
-      } catch (e) {
+      } catch {
         if (active) {
           setError('Impossible de charger l’appel.');
           setConnecting(false);
@@ -212,10 +222,18 @@ export default function CallScreen() {
 
   useEffect(() => {
     mountedRef.current = true;
+
+    const player = createAudioPlayer(require('@/assets/sounds/ringtone.mp3'));
+    player.loop = true;
+    ringtonePlayerRef.current = player;
+
     return () => {
       mountedRef.current = false;
       isLeavingRef.current = true;
       hasNavigatedRef.current = true;
+      player.pause();
+      player.remove();
+      ringtonePlayerRef.current = null;
       void disconnectCall();
     };
   }, [disconnectCall]);
@@ -243,6 +261,7 @@ export default function CallScreen() {
 
           if (updatedCall.status === 'accepted' && !hasAccepted) {
             setHasAccepted(true);
+            setIsAccepted(true);
             void connectToLiveKit();
           }
         }
@@ -265,7 +284,7 @@ export default function CallScreen() {
         isLeavingRef.current = true;
         await disconnectCall();
         exitScreen();
-      } catch (e) {
+      } catch {
         if (mountedRef.current) setError('Impossible de terminer le délai de sonnerie.');
       }
     }, CALL_TIMEOUT_MS);
@@ -273,12 +292,36 @@ export default function CallScreen() {
     return () => clearTimeout(timer);
   }, [callId, callStatus, connected, error, disconnectCall, exitScreen]);
 
-  // ✅ Chrono
+  // ✅ Chrono : démarre dès que l'appel est accepté pour les deux participants
   useEffect(() => {
-    if (!connected) return;
+    if (!isAccepted) return;
     const timer = setInterval(() => setCallDuration((v) => v + 1), 1000);
     return () => clearInterval(timer);
-  }, [connected]);
+  }, [isAccepted]);
+
+  // ✅ Sonnerie : joue en boucle tant que l'appel sonne, s'arrête dès qu'il est accepté / refusé / annulé / terminé
+  useEffect(() => {
+    const player = ringtonePlayerRef.current;
+    if (!player) return;
+
+    const ringing = callStatus === 'ringing';
+    const finished = ['accepted', 'declined', 'cancelled', 'missed', 'ended', 'failed'].includes(
+      callStatus ?? ''
+    );
+
+    if (finished || !ringing) {
+      if (ringtonePlayingRef.current) {
+        player.pause();
+        ringtonePlayingRef.current = false;
+      }
+      return;
+    }
+
+    if (ringing && !ringtonePlayingRef.current) {
+      player.play();
+      ringtonePlayingRef.current = true;
+    }
+  }, [callStatus]);
 
   // ✅ Détection de connexion du participant distant
   useEffect(() => {
@@ -303,6 +346,7 @@ export default function CallScreen() {
       setConnecting(true);
       await updateCallStatus(callId, 'accepted');
       setHasAccepted(true);
+      setIsAccepted(true);
       await connectToLiveKit();
     } catch (e) {
       if (mountedRef.current) {
@@ -375,19 +419,19 @@ export default function CallScreen() {
           </>
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : connected ? (
+        ) : isAccepted ? (
           <Text style={styles.subtitle}>
             Appel connecté • {formatDuration(callDuration)}
           </Text>
+        ) : isCaller ? (
+          <Text style={styles.subtitle}>Sonnerie…</Text>
         ) : (
-          <Text style={styles.subtitle}>
-            {isCaller ? 'Appel en cours…' : 'Appel entrant…'}
-          </Text>
+          <Text style={styles.subtitle}>Appel entrant…</Text>
         )}
 
         <View style={styles.actions}>
           {/* ✅ Si destinataire et appel pas encore accepté : Refuser + Accepter */}
-          {!isCaller && callStatus === 'ringing' && !connected && (
+          {!isCaller && callStatus === 'ringing' && !isAccepted && (
             <>
               <Pressable style={styles.declineButton} onPress={declineCall}>
                 <Ionicons name="close" size={30} color="#FFFFFF" />
@@ -398,8 +442,8 @@ export default function CallScreen() {
             </>
           )}
 
-          {/* ✅ Si connecté (ou appelant) : Micro + Raccrocher */}
-          {(connected || isCaller) && (
+          {/* ✅ Si appelant OU appel accepté : Micro + Raccrocher (visible pour les deux) */}
+          {(isCaller || isAccepted) && (
             <>
               <Pressable
                 style={[
