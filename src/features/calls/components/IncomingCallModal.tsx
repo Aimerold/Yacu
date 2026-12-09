@@ -1,6 +1,7 @@
 import Avatar from '@/components/ui/Avatar';
 import type { Call } from '@/services/call.service';
 import {
+  endCall,
   getCallWithParticipant,
   updateCallStatus,
 } from '@/services/call.service';
@@ -104,7 +105,7 @@ export default function IncomingCallModal({
     if (!call || handling) return;
     try {
       setHandling(true);
-      await updateCallStatus(call.id, 'declined');
+      await endCall(call.id, 'declined', 'declined');
       onClose();
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';

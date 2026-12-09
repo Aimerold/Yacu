@@ -10,6 +10,7 @@ import {
 import { colors } from '@/theme/tokens';
 
 import AudioMessage from '@/features/messages/components/AudioMessage';
+import CallLogMessage from '@/features/messages/components/CallLogMessage';
 import FileMessage from '@/features/messages/components/FileMessage';
 import ImageMessage from '@/features/messages/components/ImageMessage';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
@@ -55,6 +56,7 @@ export default function ChatMessageBubble({
   const isImage = message.type === 'image';
   const isFile = message.type === 'file';
   const isAudio = message.type === 'audio';
+  const isCallLog = message.type === 'call_log';
   const deleted = !!message.deleted_at;
   const actionable = canActOnMessage(message, myId);
   const canReply =
@@ -114,6 +116,16 @@ export default function ChatMessageBubble({
           </Text>
         </View>
       </View>
+    );
+  }
+
+  if (isCallLog) {
+    return (
+      <CallLogMessage
+        myId={myId}
+        content={message.content}
+        conversationId={message.conversation_id}
+      />
     );
   }
 

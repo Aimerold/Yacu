@@ -1,6 +1,7 @@
 import Avatar from '@/components/ui/Avatar';
 import { supabase } from '@/lib/supabase';
 import {
+  endCall,
   getCallWithParticipant,
   markCallMissed,
   updateCallStatus,
@@ -38,6 +39,7 @@ import {
 registerGlobals();
 
 const CALL_TIMEOUT_MS = 45 * 1000;
+const RECONNECTION_TIMEOUT_MS = 25 * 1000;
 
 export default function CallScreen() {
   const router = useRouter();
@@ -49,9 +51,10 @@ export default function CallScreen() {
   const [ending, setEnding] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState('');
   const [callStatus, setCallStatus] = useState<string | null>(null);
-  
+
   const [isCaller, setIsCaller] = useState<boolean | null>(null);
   const [hasAccepted, setHasAccepted] = useState(false);
 
@@ -71,6 +74,7 @@ export default function CallScreen() {
   const isLeavingRef = useRef(false);
   const startAttemptRef = useRef(false);
   const audioSessionStartedRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const canContinue = useCallback(() => {
     return mountedRef.current && !isLeavingRef.current;
@@ -107,6 +111,43 @@ export default function CallScreen() {
       router.replace('/(app)/(tabs)/chats');
     }
   }, [router]);
+
+  const stopRingtone = useCallback(() => {
+    const player = ringtonePlayerRef.current;
+    if (!player) return;
+
+    if (ringtonePlayingRef.current) {
+      try {
+        player.pause();
+      } catch {
+        // Ignorer les erreurs de pause
+      }
+      ringtonePlayingRef.current = false;
+    }
+  }, []);
+
+  const clearReconnectionTimer = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const handleFatalDisconnect = useCallback(async () => {
+    clearReconnectionTimer();
+    if (isLeavingRef.current || !callId) return;
+    isLeavingRef.current = true;
+    setReconnecting(false);
+    try {
+      await endCall(callId, 'failed', 'network');
+    } catch (e) {
+      if (mountedRef.current) {
+        setError(e instanceof Error ? e.message : 'Connexion perdue.');
+      }
+    }
+    await disconnectCall();
+    exitScreen();
+  }, [callId, disconnectCall, exitScreen, clearReconnectionTimer]);
 
   const connectToLiveKit = useCallback(async () => {
     if (
@@ -220,23 +261,43 @@ export default function CallScreen() {
     };
   }, [callId, conversationId, connectToLiveKit, exitScreen]);
 
+  // ✅ Initialisation du player audio (ringback pour appelant, ringtone pour destinataire)
   useEffect(() => {
     mountedRef.current = true;
-
-    const player = createAudioPlayer(require('@/assets/sounds/ringtone.mp3'));
-    player.loop = true;
-    ringtonePlayerRef.current = player;
 
     return () => {
       mountedRef.current = false;
       isLeavingRef.current = true;
       hasNavigatedRef.current = true;
+      stopRingtone();
+      ringtonePlayerRef.current?.remove();
+      ringtonePlayerRef.current = null;
+      clearReconnectionTimer();
+      // ✅ On ne coupe PAS la room ici : l'appel reste actif tant que l'app est au premier plan.
+      // Le bouton "Raccrocher" est le seul moyen volontaire de terminer.
+    };
+  }, [stopRingtone, clearReconnectionTimer]);
+
+  // ✅ Mise à jour du player quand le rôle est connu
+  useEffect(() => {
+    if (isCaller === null) return;
+
+    const source = isCaller
+      ? require('@/assets/sounds/ringback.mp3')
+      : require('@/assets/sounds/ringtone.mp3');
+
+    ringtonePlayerRef.current?.pause();
+    ringtonePlayerRef.current?.remove();
+
+    const player = createAudioPlayer(source);
+    player.loop = true;
+    ringtonePlayerRef.current = player;
+
+    return () => {
       player.pause();
       player.remove();
-      ringtonePlayerRef.current = null;
-      void disconnectCall();
     };
-  }, [disconnectCall]);
+  }, [isCaller]);
 
   // ✅ Écouter les changements de statut
   useEffect(() => {
@@ -252,11 +313,14 @@ export default function CallScreen() {
           const updatedCall = payload.new as { status: string };
           setCallStatus(updatedCall.status);
 
-          const terminalStatuses = ['declined', 'cancelled', 'missed', 'ended', 'failed'];
+          const terminalStatuses = ['declined', 'cancelled', 'missed', 'ended', 'failed', 'busy'];
           if (terminalStatuses.includes(updatedCall.status)) {
             isLeavingRef.current = true;
+            stopRingtone();
+            clearReconnectionTimer();
             void disconnectCall();
             exitScreen();
+            return;
           }
 
           if (updatedCall.status === 'accepted' && !hasAccepted) {
@@ -271,17 +335,18 @@ export default function CallScreen() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [callId, disconnectCall, exitScreen, hasAccepted, connectToLiveKit]);
+  }, [callId, disconnectCall, exitScreen, hasAccepted, connectToLiveKit, stopRingtone, clearReconnectionTimer]);
 
-  // ✅ Timeout pour les appels non répondus
+  // ✅ Timeout pour les appels non répondus (appelant uniquement)
   useEffect(() => {
-    if (!callId || connected || error || callStatus !== 'ringing') return;
+    if (!callId || !isCaller || connected || error || callStatus !== 'ringing') return;
 
     const timer = setTimeout(async () => {
       try {
-        await markCallMissed(callId);
+        await markCallMissed(callId, 'timeout');
         if (!mountedRef.current) return;
         isLeavingRef.current = true;
+        stopRingtone();
         await disconnectCall();
         exitScreen();
       } catch {
@@ -290,7 +355,7 @@ export default function CallScreen() {
     }, CALL_TIMEOUT_MS);
 
     return () => clearTimeout(timer);
-  }, [callId, callStatus, connected, error, disconnectCall, exitScreen]);
+  }, [callId, isCaller, callStatus, connected, error, disconnectCall, exitScreen, stopRingtone]);
 
   // ✅ Chrono : démarre dès que l'appel est accepté pour les deux participants
   useEffect(() => {
@@ -299,45 +364,64 @@ export default function CallScreen() {
     return () => clearInterval(timer);
   }, [isAccepted]);
 
-  // ✅ Sonnerie : joue en boucle tant que l'appel sonne, s'arrête dès qu'il est accepté / refusé / annulé / terminé
+  // ✅ Sonnerie / ringback : joue tant que l'appel sonne, s'arrête dès qu'il est accepté / refusé / annulé / terminé
   useEffect(() => {
     const player = ringtonePlayerRef.current;
     if (!player) return;
 
     const ringing = callStatus === 'ringing';
-    const finished = ['accepted', 'declined', 'cancelled', 'missed', 'ended', 'failed'].includes(
-      callStatus ?? ''
-    );
 
-    if (finished || !ringing) {
-      if (ringtonePlayingRef.current) {
-        player.pause();
-        ringtonePlayingRef.current = false;
-      }
+    if (!ringing) {
+      stopRingtone();
       return;
     }
 
-    if (ringing && !ringtonePlayingRef.current) {
+    if (!ringtonePlayingRef.current) {
       player.play();
       ringtonePlayingRef.current = true;
     }
-  }, [callStatus]);
+  }, [callStatus, stopRingtone]);
 
-  // ✅ Détection de connexion du participant distant
+  // ✅ Détection de connexion du participant distant et événements de reconnexion LiveKit
   useEffect(() => {
-    const handleConnected = () => setConnected(true);
-    const handleDisconnected = () => {
+    const handleParticipantConnected = () => setConnected(true);
+    const handleParticipantDisconnected = () => {
       if (room.remoteParticipants.size === 0) setConnected(false);
     };
 
-    room.on(RoomEvent.ParticipantConnected, handleConnected);
-    room.on(RoomEvent.ParticipantDisconnected, handleDisconnected);
+    const handleReconnecting = () => {
+      setReconnecting(true);
+      clearReconnectionTimer();
+      reconnectTimerRef.current = setTimeout(() => {
+        void handleFatalDisconnect();
+      }, RECONNECTION_TIMEOUT_MS);
+    };
+
+    const handleReconnected = () => {
+      setReconnecting(false);
+      clearReconnectionTimer();
+    };
+
+    const handleDisconnected = () => {
+      if (isAccepted || connected) {
+        void handleFatalDisconnect();
+      }
+    };
+
+    room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
+    room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+    room.on(RoomEvent.Reconnecting, handleReconnecting);
+    room.on(RoomEvent.Reconnected, handleReconnected);
+    room.on(RoomEvent.Disconnected, handleDisconnected);
 
     return () => {
-      room.off(RoomEvent.ParticipantConnected, handleConnected);
-      room.off(RoomEvent.ParticipantDisconnected, handleDisconnected);
+      room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
+      room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
+      room.off(RoomEvent.Reconnecting, handleReconnecting);
+      room.off(RoomEvent.Reconnected, handleReconnected);
+      room.off(RoomEvent.Disconnected, handleDisconnected);
     };
-  }, [room]);
+  }, [room, connected, isAccepted, handleFatalDisconnect, clearReconnectionTimer]);
 
   // ✅ Accepter l'appel (destinataire uniquement)
   const acceptCall = useCallback(async () => {
@@ -360,16 +444,18 @@ export default function CallScreen() {
   const declineCall = useCallback(async () => {
     if (!callId || !canContinue()) return;
     isLeavingRef.current = true;
+    stopRingtone();
     try {
-      await updateCallStatus(callId, 'declined');
+      await endCall(callId, 'declined', 'declined');
       await disconnectCall();
       exitScreen();
     } catch (e) {
       if (mountedRef.current) {
+        isLeavingRef.current = false;
         setError(e instanceof Error ? e.message : "Impossible de refuser l'appel.");
       }
     }
-  }, [callId, canContinue, disconnectCall, exitScreen]);
+  }, [callId, canContinue, disconnectCall, exitScreen, stopRingtone]);
 
   const toggleMute = useCallback(async () => {
     if (!connected || ending || !canContinue()) return;
@@ -382,12 +468,22 @@ export default function CallScreen() {
     }
   }, [connected, ending, muted, room, canContinue]);
 
-  const endCall = useCallback(async () => {
+  const handleEndCall = useCallback(async () => {
     if (!callId || ending || !canContinue()) return;
     setEnding(true);
     isLeavingRef.current = true;
+    stopRingtone();
+    clearReconnectionTimer();
+
     try {
-      await updateCallStatus(callId, connected ? 'ended' : 'cancelled');
+      if (isAccepted || connected) {
+        await endCall(callId, 'ended', 'hangup');
+      } else if (isCaller && callStatus === 'ringing') {
+        await endCall(callId, 'missed', 'cancelled');
+      } else {
+        await endCall(callId, 'declined', 'declined');
+      }
+
       await disconnectCall();
       exitScreen();
     } catch (e) {
@@ -398,7 +494,19 @@ export default function CallScreen() {
     } finally {
       if (mountedRef.current) setEnding(false);
     }
-  }, [callId, ending, connected, canContinue, disconnectCall, exitScreen]);
+  }, [
+    callId,
+    ending,
+    connected,
+    isAccepted,
+    isCaller,
+    callStatus,
+    canContinue,
+    disconnectCall,
+    exitScreen,
+    stopRingtone,
+    clearReconnectionTimer,
+  ]);
 
   const formatDuration = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
@@ -406,27 +514,31 @@ export default function CallScreen() {
     return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
   };
 
+  const statusText = useMemo(() => {
+    if (connecting) return 'Connexion à l’appel…';
+    if (error) return error;
+    if (reconnecting) return 'Reconnexion…';
+    if (isAccepted && connected) return `Appel connecté • ${formatDuration(callDuration)}`;
+    if (isAccepted) return 'Appel connecté…';
+    if (isCaller) return 'Sonnerie…';
+    return 'Appel entrant…';
+  }, [connecting, error, reconnecting, isAccepted, connected, callDuration, isCaller]);
+
   return (
     <View style={styles.container}>
       <View style={styles.center}>
         <Avatar name={participantName} uri={participantAvatar} size={96} />
         <Text style={styles.title}>{participantName}</Text>
 
-        {connecting ? (
+        {connecting || reconnecting ? (
           <>
-            <Text style={styles.subtitle}>Connexion à l’appel…</Text>
+            <Text style={styles.subtitle}>{statusText}</Text>
             <ActivityIndicator color={colors.accent} size="large" />
           </>
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : isAccepted ? (
-          <Text style={styles.subtitle}>
-            Appel connecté • {formatDuration(callDuration)}
-          </Text>
-        ) : isCaller ? (
-          <Text style={styles.subtitle}>Sonnerie…</Text>
         ) : (
-          <Text style={styles.subtitle}>Appel entrant…</Text>
+          <Text style={styles.subtitle}>{statusText}</Text>
         )}
 
         <View style={styles.actions}>
@@ -457,7 +569,7 @@ export default function CallScreen() {
                 <Ionicons name={muted ? 'mic-off' : 'mic'} size={26} color="#FFFFFF" />
               </Pressable>
 
-              <Pressable style={styles.endButton} onPress={endCall} disabled={ending}>
+              <Pressable style={styles.endButton} onPress={handleEndCall} disabled={ending}>
                 {ending ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
@@ -486,7 +598,3 @@ const styles = StyleSheet.create({
   declineButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
   acceptButton: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#4ADE80', alignItems: 'center', justifyContent: 'center' },
 });
-
-
-
-

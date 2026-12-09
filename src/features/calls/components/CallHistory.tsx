@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { Call } from '@/services/call.service';
 import { getLatestCall, startAudioCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
-import { formatCallDate } from '@/utils/format';
+import { formatCallDate, formatDuration } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -31,14 +31,12 @@ export default function CallHistory({ conversationId }: Props) {
 
     async function load() {
       try {
-        // Récupérer l'utilisateur connecté
         const { data: sessionData } = await supabase.auth.getSession();
 
         if (active) {
           setCurrentUserId(sessionData.session?.user.id ?? null);
         }
 
-        // Récupérer le dernier appel
         const latestCall = await getLatestCall(conversationId);
 
         if (active) {
@@ -59,7 +57,6 @@ export default function CallHistory({ conversationId }: Props) {
 
     void load();
 
-    // Écouter les changements en temps réel dans la table calls
     const channel = supabase
       .channel(`call-history:${conversationId}`)
       .on(
@@ -84,7 +81,7 @@ export default function CallHistory({ conversationId }: Props) {
 
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
   }, [conversationId]);
 
@@ -98,70 +95,43 @@ export default function CallHistory({ conversationId }: Props) {
 
   if (!call) return null;
 
-  // Déterminer si l'appel est entrant
-  const isIncoming =
-    currentUserId !== null &&
-    call.callee_id === currentUserId;
+  const isIncoming = currentUserId !== null && call.callee_id === currentUserId;
+  const isCancelled = call.status === 'missed' && call.end_reason === 'cancelled' && !isIncoming;
 
-  const label =
-    call.status === 'missed'
-      ? 'Appel manqué'
-      : call.status === 'declined'
-        ? 'Appel refusé'
-        : call.status === 'cancelled'
-          ? 'Appel annulé'
-          : 'Appel';
+  const label = (() => {
+    if (isCancelled) return 'Appel annulé';
+    if (call.status === 'missed') return 'Appel manqué';
+    if (call.status === 'declined') return 'Appel refusé';
+    if (call.status === 'busy') return 'Appel occupé';
+    if (call.status === 'failed') return 'Appel échoué';
+    if (call.status === 'ended') return isIncoming ? 'Appel entrant' : 'Appel sortant';
+    return 'Appel';
+  })();
 
-  const iconName: keyof typeof Ionicons.glyphMap =
-    call.status === 'missed'
-      ? 'call-outline'
-      : isIncoming
-        ? 'arrow-down'
-        : 'arrow-up';
+  const iconColor = (() => {
+    if (['missed', 'declined', 'busy'].includes(call.status)) return '#EF4444';
+    if (isCancelled) return colors.textMuted;
+    if (call.status === 'failed') return colors.accent;
+    return colors.text;
+  })();
 
-  const iconColor =
-    call.status === 'missed'
-      ? '#EF4444'
-      : call.status === 'accepted'
-        ? '#16A34A'
-        : colors.textSecondary;
+  const duration = (() => {
+    if (!call.started_at || !call.ended_at) return null;
+
+    const startedAt = new Date(call.started_at).getTime();
+    const endedAt = new Date(call.ended_at).getTime();
+    const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+
+    return formatDuration(seconds);
+  })();
 
   const callDate = call.created_at ? formatCallDate(call.created_at) : '';
 
-  // Formater la durée de l'appel
-  function formatDuration(seconds: number) {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  }
-
-  // Calculer la durée de l'appel
-  function getDuration(currentCall: Call) {
-    if (!currentCall.started_at || !currentCall.ended_at) {
-      return null;
-    }
-
-    const startedAt = new Date(currentCall.started_at).getTime();
-    const endedAt = new Date(currentCall.ended_at).getTime();
-
-    const seconds = Math.max(
-      0,
-      Math.round((endedAt - startedAt) / 1000)
-    );
-
-    return formatDuration(seconds);
-  }
-
-  const duration = getDuration(call);
-
-  // Relancer l'appel (ou rejoindre si encore actif)
   async function openCall() {
     const currentCall = call;
 
     if (!currentCall) return;
 
-    // Si l'appel est toujours actif, on rejoint l'écran existant
     if (
       currentCall.status === 'ringing' ||
       currentCall.status === 'accepted'
@@ -176,7 +146,6 @@ export default function CallHistory({ conversationId }: Props) {
       return;
     }
 
-    // Sinon, on relance un nouvel appel vers le correspondant
     try {
       const calleeId = isIncoming
         ? currentCall.caller_id
@@ -199,10 +168,42 @@ export default function CallHistory({ conversationId }: Props) {
     }
   }
 
+  function renderIcon() {
+    const currentCall = call;
+    if (!currentCall) return null;
+
+    const color = iconColor;
+
+    if (['missed', 'declined', 'busy'].includes(currentCall.status)) {
+      return <Ionicons name="call" size={18} color={color} />;
+    }
+
+    if (isCancelled) {
+      return <Ionicons name="call-outline" size={18} color={color} />;
+    }
+
+    if (currentCall.status === 'failed') {
+      return <Ionicons name="alert-circle" size={18} color={color} />;
+    }
+
+    const arrow = isIncoming ? 'arrow-down' : 'arrow-up';
+
+    return (
+      <View style={styles.iconStack}>
+        <Ionicons name="call" size={18} color={color} />
+        <Ionicons
+          name={arrow}
+          size={10}
+          color={color}
+          style={styles.iconArrow}
+        />
+      </View>
+    );
+  }
 
   return (
     <Pressable style={styles.container} onPress={openCall}>
-      <Ionicons name={iconName} size={18} color={iconColor} />
+      {renderIcon()}
 
       <Text style={styles.label}>{label}</Text>
 
@@ -224,6 +225,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+  },
+  iconStack: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconArrow: {
+    position: 'absolute',
+    bottom: -2,
+    right: -3,
   },
   label: {
     color: colors.textSecondary,

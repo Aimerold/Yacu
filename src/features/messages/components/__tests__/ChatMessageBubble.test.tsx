@@ -18,6 +18,17 @@ jest.mock('@/features/messages/components/AudioMessage', () => {
   };
 });
 
+jest.mock('@/features/messages/components/CallLogMessage', () => {
+  const { View, Text } = require('react-native');
+  return function MockCallLogMessage({ content }: { content: string | null }) {
+    return (
+      <View testID="mock-call-log-message">
+        <Text>{content}</Text>
+      </View>
+    );
+  };
+});
+
 jest.mock('@/services/message.service', () => ({
   EDIT_WINDOW_MINUTES: 15,
 }));
@@ -49,6 +60,7 @@ function makeMessage(
     audio_duration_ms: null,
     audio_waveform: null,
     reply_to_id: null,
+    call_id: null,
     created_at: new Date().toISOString(),
     edited_at: null,
     deleted_at: null,
@@ -171,6 +183,25 @@ describe('ChatMessageBubble — message audio', () => {
 
     expect(getByTestId('mock-audio-message')).toBeTruthy();
     expect(queryByText('Hello')).toBeNull();
+  });
+});
+
+describe('ChatMessageBubble — message call_log', () => {
+  it('rend CallLogMessage pour un message de type call_log', async () => {
+    const { getByTestId } = await renderBubble(
+      makeMessage({
+        type: 'call_log',
+        content: JSON.stringify({
+          callerId: MY_ID,
+          calleeId: OTHER_ID,
+          status: 'ended',
+          endReason: 'hangup',
+          durationSeconds: 120,
+        }),
+      })
+    );
+
+    expect(getByTestId('mock-call-log-message')).toBeTruthy();
   });
 });
 

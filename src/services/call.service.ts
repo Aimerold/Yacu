@@ -7,7 +7,17 @@ export type CallStatus =
   | 'missed'
   | 'ended'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'busy';
+
+export type CallEndReason =
+  | 'hangup'
+  | 'missed'
+  | 'cancelled'
+  | 'declined'
+  | 'busy'
+  | 'network'
+  | 'timeout';
 
 export type Call = {
   id: string;
@@ -15,6 +25,7 @@ export type Call = {
   caller_id: string;
   callee_id: string;
   status: CallStatus;
+  end_reason: CallEndReason | null;
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
@@ -45,10 +56,7 @@ export async function startAudioCall(
       throw new Error('Un appel est déjà en cours dans cette conversation.');
     }
 
-    if (
-      error.message.includes('user_already_in_call') ||
-      error.message.includes('callee_already_in_call')
-    ) {
+    if (error.message.includes('user_already_in_call')) {
       throw new Error('Un appel est déjà en cours.');
     }
 
@@ -58,14 +66,42 @@ export async function startAudioCall(
   return data as Call;
 }
 
-/** Met à jour le statut d'un appel via la fonction sécurisée. */
+/** Met à jour le statut d'un appel : uniquement pour l'acceptation. */
 export async function updateCallStatus(
   callId: string,
-  status: Exclude<CallStatus, 'ringing'>
+  status: 'accepted'
 ): Promise<void> {
   const { error } = await supabase.rpc('update_call_status', {
     p_call_id: callId,
     p_new_status: status,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Termine un appel avec un statut terminal et une raison de fin. */
+export async function endCall(
+  callId: string,
+  status: Exclude<CallStatus, 'ringing' | 'accepted'>,
+  endReason?: CallEndReason
+): Promise<void> {
+  const { error } = await supabase.rpc('end_call', {
+    p_call_id: callId,
+    p_status: status,
+    p_end_reason: endReason ?? null,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Marque un appel comme manqué après un délai sans réponse. */
+export async function markCallMissed(
+  callId: string,
+  endReason: 'timeout' | 'cancelled' = 'timeout'
+): Promise<void> {
+  const { error } = await supabase.rpc('mark_call_missed', {
+    p_call_id: callId,
+    p_end_reason: endReason,
   });
 
   if (error) throw new Error(error.message);
@@ -76,7 +112,7 @@ export async function getCallById(callId: string): Promise<Call | null> {
   const { data, error } = await supabase
     .from('calls')
     .select(
-      'id, conversation_id, caller_id, callee_id, status, started_at, ended_at, created_at'
+      'id, conversation_id, caller_id, callee_id, status, end_reason, started_at, ended_at, created_at'
     )
     .eq('id', callId)
     .maybeSingle();
@@ -84,15 +120,6 @@ export async function getCallById(callId: string): Promise<Call | null> {
   if (error) throw new Error(error.message);
 
   return (data as Call | null) ?? null;
-}
-
-/** Marque un appel comme manqué après un délai sans réponse. */
-export async function markCallMissed(callId: string): Promise<void> {
-  const { error } = await supabase.rpc('mark_call_missed', {
-    p_call_id: callId,
-  });
-
-  if (error) throw new Error(error.message);
 }
 
 /** Récupère le dernier appel d'une conversation. */
@@ -131,6 +158,7 @@ export async function getCallWithParticipant(callId: string) {
       caller_id,
       callee_id,
       status,
+      end_reason,
       created_at,
       started_at,
       ended_at,
@@ -171,15 +199,14 @@ export async function getCallWithParticipant(callId: string) {
     throw new Error('Correspondant introuvable.');
   }
 
-  // On utilise full_name, puis username, puis display_name, puis 'Utilisateur'
-  const displayName = 
-    participant.full_name || 
-    participant.display_name || 
-    participant.username || 
+  const displayName =
+    participant.full_name ||
+    participant.display_name ||
+    participant.username ||
     'Utilisateur';
 
   return {
-    call: data,
+    call: data as unknown as Call,
     participant: {
       id: participant.id,
       fullName: displayName,
@@ -201,6 +228,7 @@ export async function getCallHistory() {
       caller_id,
       callee_id,
       status,
+      end_reason,
       created_at,
       started_at,
       ended_at,
@@ -235,11 +263,10 @@ export async function getCallHistory() {
       ? participantData[0]
       : participantData;
 
-    // On utilise full_name, puis username, puis display_name, puis 'Utilisateur'
-    const displayName = 
-      participant?.full_name || 
-      participant?.display_name || 
-      participant?.username || 
+    const displayName =
+      participant?.full_name ||
+      participant?.display_name ||
+      participant?.username ||
       'Utilisateur';
 
     return {
@@ -248,6 +275,7 @@ export async function getCallHistory() {
       callerId: item.caller_id,
       calleeId: item.callee_id,
       status: item.status,
+      endReason: item.end_reason,
       createdAt: item.created_at,
       startedAt: item.started_at,
       endedAt: item.ended_at,
@@ -257,4 +285,3 @@ export async function getCallHistory() {
     };
   });
 }
-

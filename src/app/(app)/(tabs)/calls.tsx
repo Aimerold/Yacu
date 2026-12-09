@@ -1,7 +1,7 @@
 import Avatar from '@/components/ui/Avatar';
 import { getCallHistory, startAudioCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
-import { formatCallDate } from '@/utils/format';
+import { formatCallDate, formatDuration } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,6 +23,7 @@ type CallHistoryItem = {
   callerId: string;
   calleeId: string;
   status: string;
+  endReason: string | null;
   createdAt: string;
   startedAt: string | null;
   endedAt: string | null;
@@ -63,7 +64,7 @@ export default function CallsScreen() {
     };
   }, []);
 
-  function formatDuration(item: CallHistoryItem) {
+  function formatDurationForItem(item: CallHistoryItem) {
     if (!item.startedAt || !item.endedAt) return null;
 
     const startedAt = new Date(item.startedAt).getTime();
@@ -74,32 +75,65 @@ export default function CallsScreen() {
       Math.round((endedAt - startedAt) / 1000)
     );
 
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+    return formatDuration(seconds);
   }
 
   function getLabel(item: CallHistoryItem) {
+    const isCancelled = item.status === 'missed' && item.endReason === 'cancelled' && !item.isIncoming;
+
+    if (isCancelled) return 'Appel annulé';
     if (item.status === 'missed') return 'Appel manqué';
     if (item.status === 'declined') return 'Appel refusé';
-    if (item.status === 'cancelled') return 'Appel annulé';
-    if (item.status === 'ended') return 'Appel terminé';
+    if (item.status === 'busy') return 'Appel occupé';
+    if (item.status === 'failed') return 'Appel échoué';
+    if (item.status === 'ended') return item.isIncoming ? 'Appel entrant' : 'Appel sortant';
 
     return item.isIncoming ? 'Appel entrant' : 'Appel sortant';
   }
 
-  function getIcon(item: CallHistoryItem) {
-    if (item.status === 'missed') return 'call-outline';
+  function getIconName(item: CallHistoryItem): keyof typeof Ionicons.glyphMap {
+    const isCancelled = item.status === 'missed' && item.endReason === 'cancelled' && !item.isIncoming;
 
-    return item.isIncoming ? 'arrow-down' : 'arrow-up';
+    if (['missed', 'declined', 'busy'].includes(item.status)) return 'call';
+    if (isCancelled) return 'call-outline';
+    if (item.status === 'failed') return 'alert-circle';
+    if (item.status === 'ended') return 'call';
+
+    return item.isIncoming ? 'call' : 'call';
   }
 
-  function getIconColor(item: CallHistoryItem) {
-    if (item.status === 'missed') return '#EF4444';
-    if (item.status === 'accepted') return '#16A34A';
+  function renderIcon(item: CallHistoryItem) {
+    const isCancelled = item.status === 'missed' && item.endReason === 'cancelled' && !item.isIncoming;
 
-    return colors.textSecondary;
+    if (item.status === 'ended') {
+      const arrow = item.isIncoming ? 'arrow-down' : 'arrow-up';
+
+      return (
+        <View style={styles.iconStack}>
+          <Ionicons name="call" size={18} color={colors.text} />
+          <Ionicons
+            name={arrow}
+            size={10}
+            color={colors.text}
+            style={styles.iconArrow}
+          />
+        </View>
+      );
+    }
+
+    if (['missed', 'declined', 'busy'].includes(item.status)) {
+      return <Ionicons name={getIconName(item)} size={18} color="#EF4444" />;
+    }
+
+    if (isCancelled) {
+      return <Ionicons name="call-outline" size={18} color={colors.textMuted} />;
+    }
+
+    if (item.status === 'failed') {
+      return <Ionicons name="alert-circle" size={18} color={colors.accent} />;
+    }
+
+    return <Ionicons name="call" size={18} color={colors.text} />;
   }
 
   async function handleCallPress(item: CallHistoryItem) {
@@ -175,15 +209,11 @@ export default function CallsScreen() {
             <View style={styles.right}>
               <Text style={styles.date}>{formatCallDate(item.createdAt)}</Text>
 
-              {formatDuration(item) ? (
-                <Text style={styles.duration}>{formatDuration(item)}</Text>
+              {formatDurationForItem(item) ? (
+                <Text style={styles.duration}>{formatDurationForItem(item)}</Text>
               ) : null}
 
-              <Ionicons
-                name={getIcon(item)}
-                size={18}
-                color={getIconColor(item)}
-              />
+              {renderIcon(item)}
             </View>
           </Pressable>
         )}
@@ -258,5 +288,16 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     textAlign: 'center',
     paddingHorizontal: 24,
+  },
+  iconStack: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconArrow: {
+    position: 'absolute',
+    bottom: -2,
+    right: -3,
   },
 });

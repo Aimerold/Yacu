@@ -9,7 +9,7 @@ export type ConversationUser = {
 
 export type LastMessage = {
   id: string;
-  type: 'text' | 'image' | 'file' | 'audio';
+  type: 'text' | 'image' | 'file' | 'audio' | 'call_log';
   content: string | null;
   sender_id: string;
   created_at: string;
@@ -41,7 +41,7 @@ type ConversationRow = {
 type OverviewRow = {
   conv_id: string;
   last_id: string | null;
-  last_type: 'text' | 'image' | 'file' | 'audio' | null;
+  last_type: 'text' | 'image' | 'file' | 'audio' | 'call_log' | null;
   last_content: string | null;
   last_sender_id: string | null;
   last_at: string | null;

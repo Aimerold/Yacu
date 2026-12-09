@@ -38,6 +38,7 @@ function makeMessage(
     audio_duration_ms: null,
     audio_waveform: null,
     reply_to_id: null,
+    call_id: null,
     created_at: new Date().toISOString(),
     edited_at: null,
     deleted_at: null,

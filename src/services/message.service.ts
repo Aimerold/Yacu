@@ -4,7 +4,7 @@ export type Message = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  type: 'text' | 'image' | 'file' | 'audio';
+  type: 'text' | 'image' | 'file' | 'audio' | 'call_log';
   content: string | null;
   media_path: string | null;
   file_name: string | null;
@@ -12,6 +12,7 @@ export type Message = {
   audio_duration_ms: number | null;
   audio_waveform: number[] | null;
   reply_to_id: string | null;
+  call_id: string | null;
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
@@ -24,7 +25,7 @@ export const MESSAGE_MAX_LENGTH = 5000;
 export const EDIT_WINDOW_MINUTES = 15;
 
 const MESSAGE_COLUMNS =
-  'id, conversation_id, sender_id, type, content, media_path, file_name, file_size, audio_duration_ms, audio_waveform, reply_to_id, created_at, edited_at, deleted_at';
+  'id, conversation_id, sender_id, type, content, media_path, file_name, file_size, audio_duration_ms, audio_waveform, reply_to_id, call_id, created_at, edited_at, deleted_at';
 
 /**
  * Charge une page de messages, du plus récent au plus ancien.

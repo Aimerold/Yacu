@@ -109,4 +109,22 @@ export function formatMemberSince(iso: string): string {
   return `Membre depuis ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/** Durée en secondes formatée : 0:05, 1:23, 10:05 */
+export function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  const remainingSeconds = seconds % 60;
+
+  const mm = pad(remainingMinutes);
+  const ss = pad(remainingSeconds);
+
+  if (hours > 0) {
+    return `${hours}:${mm}:${ss}`;
+  }
+
+  return `${minutes}:${ss}`;
+}
+
 

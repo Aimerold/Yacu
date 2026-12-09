@@ -35,7 +35,9 @@ function previewOf(conversation: ConversationSummary): string {
         ? '📎 Fichier'
         : last.type === 'audio'
           ? '🎙️ Message vocal'
-          : last.content ?? '';
+          : last.type === 'call_log'
+            ? '📞 Appel'
+            : last.content ?? '';
 
 
   return last.mine ? `Toi : ${text}` : text;
