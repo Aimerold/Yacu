@@ -27,8 +27,11 @@ Deno.serve(async (req) => {
     const payload = await req.json();
     const call = payload.record;
 
-    // On n'envoie la notification que si l'appel est en train de sonner
+    // On n'envoie la notification que si l'appel est en train de sonner.
+    // Les statuts terminaux (ended, declined, missed, cancelled, failed, busy)
+    // ne doivent pas générer de notification push : ils sont reportés via un message call_log.
     if (!call || call.status !== 'ringing') {
+      console.log('send-call-notification ignored:', call?.status);
       return new Response('ignored', { status: 200 });
     }
 

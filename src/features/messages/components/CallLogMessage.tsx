@@ -1,6 +1,6 @@
 import { startAudioCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
-import { formatDuration } from '@/utils/format';
+import { formatDuration, formatMessageTime } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
@@ -23,13 +23,19 @@ type Props = {
   myId: string | null;
   content: string | null;
   conversationId: string;
+  createdAt: string;
+  mine: boolean;
   disabled?: boolean;
 };
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 export default function CallLogMessage({
   myId,
   content,
   conversationId,
+  createdAt,
+  mine,
   disabled,
 }: Props) {
   const router = useRouter();
@@ -61,31 +67,94 @@ export default function CallLogMessage({
     return payload.callerId === myId ? 'outgoing' : 'incoming';
   }, [payload, myId]);
 
-  const label = useMemo(() => {
-    if (!payload || !direction) return 'Appel';
+  const { label, sublabel, icon, iconColor, isError } = useMemo(() => {
+    if (!payload || !direction) {
+      return {
+        label: 'Appel',
+        sublabel: formatMessageTime(createdAt),
+        icon: 'call-outline' as IconName,
+        iconColor: mine ? colors.onAccent : colors.text,
+        isError: false,
+      };
+    }
 
     const { status, endReason, durationSeconds } = payload;
+    const time = formatMessageTime(createdAt);
 
     if (status === 'ended') {
       const duration = formatDuration(durationSeconds);
-      return direction === 'outgoing'
-        ? `Appel sortant · ${duration}`
-        : `Appel entrant · ${duration}`;
+      return {
+        label: direction === 'outgoing' ? 'Appel sortant' : 'Appel entrant',
+        sublabel: `${duration} · ${time}`,
+        icon:
+          direction === 'outgoing'
+            ? ('arrow-up-outline' as IconName)
+            : ('arrow-down-outline' as IconName),
+        iconColor: mine ? colors.onAccent : colors.text,
+        isError: false,
+      };
     }
 
     if (status === 'missed') {
       if (endReason === 'cancelled' && direction === 'outgoing') {
-        return 'Appel annulé';
+        return {
+          label: 'Appel annulé',
+          sublabel: time,
+          icon: 'close-outline' as IconName,
+          iconColor: '#EF4444',
+          isError: true,
+        };
       }
-      return 'Appel manqué';
+      return {
+        label: 'Appel manqué',
+        sublabel: time,
+        icon: 'call' as IconName,
+        iconColor: '#EF4444',
+        isError: true,
+      };
     }
 
-    if (status === 'declined') return 'Appel refusé';
-    if (status === 'busy') return 'Occupé';
-    if (status === 'failed') return 'Appel échoué';
+    if (status === 'declined') {
+      return {
+        label: 'Appel refusé',
+        sublabel: time,
+        icon: 'close-circle-outline' as IconName,
+        iconColor: '#EF4444',
+        isError: true,
+      };
+    }
 
-    return direction === 'outgoing' ? 'Appel sortant' : 'Appel entrant';
-  }, [payload, direction]);
+    if (status === 'busy') {
+      return {
+        label: 'Occupé',
+        sublabel: time,
+        icon: 'time-outline' as IconName,
+        iconColor: '#EF4444',
+        isError: true,
+      };
+    }
+
+    if (status === 'failed') {
+      return {
+        label: 'Appel échoué',
+        sublabel: time,
+        icon: 'alert-circle-outline' as IconName,
+        iconColor: '#EF4444',
+        isError: true,
+      };
+    }
+
+    return {
+      label: direction === 'outgoing' ? 'Appel sortant' : 'Appel entrant',
+      sublabel: time,
+      icon:
+        direction === 'outgoing'
+          ? ('arrow-up-outline' as IconName)
+          : ('arrow-down-outline' as IconName),
+      iconColor: mine ? colors.onAccent : colors.text,
+      isError: false,
+    };
+  }, [payload, direction, createdAt, mine]);
 
   const handlePress = useCallback(async () => {
     if (disabled || !payload || !conversationId) return;
@@ -107,23 +176,63 @@ export default function CallLogMessage({
     }
   }, [disabled, payload, conversationId, myId, router]);
 
+  const bubbleStyle = mine ? styles.bubbleMine : styles.bubbleTheirs;
+
   if (!payload) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.text}>Appel</Text>
+      <View
+        style={[
+          styles.container,
+          mine ? styles.containerMine : styles.containerTheirs,
+        ]}
+      >
+        <View style={[styles.bubble, bubbleStyle]}>
+          <Ionicons
+            name="call-outline"
+            size={18}
+            color={mine ? colors.onAccent : colors.text}
+          />
+          <Text style={[styles.text, mine ? styles.textMine : styles.textTheirs]}>
+            Appel
+          </Text>
+        </View>
       </View>
     );
   }
 
   return (
     <Pressable
-      style={styles.container}
+      style={[
+        styles.container,
+        mine ? styles.containerMine : styles.containerTheirs,
+      ]}
       onPress={handlePress}
       disabled={disabled}
     >
-      <View style={styles.inner}>
-        <Ionicons name="call" size={14} color={colors.textSecondary} />
-        <Text style={styles.text}>{label}</Text>
+      <View style={[styles.bubble, bubbleStyle]}>
+        <Ionicons name={icon} size={18} color={iconColor} />
+        <View style={styles.content}>
+          <Text
+            style={[
+              styles.text,
+              mine ? styles.textMine : styles.textTheirs,
+              isError && styles.textError,
+            ]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+          {!!sublabel && (
+            <Text
+              style={[
+                styles.subtext,
+                mine ? styles.subtextMine : styles.subtextTheirs,
+              ]}
+            >
+              {sublabel}
+            </Text>
+          )}
+        </View>
       </View>
     </Pressable>
   );
@@ -131,22 +240,56 @@ export default function CallLogMessage({
 
 const styles = StyleSheet.create({
   container: {
-    alignSelf: 'center',
     marginVertical: 8,
+    maxWidth: '80%',
   },
-  inner: {
+  containerMine: {
+    alignSelf: 'flex-end',
+  },
+  containerTheirs: {
+    alignSelf: 'flex-start',
+  },
+  bubble: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    maxWidth: '100%',
+  },
+  bubbleMine: {
+    backgroundColor: colors.accent,
+    borderBottomRightRadius: 4,
+  },
+  bubbleTheirs: {
     backgroundColor: colors.surface,
+    borderBottomLeftRadius: 4,
+  },
+  content: {
+    flexShrink: 1,
   },
   text: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  textMine: {
+    color: colors.onAccent,
+  },
+  textTheirs: {
+    color: colors.text,
+  },
+  textError: {
+    color: '#EF4444',
+  },
+  subtext: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  subtextMine: {
+    color: '#5A3511',
+  },
+  subtextTheirs: {
     color: colors.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
   },
 });

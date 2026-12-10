@@ -125,6 +125,8 @@ export default function ChatMessageBubble({
         myId={myId}
         content={message.content}
         conversationId={message.conversation_id}
+        createdAt={message.created_at}
+        mine={mine}
       />
     );
   }

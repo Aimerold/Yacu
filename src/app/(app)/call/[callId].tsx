@@ -515,14 +515,14 @@ export default function CallScreen() {
   };
 
   const statusText = useMemo(() => {
-    if (connecting) return 'Connexion à l’appel…';
+    if (connecting) return "Connexion à l'appel…";
     if (error) return error;
     if (reconnecting) return 'Reconnexion…';
-    if (isAccepted && connected) return `Appel connecté • ${formatDuration(callDuration)}`;
-    if (isAccepted) return 'Appel connecté…';
+    // Le chrono démarre dès l'acceptation, pour les deux participants
+    if (isAccepted) return `Appel en cours • ${formatDuration(callDuration)}`;
     if (isCaller) return 'Sonnerie…';
     return 'Appel entrant…';
-  }, [connecting, error, reconnecting, isAccepted, connected, callDuration, isCaller]);
+  }, [connecting, error, reconnecting, isAccepted, callDuration, isCaller]);
 
   return (
     <View style={styles.container}>

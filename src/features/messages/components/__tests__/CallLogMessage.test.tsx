@@ -4,6 +4,7 @@ import CallLogMessage from '@/features/messages/components/CallLogMessage';
 const CALLER_ID = 'user-caller';
 const CALLEE_ID = 'user-callee';
 const CONVERSATION_ID = 'conv-1';
+const CREATED_AT = '2026-12-10T14:05:00.000Z';
 
 jest.mock('@/services/call.service', () => ({
   startAudioCall: jest.fn(),
@@ -32,28 +33,34 @@ describe('CallLogMessage', () => {
     jest.clearAllMocks();
   });
 
-  it('affiche "Appel sortant · durée" pour l\'appelant', async () => {
+  it('affiche "Appel sortant" avec la durée pour l\'appelant', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
         content={makePayload()}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
-    expect(getByText('Appel sortant · 2:14')).toBeTruthy();
+    expect(getByText('Appel sortant')).toBeTruthy();
+    expect(getByText(/2:14/)).toBeTruthy();
   });
 
-  it('affiche "Appel entrant · durée" pour le destinataire', async () => {
+  it('affiche "Appel entrant" avec la durée pour le destinataire', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLEE_ID}
         content={makePayload()}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine={false}
       />
     );
 
-    expect(getByText('Appel entrant · 2:14')).toBeTruthy();
+    expect(getByText('Appel entrant')).toBeTruthy();
+    expect(getByText(/2:14/)).toBeTruthy();
   });
 
   it('affiche "Appel annulé" pour l\'appelant qui a annulé', async () => {
@@ -62,6 +69,8 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload({ status: 'missed', endReason: 'cancelled' })}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
@@ -74,6 +83,8 @@ describe('CallLogMessage', () => {
         myId={CALLEE_ID}
         content={makePayload({ status: 'missed', endReason: 'cancelled' })}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine={false}
       />
     );
 
@@ -86,6 +97,8 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload({ status: 'declined', endReason: 'declined' })}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
@@ -98,6 +111,8 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload({ status: 'busy', endReason: 'busy', durationSeconds: 0 })}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
@@ -110,6 +125,8 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload({ status: 'failed', endReason: 'network' })}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
@@ -124,10 +141,12 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload()}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
       />
     );
 
-    fireEvent.press(getByText('Appel sortant · 2:14'));
+    fireEvent.press(getByText('Appel sortant'));
 
     await waitFor(() => {
       expect(startAudioCall).toHaveBeenCalledWith(CONVERSATION_ID, CALLEE_ID);
@@ -144,11 +163,13 @@ describe('CallLogMessage', () => {
         myId={CALLER_ID}
         content={makePayload()}
         conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
         disabled
       />
     );
 
-    fireEvent.press(getByText('Appel sortant · 2:14'));
+    fireEvent.press(getByText('Appel sortant'));
 
     expect(startAudioCall).not.toHaveBeenCalled();
   });

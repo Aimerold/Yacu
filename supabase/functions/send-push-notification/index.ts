@@ -73,6 +73,11 @@ Deno.serve(async (request) => {
       return json({ skipped: 'message_unavailable' });
     }
 
+    // Les logs d'appel sont affichés dans le chat, pas comme notification push
+    if (message.type === 'call_log') {
+      return json({ skipped: 'call_log' });
+    }
+
     // 2. Récupérer la conversation (type inclus)
     const { data: conversation } = await admin
       .from('conversations')
