@@ -1,4 +1,3 @@
-import CallHistory from '@/features/calls/components/CallHistory';
 import type { ReplyQuote } from '@/features/messages/components/ChatMessageBubble';
 import ChatMessageBubble from '@/features/messages/components/ChatMessageBubble';
 import ChatReplyBanner from '@/features/messages/components/ChatReplyBanner';
@@ -158,10 +157,13 @@ export default function ConversationScreen() {
 
   const {
     peerTyping,
+    peerRecording,
+    peerPresence,
     receipts,
     notifyTyping,
     stopTyping,
     announceRead,
+    notifyRecording,
   } = useConversationLive({
     conversationId,
     typingEnabled,
@@ -169,9 +171,13 @@ export default function ConversationScreen() {
 
   const isGroup = conversation?.type === 'group';
 
-  const presence = useContactPresence(
+  const serverPresence = useContactPresence(
     isGroup ? undefined : conversation?.other_user?.id
   );
+
+  // Présence temps réel reçue par Realtime dans la conversation active,
+  // avec fallback sur le polling serveur.
+  const presence = peerPresence ?? serverPresence;
 
   const messagesRef = useRef<ChatMessage[]>([]);
   const [memberNames, setMemberNames] = useState<
@@ -212,6 +218,15 @@ export default function ConversationScreen() {
   );
   const audioRecorder = useAudioRecorder(audioRecorderOptions);
   const audioRecorderState = useAudioRecorderState(audioRecorder);
+
+  // Sécurité : si l'écran se ferme pendant l'enregistrement, informer l'interlocuteur.
+  useEffect(() => {
+    return () => {
+      if (audioRecorderState.isRecording) {
+        notifyRecording(false);
+      }
+    };
+  }, [audioRecorderState.isRecording, notifyRecording]);
 
   const markRead = useCallback(() => {
     if (!conversationId) return;
@@ -340,6 +355,13 @@ export default function ConversationScreen() {
             audio.mimeType
           );
 
+          console.log('[chat] avant sendAudioMessage - message:', {
+            id: message.id,
+            mediaPath: message.media_path,
+            durationMs: message.audio_duration_ms,
+            hasWaveform: !!message.audio_waveform,
+          });
+
           saved = await sendAudioMessage({
             id: message.id,
             conversationId,
@@ -348,6 +370,8 @@ export default function ConversationScreen() {
             audioWaveform: message.audio_waveform ?? undefined,
             replyToId,
           });
+
+          console.log('[chat] après sendAudioMessage - saved:', saved.id);
 
           pendingAudios.current.delete(message.id);
         } else {
@@ -882,11 +906,13 @@ export default function ConversationScreen() {
   async function handleToggleRecording() {
     if (audioRecorderState.isRecording) {
       try {
+        notifyRecording(false);
         const prepared = await stopRecording(audioRecorder);
         // ✅ Récupérer les niveaux AVANT d'envoyer
         const waveform = waveformCollector.current.stop();
         handleSendAudio(prepared, waveform);
       } catch (e) {
+        notifyRecording(false);
         setNotice(
           e instanceof AudioError
             ? e.message
@@ -907,9 +933,11 @@ export default function ConversationScreen() {
       }
 
       await startRecording(audioRecorder);
+      notifyRecording(true);
       // ✅ Démarrer le collecteur
       waveformCollector.current.start(audioRecorder);
     } catch (e) {
+      notifyRecording(false);
       setNotice(
         e instanceof AudioError
           ? e.message
@@ -1242,8 +1270,6 @@ export default function ConversationScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <CallHistory conversationId={conversationId} />
-
       <ConversationHeader
         onBack={() => router.back()}
         name={name}
@@ -1290,6 +1316,7 @@ export default function ConversationScreen() {
         ) : (
           <PresenceLabel
             typing={peerTyping}
+            recording={peerRecording}
             presence={presence}
             fallback={
               conversation?.other_user?.username
@@ -1591,6 +1618,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
 
 
 

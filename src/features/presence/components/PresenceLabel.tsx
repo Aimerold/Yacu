@@ -7,13 +7,22 @@ const ONLINE_GREEN = '#16A34A';
 
 type Props = {
   typing: boolean;
+  recording?: boolean;
   presence: PresenceInfo | null;
   /** Texte affiché quand rien n'est visible (par exemple @username). */
   fallback?: string;
 };
 
-/** État du correspondant : écrit… > en ligne > vu à… > texte de repli. */
-export default function PresenceLabel({ typing, presence, fallback }: Props) {
+/** État du correspondant : enregistre… > écrit… > en ligne > vu à… > texte de repli. */
+export default function PresenceLabel({ typing, recording, presence, fallback }: Props) {
+  if (recording) {
+    return (
+      <Text style={[styles.text, styles.typing]}>
+        enregistre un message vocal…
+      </Text>
+    );
+  }
+
   if (typing) {
     return (
       <Text style={[styles.text, styles.typing]}>en train d&apos;écrire…</Text>

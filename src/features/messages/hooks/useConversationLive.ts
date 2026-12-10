@@ -1,5 +1,6 @@
-import type { LiveChannel } from '@/services/live.service';
+import type { LiveChannel, PresencePayload } from '@/services/live.service';
 import { openConversationChannel } from '@/services/live.service';
+import type { PresenceInfo } from '@/services/presence.service';
 import type { PeerReceipts } from '@/services/receipt.service';
 import { getPeerReceipts } from '@/services/receipt.service';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,6 +9,7 @@ import { AppState } from 'react-native';
 const PEER_TYPING_TTL_MS = 5000;
 const TYPING_SEND_INTERVAL_MS = 3000;
 const TYPING_IDLE_MS = 4000;
+const PEER_PRESENCE_TTL_MS = 65000;
 const RECEIPTS_POLL_MS = 30000;
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -20,10 +22,14 @@ type Params = {
 
 export function useConversationLive({ conversationId, typingEnabled }: Params) {
   const [peerTyping, setPeerTyping] = useState(false);
+  const [peerRecording, setPeerRecording] = useState(false);
+  const [peerPresence, setPeerPresence] = useState<PresenceInfo | null>(null);
   const [receipts, setReceipts] = useState<PeerReceipts | null>(null);
 
   const channelRef = useRef<LiveChannel | null>(null);
   const peerTimerRef = useRef<Timer | null>(null);
+  const peerRecordingTimerRef = useRef<Timer | null>(null);
+  const peerPresenceTimerRef = useRef<Timer | null>(null);
   const stopTimerRef = useRef<Timer | null>(null);
   const lastTypingSentRef = useRef(0);
   const typingEnabledRef = useRef(typingEnabled);
@@ -43,6 +49,13 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
     }
   }, [conversationId]);
 
+  const clearPeerPresence = useCallback(() => {
+    setPeerPresence((current) => {
+      if (!current?.isOnline) return current;
+      return { isOnline: false, lastSeenAt: current.lastSeenAt };
+    });
+  }, []);
+
   useEffect(() => {
     if (!conversationId) return;
 
@@ -60,6 +73,31 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
           );
         }
       },
+      onRecording: (recording) => {
+        if (peerRecordingTimerRef.current) clearTimeout(peerRecordingTimerRef.current);
+
+        setPeerRecording(recording);
+
+        if (recording) {
+          peerRecordingTimerRef.current = setTimeout(
+            () => setPeerRecording(false),
+            PEER_TYPING_TTL_MS
+          );
+        }
+      },
+      onPresence: (payload: PresencePayload) => {
+        if (peerPresenceTimerRef.current) clearTimeout(peerPresenceTimerRef.current);
+
+        setPeerPresence({
+          isOnline: true,
+          lastSeenAt: payload.activeAt,
+        });
+
+        peerPresenceTimerRef.current = setTimeout(
+          clearPeerPresence,
+          PEER_PRESENCE_TTL_MS
+        );
+      },
       onReceipt: () => {
         void refreshReceipts();
       },
@@ -67,6 +105,7 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
         if (status === 'SUBSCRIBED') {
           // CORRECTION : reset ici (callback async), pas dans le corps de l'effet.
           setPeerTyping(false);
+          setPeerRecording(false);
           void refreshReceipts();
         }
       },
@@ -90,6 +129,8 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
 
       if (peerTimerRef.current) clearTimeout(peerTimerRef.current);
       if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+      if (peerRecordingTimerRef.current) clearTimeout(peerRecordingTimerRef.current);
+      if (peerPresenceTimerRef.current) clearTimeout(peerPresenceTimerRef.current);
 
       if (lastTypingSentRef.current !== 0) channel.sendTyping(false);
 
@@ -97,7 +138,7 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
       channel.close();
       channelRef.current = null;
     };
-  }, [conversationId, refreshReceipts]);
+  }, [conversationId, refreshReceipts, clearPeerPresence]);
 
   /** À appeler à chaque frappe : envoie « en train d'écrire » (au plus toutes les 3 s). */
   const notifyTyping = useCallback(() => {
@@ -137,5 +178,20 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
     channelRef.current?.sendReceipt();
   }, []);
 
-  return { peerTyping, receipts, notifyTyping, stopTyping, announceRead };
+  const notifyRecording = useCallback((recording: boolean) => {
+    if (!typingEnabledRef.current) return;
+
+    channelRef.current?.sendRecording(recording);
+  }, []);
+
+  return {
+    peerTyping,
+    peerRecording,
+    peerPresence,
+    receipts,
+    notifyTyping,
+    stopTyping,
+    announceRead,
+    notifyRecording,
+  };
 }
