@@ -158,6 +158,8 @@ export async function sendFileMessage(params: {
 }
 
 /** Enregistre un message vocal dont le fichier est déjà dans le stockage. */
+
+/** Enregistre un message vocal dont le fichier est déjà dans le stockage. */
 export async function sendAudioMessage(params: {
   id: string;
   conversationId: string;
@@ -166,23 +168,65 @@ export async function sendAudioMessage(params: {
   audioWaveform?: number[];
   replyToId?: string;
 }): Promise<Message> {
+
+  console.log('[audio] sendAudioMessage - row:', {
+    conversation_id: params.conversationId,
+    type: 'audio',
+    media_path: params.mediaPath,
+    audio_duration_ms: params.audioDurationMs,
+    audio_duration_ms_type: typeof params.audioDurationMs,
+    content: null,
+    file_name: null,
+    file_size: null,
+  });
+
+  // Vérifications avant insertion
+  if (
+    params.audioDurationMs === null ||
+    params.audioDurationMs === undefined ||
+    !Number.isFinite(params.audioDurationMs) ||
+    params.audioDurationMs <= 0
+  ) {
+    throw new Error('Durée audio invalide.');
+  }
+
+  if (!params.mediaPath?.trim()) {
+    throw new Error('Chemin du fichier audio manquant.');
+  }
+
   const row: Record<string, unknown> = {
     conversation_id: params.conversationId,
     type: 'audio',
     media_path: params.mediaPath,
     audio_duration_ms: params.audioDurationMs,
+    content: null,
+    file_name: null,
+    file_size: null,
+    call_id: null,
   };
 
   if (params.audioWaveform) {
-    row.audio_waveform = params.audioWaveform;
+    row.audio_waveform = params.audioWaveform.map((level) =>
+      Math.round(level * 100)
+    );
   }
 
   if (params.replyToId) {
     row.reply_to_id = params.replyToId;
   }
 
-  return insertMessage(params.id, row);
+  try {
+    const result = await insertMessage(params.id, row);
+
+    console.log('[audio] sendAudioMessage - OK:', result.id);
+
+    return result;
+  } catch (e) {
+    console.error('[audio] sendAudioMessage - FAILED:', e);
+    throw e;
+  }
 }
+
 
 /**
  * Modifie son propre message texte (fonction serveur : expéditeur uniquement,
@@ -279,3 +323,5 @@ export function subscribeToMyMessages(onInsert: () => void): () => void {
     void supabase.removeChannel(channel);
   };
 }
+
+
