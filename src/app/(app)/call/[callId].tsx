@@ -75,6 +75,7 @@ export default function CallScreen() {
   const startAttemptRef = useRef(false);
   const audioSessionStartedRef = useRef(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callStatusChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const canContinue = useCallback(() => {
     return mountedRef.current && !isLeavingRef.current;
@@ -303,6 +304,15 @@ export default function CallScreen() {
   useEffect(() => {
     if (!callId) return;
 
+    // Éviter la double-invocation React : si un canal est déjà en cours de connexion,
+    // on ne recrée pas de canal et on n'ajoute pas de listeners après subscribe().
+    if (
+      callStatusChannelRef.current?.state === 'joined' ||
+      callStatusChannelRef.current?.state === 'joining'
+    ) {
+      return;
+    }
+
     const channel = supabase
       .channel(`call-status:${callId}`)
       .on(
@@ -332,8 +342,13 @@ export default function CallScreen() {
       )
       .subscribe();
 
+    callStatusChannelRef.current = channel;
+
     return () => {
-      void supabase.removeChannel(channel);
+      if (callStatusChannelRef.current) {
+        void supabase.removeChannel(callStatusChannelRef.current);
+        callStatusChannelRef.current = null;
+      }
     };
   }, [callId, disconnectCall, exitScreen, hasAccepted, connectToLiveKit, stopRingtone, clearReconnectionTimer]);
 

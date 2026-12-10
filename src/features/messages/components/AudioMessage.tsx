@@ -129,6 +129,8 @@ function AudioProgressBar({
   );
 }
 
+const MAX_WAVEFORM_BARS = 32;
+
 function AudioWaveform({
   bars,
   progress,
@@ -138,11 +140,13 @@ function AudioWaveform({
   progress: number;
   mine: boolean;
 }) {
-  const filledBars = Math.floor(progress * bars.length);
+  // On limite le nombre de barres pour qu'elles tiennent toujours dans la bulle.
+  const displayedBars = bars.slice(0, MAX_WAVEFORM_BARS);
+  const filledBars = Math.floor(progress * displayedBars.length);
 
   return (
     <View style={styles.waveformRow}>
-      {bars.map((height, index) => (
+      {displayedBars.map((height, index) => (
         <View
           key={index}
           style={[
@@ -200,13 +204,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minWidth: 180,
-    maxWidth: 260,
+    minWidth: 160,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   waveformBlock: {
     flex: 1,
     height: 36,
     justifyContent: 'center',
+    overflow: 'hidden',
+    minWidth: 0,
   },
   progressTrack: {
     height: 6,
@@ -228,14 +235,14 @@ const styles = StyleSheet.create({
   waveformRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     gap: 2,
-    height: 36,
+    width: '100%',
   },
   waveformBar: {
     flex: 1,
     borderRadius: 2,
-    minWidth: 2,
+    maxWidth: 6,
   },
   duration: {
     fontSize: 12,
