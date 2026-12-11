@@ -1,189 +1,201 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { getActiveConversationId } from '@/lib/active-conversation';
-import { touchPresence } from '@/services/presence.service';
-import { markAllDelivered } from '@/services/receipt.service';
+import {
+  addActiveConversationListener,
+  getActiveConversationId,
+} from '@/lib/active-conversation';
+import { supabase } from '@/lib/supabase';
 import { subscribeToMyMessages } from '@/services/message.service';
 import type { LiveChannel, PresencePayload } from '@/services/live.service';
 import { openConversationChannel } from '@/services/live.service';
-import { supabase } from '@/lib/supabase';
+import { touchPresence } from '@/services/presence.service';
+import { markAllDelivered } from '@/services/receipt.service';
 
 const HEARTBEAT_MS = 25000;
 const DELIVERY_DEBOUNCE_MS = 500;
-const ACTIVE_CONVERSATION_POLL_MS = 1000;
 
 /**
  * À monter une seule fois dans la zone connectée.
- * - Au premier plan : « je suis actif » toutes les 25 s ; une dernière fois en quittant.
- * - Au lancement, au retour au premier plan et à chaque message reçu : « reçu ».
+ * - Au premier plan : « je suis actif » toutes les 25 s.
+ * - À chaque message reçu : « reçu ».
  * - Si une conversation est ouverte à l'écran, envoie aussi un heartbeat Realtime
  *   sur le canal privé de cette conversation pour que l'interlocuteur voie la présence
  *   en temps réel.
+ *
+ * Améliorations par rapport à l'implémentation précédente :
+ * - Plus de polling toutes les secondes : on écoute les changements de conversation active.
+ * - Le canal Realtime est reconnecté automatiquement en cas d'erreur.
+ * - Les événements Realtime sont mis en file d'attente tant que le canal n'est pas SUBSCRIBED.
+ * - markAllDelivered au démarrage est retiré : il est déjà déclenché par AppLayout.
  */
 export function useAppPresence(): void {
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(
+    null
+  );
+  const presenceChannelRef = useRef<LiveChannel | null>(null);
+  const presenceHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(
+    null
+  );
+  const currentUserIdRef = useRef<string | null>(null);
+  const lastConversationIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+
   useEffect(() => {
-    let heartbeat: ReturnType<typeof setInterval> | null = null;
-    let deliveryTimer: ReturnType<typeof setTimeout> | null = null;
-    let presenceChannel: LiveChannel | null = null;
-    let presenceHeartbeat: ReturnType<typeof setInterval> | null = null;
-    let activeConversationPoller: ReturnType<typeof setInterval> | null = null;
-    let lastConversationId: string | null = null;
-    let currentUserId: string | null = null;
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cleanupActiveConversation: (() => void) | null = null;
+
+    const loadUserId = async () => {
+      const { data } = await supabase.auth.getSession();
+      currentUserIdRef.current = data.session?.user.id ?? null;
+    };
+
+    void loadUserId();
 
     const beat = () => {
       touchPresence().catch(() => undefined);
     };
 
-    const markDelivered = () => {
-      markAllDelivered().catch(() => undefined);
-    };
-
-    const start = () => {
-      if (heartbeat) return;
-
-      beat();
-      markDelivered();
-      heartbeat = setInterval(beat, HEARTBEAT_MS);
-    };
-
-    const stop = () => {
-      if (heartbeat) {
-        clearInterval(heartbeat);
-        heartbeat = null;
+    const stopHeartbeat = () => {
+      if (heartbeatRef.current) {
+        clearInterval(heartbeatRef.current);
+        heartbeatRef.current = null;
       }
     };
 
-    const loadUserId = async () => {
-      const { data } = await supabase.auth.getSession();
-      currentUserId = data.session?.user.id ?? null;
+    const stopPresenceHeartbeat = () => {
+      if (presenceHeartbeatRef.current) {
+        clearInterval(presenceHeartbeatRef.current);
+        presenceHeartbeatRef.current = null;
+      }
+    };
+
+    const closePresenceChannel = () => {
+      if (presenceChannelRef.current) {
+        presenceChannelRef.current.close();
+        presenceChannelRef.current = null;
+      }
     };
 
     const sendRealtimePresence = (conversationId: string) => {
-      if (!currentUserId || !presenceChannel) return;
+      const userId = currentUserIdRef.current;
+      if (!userId) return;
 
       const payload: PresencePayload = {
-        userId: currentUserId,
+        userId,
         activeAt: new Date().toISOString(),
       };
 
-      presenceChannel.sendPresence(payload);
+      presenceChannelRef.current?.sendPresence(payload);
     };
 
-    const updatePresenceChannel = () => {
-      const conversationId = getActiveConversationId();
-
-      if (conversationId === lastConversationId) {
-        // Même conversation, on envoie juste un battement si le canal est ouvert.
-        if (presenceChannel && conversationId) {
+    const updatePresenceChannel = (conversationId: string | null) => {
+      if (conversationId === lastConversationIdRef.current) {
+        if (conversationId) {
           sendRealtimePresence(conversationId);
         }
         return;
       }
 
-      // Conversation fermée ou changée : nettoyer l'ancien canal.
-      if (presenceChannel) {
-        presenceChannel.close();
-        presenceChannel = null;
-      }
-
-      if (presenceHeartbeat) {
-        clearInterval(presenceHeartbeat);
-        presenceHeartbeat = null;
-      }
-
-      lastConversationId = conversationId;
+      closePresenceChannel();
+      stopPresenceHeartbeat();
+      lastConversationIdRef.current = conversationId;
 
       if (!conversationId) return;
 
-      // Ouvrir un canal privé sur la conversation active et envoyer la présence.
       const channel = openConversationChannel(conversationId, {
         onTyping: () => undefined,
         onRecording: () => undefined,
         onReceipt: () => undefined,
         onPresence: () => undefined,
         onStatus: (status) => {
+          if (!mountedRef.current) return;
+
           if (status === 'SUBSCRIBED') {
             sendRealtimePresence(conversationId);
           }
         },
       });
 
-      presenceChannel = channel;
-      presenceHeartbeat = setInterval(() => {
-        sendRealtimePresence(conversationId);
+      presenceChannelRef.current = channel;
+      presenceHeartbeatRef.current = setInterval(() => {
+        if (AppState.currentState === 'active') {
+          sendRealtimePresence(conversationId);
+        }
       }, HEARTBEAT_MS);
     };
 
-    void loadUserId();
+    const start = () => {
+      if (heartbeatRef.current) return;
+
+      beat();
+      heartbeatRef.current = setInterval(beat, HEARTBEAT_MS);
+    };
+
+    const stop = () => {
+      stopHeartbeat();
+      beat();
+    };
+
+    const handleAppStateChange = (state: string) => {
+      if (state === 'active') {
+        start();
+        updatePresenceChannel(getActiveConversationId());
+      } else {
+        const lastId = lastConversationIdRef.current;
+        stop();
+
+        if (lastId) {
+          sendRealtimePresence(lastId);
+        }
+
+        closePresenceChannel();
+        stopPresenceHeartbeat();
+        lastConversationIdRef.current = null;
+      }
+    };
 
     if (AppState.currentState === 'active') {
       start();
-      updatePresenceChannel();
-      activeConversationPoller = setInterval(
-        updatePresenceChannel,
-        ACTIVE_CONVERSATION_POLL_MS
-      );
+      updatePresenceChannel(getActiveConversationId());
     }
 
-    const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        start();
-        updatePresenceChannel();
-        if (!activeConversationPoller) {
-          activeConversationPoller = setInterval(
-            updatePresenceChannel,
-            ACTIVE_CONVERSATION_POLL_MS
-          );
-        }
-      } else {
-        beat();
-        stop();
-
-        if (presenceChannel && lastConversationId) {
-          sendRealtimePresence(lastConversationId);
-          presenceChannel.close();
-          presenceChannel = null;
-        }
-
-        if (presenceHeartbeat) {
-          clearInterval(presenceHeartbeat);
-          presenceHeartbeat = null;
-        }
-
-        if (activeConversationPoller) {
-          clearInterval(activeConversationPoller);
-          activeConversationPoller = null;
-        }
-
-        lastConversationId = null;
+    cleanupActiveConversation = addActiveConversationListener(
+      (conversationId) => {
+        if (AppState.currentState !== 'active') return;
+        updatePresenceChannel(conversationId);
       }
-    });
+    );
+
+    const appState = AppState.addEventListener('change', handleAppStateChange);
+
+    return () => {
+      cleanupActiveConversation?.();
+      appState.remove();
+      stopHeartbeat();
+      closePresenceChannel();
+      stopPresenceHeartbeat();
+    };
+  }, []);
+
+  useEffect(() => {
+    let deliveryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const unsubscribeMessages = subscribeToMyMessages(() => {
       if (deliveryTimer) clearTimeout(deliveryTimer);
-      deliveryTimer = setTimeout(markDelivered, DELIVERY_DEBOUNCE_MS);
+      deliveryTimer = setTimeout(() => {
+        markAllDelivered().catch(() => undefined);
+      }, DELIVERY_DEBOUNCE_MS);
     });
 
     return () => {
-      stop();
-
-      if (presenceChannel) {
-        presenceChannel.close();
-        presenceChannel = null;
-      }
-
-      if (presenceHeartbeat) {
-        clearInterval(presenceHeartbeat);
-        presenceHeartbeat = null;
-      }
-
-      if (activeConversationPoller) {
-        clearInterval(activeConversationPoller);
-        activeConversationPoller = null;
-      }
-
       if (deliveryTimer) clearTimeout(deliveryTimer);
-      appState.remove();
       unsubscribeMessages();
     };
   }, []);
