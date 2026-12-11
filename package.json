@@ -67,6 +67,7 @@
   "jest": {
     "preset": "jest-expo",
     "setupFiles": [
+      "<rootDir>/jest.setup.act.js",
       "<rootDir>/jest.setup.ts"
     ],
     "globals": {

@@ -1,6 +1,38 @@
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
+
+jest.mock('@livekit/react-native', () => ({
+  AudioSession: {
+    startAudioSession: jest.fn().mockResolvedValue(undefined),
+    stopAudioSession: jest.fn().mockResolvedValue(undefined),
+    configureAudio: jest.fn().mockResolvedValue(undefined),
+  },
+  registerGlobals: jest.fn(),
+}));
+
+jest.mock('livekit-client', () => ({
+  Room: jest.fn().mockImplementation(() => ({
+    state: 'disconnected',
+    connect: jest.fn().mockResolvedValue(undefined),
+    disconnect: jest.fn().mockResolvedValue(undefined),
+    localParticipant: {
+      setMicrophoneEnabled: jest.fn().mockResolvedValue(undefined),
+    },
+    remoteParticipants: new Map(),
+    on: jest.fn(),
+    off: jest.fn(),
+  })),
+  RoomEvent: {
+    ParticipantConnected: 'ParticipantConnected',
+    ParticipantDisconnected: 'ParticipantDisconnected',
+    Reconnecting: 'Reconnecting',
+    Reconnected: 'Reconnected',
+    Disconnected: 'Disconnected',
+  },
+}));
 
 jest.mock('expo-audio', () => ({
   useAudioPlayer: jest.fn(() => ({
@@ -26,6 +58,14 @@ jest.mock('expo-audio', () => ({
   useAudioRecorderState: jest.fn(() => ({
     isRecording: false,
     durationMillis: 0,
+  })),
+  getRecordingPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  requestRecordingPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  createAudioPlayer: jest.fn(() => ({
+    play: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+    loop: false,
   })),
   AudioModule: {
     requestRecordingPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),

@@ -1,0 +1,135 @@
+import { renderHook, act, waitFor } from '@testing-library/react-native';
+
+const mockChannel = {
+  on: jest.fn().mockReturnThis(),
+  subscribe: jest.fn().mockReturnThis(),
+};
+
+const mockRemoveChannel = jest.fn().mockResolvedValue(undefined);
+const mockChannelBuilder = jest.fn((..._args: unknown[]) => mockChannel);
+
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    channel: (...args: unknown[]) => mockChannelBuilder(...args),
+    removeChannel: (channel: unknown) => mockRemoveChannel(channel),
+  },
+}));
+
+jest.mock('@/services/call.service', () => ({
+  markCallMissed: jest.fn().mockResolvedValue(undefined),
+}));
+
+import { markCallMissed } from '@/services/call.service';
+import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
+
+describe('useCallStatus', () => {
+  let payloadHandler: ((payload: { new: { status: string } }) => void) | null =
+    null;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    payloadHandler = null;
+
+    mockChannel.on.mockImplementation(
+      (
+        _event: string,
+        _filter: unknown,
+        handler: (payload: { new: { status: string } }) => void
+      ) => {
+        payloadHandler = handler;
+        return mockChannel;
+      }
+    );
+  });
+
+  it('expose le statut initial et déclenche accepted', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    const { result } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: 'ringing',
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    expect(result.current.callStatus).toBe('ringing');
+    expect(result.current.hasAccepted).toBe(false);
+
+    await act(async () => {
+      payloadHandler?.({ new: { status: 'accepted' } });
+    });
+
+    expect(result.current.callStatus).toBe('accepted');
+    expect(result.current.hasAccepted).toBe(true);
+    expect(onAccepted).toHaveBeenCalled();
+  });
+
+  it('déclenche onTerminal pour un statut terminal', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    const { result } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: 'ringing',
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    await act(async () => {
+      payloadHandler?.({ new: { status: 'declined' } });
+    });
+
+    expect(result.current.callStatus).toBe('declined');
+    expect(onTerminal).toHaveBeenCalledWith('declined');
+    expect(onAccepted).not.toHaveBeenCalled();
+  });
+
+  it("marque l'appel manqué après le timeout pour l'appelant", async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+
+    await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: true,
+        initialStatus: 'ringing',
+        onTerminal: jest.fn(),
+        onAccepted: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      jest.advanceTimersByTime(46_000);
+    });
+
+    await waitFor(() => {
+      expect(markCallMissed).toHaveBeenCalledWith('call-1', 'timeout');
+    });
+
+    jest.useRealTimers();
+  });
+
+  it('supprime le canal au démontage', async () => {
+    const { unmount } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: 'ringing',
+        onTerminal: jest.fn(),
+        onAccepted: jest.fn(),
+      })
+    );
+
+    expect(mockChannelBuilder).toHaveBeenCalledWith('call-status:call-1');
+
+    await unmount();
+
+    expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannel);
+  });
+});
