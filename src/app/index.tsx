@@ -1,37 +1,37 @@
 import { supabase } from '@/lib/supabase';
 import { Redirect } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 export default function Index() {
   const [session, setSession] = useState<boolean | null>(null);
-  const [initialized, setInitialized] = useState(false);
+  const initialSessionHandled = useRef(false);
 
   useEffect(() => {
     let mounted = true;
 
     supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
+      if (!mounted || initialSessionHandled.current) return;
 
-      if (error) {
-        setSession(false);
-      } else {
-        setSession(!!data.session);
-      }
-
-      setInitialized(true);
+      initialSessionHandled.current = true;
+      setSession(error ? false : !!data.session);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (event, currentSession) => {
-        if (!mounted || !initialized) return;
+        if (!mounted) return;
+
+        if (event === 'INITIAL_SESSION') {
+          if (initialSessionHandled.current) return;
+          initialSessionHandled.current = true;
+          setSession(!!currentSession);
+          return;
+        }
 
         if (event === 'SIGNED_OUT') {
           setSession(false);
           return;
         }
-
-        if (event === 'INITIAL_SESSION') return;
 
         setSession(!!currentSession);
       }
@@ -41,7 +41,7 @@ export default function Index() {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [initialized]);
+  }, []);
 
   if (session === null) {
     return (
@@ -64,5 +64,3 @@ export default function Index() {
     <Redirect href="/(auth)/login" />
   );
 }
-
-

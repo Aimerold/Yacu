@@ -1,3 +1,4 @@
+import type { Session } from '@supabase/supabase-js';
 import IncomingCallModal from '@/features/calls/components/IncomingCallModal';
 import { useIncomingCalls } from '@/features/calls/hooks/useIncomingCalls';
 import { useAppPresence } from '@/features/presence/hooks/useAppPresence';
@@ -6,9 +7,9 @@ import {
   configurePushNotifications,
   registerPushToken,
 } from '@/services/push.service';
-import { markAllDelivered } from '@/services/receipt.service'; // 👈 NOUVEL IMPORT
+import { markAllDelivered } from '@/services/receipt.service';
 import { Redirect, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 export default function AppLayout() {
@@ -19,20 +20,27 @@ export default function AppLayout() {
   // Battement de cœur de présence + marquage « reçu », pour toute la zone connectée
   useAppPresence();
 
+  const lastHandledUserId = useRef<string | null>(null);
+
   useEffect(() => {
     let mounted = true;
+
+    const runForUser = (session: Session | null) => {
+      const userId = session?.user.id ?? null;
+
+      if (!userId || lastHandledUserId.current === userId) return;
+
+      lastHandledUserId.current = userId;
+      void registerPushToken();
+      void markAllDelivered().catch(() => undefined);
+    };
 
     supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
 
       const hasSession = !error && !!data.session;
-
       setAuthenticated(hasSession);
-
-      if (hasSession) {
-        void registerPushToken();
-        void markAllDelivered().catch(() => undefined); // 👈 AJOUT
-      }
+      runForUser(data.session);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
@@ -40,11 +48,7 @@ export default function AppLayout() {
         if (!mounted) return;
 
         setAuthenticated(!!session);
-
-        if (session) {
-          void registerPushToken();
-          void markAllDelivered().catch(() => undefined); // 👈 AJOUT
-        }
+        runForUser(session);
       }
     );
 
@@ -109,7 +113,3 @@ export default function AppLayout() {
     </>
   );
 }
-
-
-
-
