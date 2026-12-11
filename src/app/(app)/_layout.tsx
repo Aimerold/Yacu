@@ -4,9 +4,9 @@ import { useIncomingCalls } from '@/features/calls/hooks/useIncomingCalls';
 import { useAppPresence } from '@/features/presence/hooks/useAppPresence';
 import { supabase } from '@/lib/supabase';
 import {
-  configurePushNotifications,
-  registerPushToken,
-} from '@/services/push.service';
+  addNotificationResponseListener,
+  registerAndSavePushToken,
+} from '@/lib/notifications';
 import { markAllDelivered } from '@/services/receipt.service';
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -31,7 +31,7 @@ export default function AppLayout() {
       if (!userId || lastHandledUserId.current === userId) return;
 
       lastHandledUserId.current = userId;
-      void registerPushToken();
+      void registerAndSavePushToken();
       void markAllDelivered().catch(() => undefined);
     };
 
@@ -62,7 +62,7 @@ export default function AppLayout() {
     let cleanup: (() => void) | undefined;
     let mounted = true;
 
-    configurePushNotifications()
+    addNotificationResponseListener()
       .then((unsubscribe) => {
         if (mounted) {
           cleanup = unsubscribe;

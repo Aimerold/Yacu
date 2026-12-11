@@ -1,7 +1,4 @@
-import {
-  registerForPushNotificationsAsync,
-  savePushToken,
-} from '@/lib/notifications';
+import { registerAndSavePushToken } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 import { resendSignupCode } from '@/services/auth.service';
 import { Ionicons } from '@expo/vector-icons';
@@ -67,16 +64,7 @@ function friendlyAuthError(error: unknown): string {
 
 async function registerPushTokenForCurrentUser() {
   try {
-    const token = await registerForPushNotificationsAsync();
-
-    if (!token) return;
-
-    const { data } = await supabase.auth.getUser();
-    const userId = data.user?.id;
-
-    if (userId) {
-      await savePushToken(userId, token);
-    }
+    await registerAndSavePushToken();
   } catch (error) {
     console.error(
       '[Yacu Notifications] Enregistrement du token échoué :',

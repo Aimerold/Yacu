@@ -1,12 +1,12 @@
-import { useUserSettings } from '@/hooks/useUserSettings';
 import {
   initializeNotifications,
   registerAndSavePushToken,
-  savePushToken,
+  replacePushToken,
 } from '@/lib/notifications';
+import { useUserSettings } from '@/hooks/useUserSettings';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 const LAST_HANDLED_KEY = 'yacu.last_notification_response_id';
@@ -14,13 +14,20 @@ const LAST_HANDLED_KEY = 'yacu.last_notification_response_id';
 type NotificationResponse =
   import('expo-notifications').NotificationResponse;
 
+type NotificationsModule = typeof import('expo-notifications');
+
+/**
+ * Écoute les push tokens (Android et iOS) et enregistre immédiatement
+ * le nouveau token si celui-ci change pendant l'exécution de l'application.
+ */
 export function usePushNotifications(): void {
   const router = useRouter();
   const { settings } = useUserSettings();
-  const enabled = settings?.push_notifications_enabled;
+  const enabled = settings?.push_notifications_enabled ?? true;
+  const registeringRef = useRef(false);
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web' || !enabled) return;
 
     let mounted = true;
 
@@ -29,8 +36,13 @@ export function usePushNotifications(): void {
 
       if (!mounted) return;
 
-      if (enabled) {
-        void registerAndSavePushToken();
+      if (registeringRef.current) return;
+      registeringRef.current = true;
+
+      try {
+        await registerAndSavePushToken();
+      } finally {
+        registeringRef.current = false;
       }
     }
 
@@ -42,26 +54,22 @@ export function usePushNotifications(): void {
   }, [enabled]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || !enabled) return;
+    if (Platform.OS === 'web' || !enabled) return;
 
-    let subscription: {
-      remove: () => void;
-    } | null = null;
-
+    let subscription: { remove: () => void } | null = null;
     let active = true;
 
     async function listenTokenChanges() {
-      const Notifications =
+      const Notifications: NotificationsModule =
         await import('expo-notifications');
 
       if (!active) return;
 
-      subscription =
-        Notifications.addPushTokenListener((token) => {
-          savePushToken('', token.data).catch(
-            () => undefined
-          );
-        });
+      subscription = Notifications.addPushTokenListener((token) => {
+        if (token.data) {
+          void replacePushToken(token.data);
+        }
+      });
     }
 
     void listenTokenChanges();
@@ -95,10 +103,9 @@ export function usePushNotifications(): void {
 
       if (last === id) return;
 
-      await AsyncStorage.setItem(
-        LAST_HANDLED_KEY,
-        id
-      ).catch(() => undefined);
+      await AsyncStorage.setItem(LAST_HANDLED_KEY, id).catch(
+        () => undefined
+      );
 
       router.push({
         pathname: '/chat/[conversationId]',
@@ -132,6 +139,3 @@ export function usePushNotifications(): void {
     };
   }, [openFromResponse]);
 }
-
-
-
