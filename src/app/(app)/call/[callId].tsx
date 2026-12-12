@@ -197,11 +197,25 @@ export default function CallScreen() {
   }, []);
 
   const acceptCall = useCallback(async () => {
-    if (!callId || leavingRef.current) return;
+    if (!callId || leavingRef.current) {
+      console.log('[call] acceptCall ignored:', {
+        callId,
+        leaving: leavingRef.current,
+      });
+      return;
+    }
+
+    console.log('[call] acceptCall - envoi accepted pour', callId);
+    leavingRef.current = true;
+
     try {
       await updateCallStatus(callId, 'accepted');
+      console.log('[call] acceptCall - accepted envoyé pour', callId);
       await livekitConnect();
+      console.log('[call] acceptCall - LiveKit connecté pour', callId);
     } catch (e) {
+      leavingRef.current = false;
+      console.error('[call] acceptCall failed:', callId, e);
       if (mountedRef.current) {
         setError(
           e instanceof Error
@@ -213,12 +227,21 @@ export default function CallScreen() {
   }, [callId, livekitConnect]);
 
   const declineCall = useCallback(async () => {
-    if (!callId || leavingRef.current) return;
+    if (!callId || leavingRef.current) {
+      console.log('[call] declineCall ignored:', {
+        callId,
+        leaving: leavingRef.current,
+      });
+      return;
+    }
+
+    console.log('[call] declineCall - envoi declined pour', callId);
     leavingRef.current = true;
     ringtone.stop();
 
     try {
       await endCall(callId, 'declined', 'declined');
+      console.log('[call] declineCall - declined envoyé pour', callId);
       await livekitDisconnect();
       exitScreen();
     } catch (e) {
@@ -234,7 +257,14 @@ export default function CallScreen() {
   }, [callId, ringtone, livekitDisconnect, exitScreen]);
 
   const handleEndCall = useCallback(async () => {
-    if (!callId || ending || leavingRef.current) return;
+    if (!callId || ending || leavingRef.current) {
+      console.log('[call] handleEndCall ignored:', {
+        callId,
+        ending,
+        leaving: leavingRef.current,
+      });
+      return;
+    }
     setEnding(true);
     leavingRef.current = true;
     ringtone.stop();
@@ -253,8 +283,19 @@ export default function CallScreen() {
       reason = 'declined';
     }
 
+    console.log('[call] handleEndCall - résolution:', {
+      callId,
+      status,
+      reason,
+      hasAccepted,
+      livekitConnected,
+      isCaller,
+      callStatus,
+    });
+
     try {
       await endCall(callId, status, reason);
+      console.log('[call] handleEndCall - terminé:', { callId, status });
       await livekitDisconnect();
       exitScreen();
     } catch (e) {

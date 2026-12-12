@@ -75,16 +75,25 @@ export default function IncomingCallModal({
   if (!call) return null;
 
   async function accept() {
-    if (!call || handling) return;
+    if (!call || handling) {
+      console.log('[incoming-call] accept ignored:', {
+        callId: call?.id,
+        handling,
+      });
+      return;
+    }
+    console.log('[incoming-call] accept - envoi accepted pour', call.id);
     try {
       setHandling(true);
       const { call: currentCall } = await getCallWithParticipant(call.id);
       if (currentCall.status !== 'ringing') {
+        console.log('[incoming-call] accept aborted - status:', currentCall.status);
         setError('Cet appel n’est plus disponible.');
         onClose();
         return;
       }
       await updateCallStatus(call.id, 'accepted');
+      console.log('[incoming-call] accept - accepted envoyé pour', call.id);
       onClose();
       router.push({
         pathname: '/call/[callId]',
@@ -95,6 +104,7 @@ export default function IncomingCallModal({
       });
     } catch (e) {
       const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
+      console.error('[incoming-call] accept failed:', call.id, e);
       setError(message);
     } finally {
       setHandling(false);
@@ -102,13 +112,22 @@ export default function IncomingCallModal({
   }
 
   async function decline() {
-    if (!call || handling) return;
+    if (!call || handling) {
+      console.log('[incoming-call] decline ignored:', {
+        callId: call?.id,
+        handling,
+      });
+      return;
+    }
+    console.log('[incoming-call] decline - envoi declined pour', call.id);
     try {
       setHandling(true);
       await endCall(call.id, 'declined', 'declined');
+      console.log('[incoming-call] decline - declined envoyé pour', call.id);
       onClose();
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
+      console.error('[incoming-call] decline failed:', call.id, e);
       setError(message);
     } finally {
       setHandling(false);
