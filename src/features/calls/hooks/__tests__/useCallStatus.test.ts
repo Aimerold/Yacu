@@ -132,4 +132,42 @@ describe('useCallStatus', () => {
 
     expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannel);
   });
+
+  it('synchronise callStatus et hasAccepted quand initialStatus arrive après le montage', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    let currentInitialStatus: string | null = null;
+
+    const { result, rerender } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: currentInitialStatus,
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    expect(result.current.callStatus).toBeNull();
+    expect(result.current.hasAccepted).toBe(false);
+
+    currentInitialStatus = 'ringing';
+    await act(async () => {
+      rerender(undefined as never);
+    });
+
+    expect(result.current.callStatus).toBe('ringing');
+    expect(result.current.hasAccepted).toBe(false);
+
+    currentInitialStatus = 'accepted';
+    await act(async () => {
+      rerender(undefined as never);
+    });
+
+    expect(result.current.callStatus).toBe('accepted');
+    expect(result.current.hasAccepted).toBe(true);
+    expect(onAccepted).toHaveBeenCalled();
+    expect(onTerminal).not.toHaveBeenCalled();
+  });
 });

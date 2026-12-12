@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { markCallMissed } from '@/services/call.service';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type UseCallStatusOptions = {
   callId: string | undefined;
@@ -34,6 +34,11 @@ const TERMINAL_STATUSES = [
 /**
  * Suit le statut d'un appel via Supabase Realtime, déclenche les actions
  * associées aux transitions (accepté, terminal) et gère le timeout de sonnerie.
+ *
+ * `initialStatus` peut arriver après le premier rendu (chargement asynchrone
+ * du rôle et du statut dans l'écran d'appel). Le statut exposé est donc dérivé
+ * : `realtimeStatus ?? initialStatus`. Ainsi, dès que le statut initial est
+ * connu, l'interface peut afficher les boutons Accepter/Refuser.
  */
 export function useCallStatus({
   callId,
@@ -42,24 +47,28 @@ export function useCallStatus({
   onTerminal,
   onAccepted,
 }: UseCallStatusOptions): UseCallStatusResult {
-  const [callStatus, setCallStatus] = useState<string | null>(
-    initialStatus
-  );
-  const [hasAccepted, setHasAccepted] = useState(
-    initialStatus === 'accepted'
-  );
+  const [realtimeStatus, setRealtimeStatus] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const mountedRef = useRef(true);
-  const hasAcceptedRef = useRef(hasAccepted);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(
     null
   );
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notifiedAcceptedRef = useRef(false);
+  const notifiedTerminalRef = useRef(false);
 
+  const callStatus = useMemo(
+    () => realtimeStatus ?? initialStatus ?? null,
+    [realtimeStatus, initialStatus]
+  );
+  const hasAccepted = callStatus === 'accepted';
+
+  // Réinitialise les notifications quand l'appel change.
   useEffect(() => {
-    hasAcceptedRef.current = hasAccepted;
-  }, [hasAccepted]);
+    notifiedAcceptedRef.current = false;
+    notifiedTerminalRef.current = false;
+  }, [callId]);
 
   const clearRingingTimeout = useCallback(() => {
     if (timeoutRef.current) {
@@ -68,24 +77,25 @@ export function useCallStatus({
     }
   }, []);
 
-  const handleTerminal = useCallback(
-    (status: string) => {
-      clearRingingTimeout();
-      if (mountedRef.current) {
-        setCallStatus(status);
-      }
-      onTerminal(status);
-    },
-    [clearRingingTimeout, onTerminal]
-  );
+  // Notifie les transitions importantes une seule fois par appel.
+  useEffect(() => {
+    if (!callStatus) return;
 
-  const handleAccepted = useCallback(() => {
-    clearRingingTimeout();
-    if (!hasAcceptedRef.current) {
-      setHasAccepted(true);
+    if (TERMINAL_STATUSES.includes(callStatus)) {
+      if (!notifiedTerminalRef.current) {
+        notifiedTerminalRef.current = true;
+        clearRingingTimeout();
+        onTerminal(callStatus);
+      }
+      return;
+    }
+
+    if (callStatus === 'accepted' && !notifiedAcceptedRef.current) {
+      notifiedAcceptedRef.current = true;
+      clearRingingTimeout();
       onAccepted();
     }
-  }, [clearRingingTimeout, onAccepted]);
+  }, [callStatus, clearRingingTimeout, onTerminal, onAccepted]);
 
   useEffect(() => {
     if (!callId) return;
@@ -111,17 +121,7 @@ export function useCallStatus({
           if (!mountedRef.current) return;
 
           const updatedCall = payload.new as { status: string };
-          const status = updatedCall.status;
-          setCallStatus(status);
-
-          if (TERMINAL_STATUSES.includes(status)) {
-            handleTerminal(status);
-            return;
-          }
-
-          if (status === 'accepted') {
-            handleAccepted();
-          }
+          setRealtimeStatus(updatedCall.status);
         }
       )
       .subscribe();
@@ -134,7 +134,7 @@ export function useCallStatus({
         channelRef.current = null;
       }
     };
-  }, [callId, handleTerminal, handleAccepted]);
+  }, [callId]);
 
   useEffect(() => {
     if (
