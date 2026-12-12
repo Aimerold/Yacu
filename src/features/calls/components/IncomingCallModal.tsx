@@ -9,7 +9,7 @@ import { colors } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -33,6 +33,7 @@ export default function IncomingCallModal({
   const [error, setError] = useState('');
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
+  const handledRef = useRef(false);
 
   useEffect(() => {
     if (!call) return;
@@ -75,13 +76,15 @@ export default function IncomingCallModal({
   if (!call) return null;
 
   async function accept() {
-    if (!call || handling) {
+    if (!call || handling || handledRef.current) {
       console.log('[incoming-call] accept ignored:', {
         callId: call?.id,
         handling,
+        handled: handledRef.current,
       });
       return;
     }
+    handledRef.current = true;
     console.log('[incoming-call] accept - envoi accepted pour', call.id);
     try {
       setHandling(true);
@@ -103,6 +106,7 @@ export default function IncomingCallModal({
         },
       });
     } catch (e) {
+      handledRef.current = false;
       const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
       console.error('[incoming-call] accept failed:', call.id, e);
       setError(message);
@@ -112,20 +116,29 @@ export default function IncomingCallModal({
   }
 
   async function decline() {
-    if (!call || handling) {
+    if (!call || handling || handledRef.current) {
       console.log('[incoming-call] decline ignored:', {
         callId: call?.id,
         handling,
+        handled: handledRef.current,
       });
       return;
     }
+    handledRef.current = true;
     console.log('[incoming-call] decline - envoi declined pour', call.id);
     try {
       setHandling(true);
+      const { call: currentCall } = await getCallWithParticipant(call.id);
+      if (currentCall.status !== 'ringing') {
+        console.log('[incoming-call] decline aborted - already terminal:', currentCall.status);
+        onClose();
+        return;
+      }
       await endCall(call.id, 'declined', 'declined');
       console.log('[incoming-call] decline - declined envoyé pour', call.id);
       onClose();
     } catch (e) {
+      handledRef.current = false;
       const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
       console.error('[incoming-call] decline failed:', call.id, e);
       setError(message);

@@ -51,6 +51,7 @@ export default function CallScreen() {
 
   const mountedRef = useRef(true);
   const leavingRef = useRef(false);
+  const acceptingRef = useRef(false);
   const hasNavigatedRef = useRef(false);
 
   const exitScreen = useCallback(() => {
@@ -197,16 +198,17 @@ export default function CallScreen() {
   }, []);
 
   const acceptCall = useCallback(async () => {
-    if (!callId || leavingRef.current) {
+    if (!callId || acceptingRef.current || leavingRef.current) {
       console.log('[call] acceptCall ignored:', {
         callId,
+        accepting: acceptingRef.current,
         leaving: leavingRef.current,
       });
       return;
     }
 
     console.log('[call] acceptCall - envoi accepted pour', callId);
-    leavingRef.current = true;
+    acceptingRef.current = true;
 
     try {
       await updateCallStatus(callId, 'accepted');
@@ -214,7 +216,7 @@ export default function CallScreen() {
       await livekitConnect();
       console.log('[call] acceptCall - LiveKit connecté pour', callId);
     } catch (e) {
-      leavingRef.current = false;
+      acceptingRef.current = false;
       console.error('[call] acceptCall failed:', callId, e);
       if (mountedRef.current) {
         setError(
@@ -265,6 +267,8 @@ export default function CallScreen() {
       });
       return;
     }
+
+    console.log('[call] handleEndCall - démarré pour', callId);
     setEnding(true);
     leavingRef.current = true;
     ringtone.stop();
