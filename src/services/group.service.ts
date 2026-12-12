@@ -158,34 +158,14 @@ export async function getAvailableUsersToAdd(
   conversationId: string,
   search: string = ''
 ): Promise<AvailableUser[]> {
-  const term = search.trim();
-
-  const members = await getGroupMembers(conversationId);
-  const memberIds = new Set(
-    members.map((member) => member.user_id)
-  );
-
-  let query = supabase
-    .from('profiles')
-    .select('id, username, display_name, avatar_url')
-    .order('username', { ascending: true })
-    .limit(50);
-
-  if (term.length > 0) {
-    query = query.or(
-      `username.ilike.%${term}%,display_name.ilike.%${term}%`
-    );
-  }
-
-  const { data, error } = await query;
+  const { data, error } = await supabase.rpc('search_available_users', {
+    p_conversation_id: conversationId,
+    p_search: search,
+  });
 
   if (error) throw new Error(error.message);
 
-  const users = ((data ?? []) as AvailableUser[]).filter(
-    (user) => !!user.id && !memberIds.has(user.id)
-  );
-
-  return users;
+  return (data ?? []) as AvailableUser[];
 }
 
 
