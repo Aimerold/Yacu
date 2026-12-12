@@ -73,8 +73,11 @@ Deno.serve(async (request) => {
       return json({ skipped: 'message_unavailable' });
     }
 
-    // Les logs d'appel sont affichés dans le chat, pas comme notification push
+    // Les logs d'appel sont affichés dans le chat, pas comme notification push.
+    // Si cette fonction est déployée sans ce garde, l'utilisateur reçoit le JSON
+    // brut du call_log (ex. {"status":"ended",...}) à la fin de chaque appel.
     if (message.type === 'call_log') {
+      console.log('send-push-notification skipped call_log:', message.id);
       return json({ skipped: 'call_log' });
     }
 
