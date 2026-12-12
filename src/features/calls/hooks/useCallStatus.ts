@@ -51,9 +51,7 @@ export function useCallStatus({
   const [error, setError] = useState('');
 
   const mountedRef = useRef(true);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(
-    null
-  );
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notifiedAcceptedRef = useRef(false);
   const notifiedTerminalRef = useRef(false);
@@ -97,13 +95,13 @@ export function useCallStatus({
     }
   }, [callStatus, clearRingingTimeout, onTerminal, onAccepted]);
 
+  // CORRECTION : vérifier channelRef.current (pas son état) pour éviter
+  // le conflit entre le cleanup asynchrone et la recréation du canal.
   useEffect(() => {
     if (!callId) return;
 
-    if (
-      channelRef.current?.state === 'joined' ||
-      channelRef.current?.state === 'joining'
-    ) {
+    // Si le canal existe déjà pour ce callId, on ne fait rien.
+    if (channelRef.current) {
       return;
     }
 
@@ -129,9 +127,10 @@ export function useCallStatus({
     channelRef.current = channel;
 
     return () => {
-      if (channelRef.current) {
-        void supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
+      const current = channelRef.current;
+      channelRef.current = null;
+      if (current) {
+        void supabase.removeChannel(current);
       }
     };
   }, [callId]);
@@ -174,3 +173,4 @@ export function useCallStatus({
 
   return { callStatus, hasAccepted, error };
 }
+
