@@ -80,7 +80,7 @@ async function createAndroidChannels(): Promise<void> {
       name: 'Messages',
       description: 'Notifications des nouveaux messages Yacu',
       importance: Notifications.AndroidImportance.HIGH,
-      sound: 'default',
+      sound: 'undefined',
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#FF8A32',
     }
