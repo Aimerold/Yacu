@@ -41,6 +41,7 @@ export default function CallScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [ending, setEnding] = useState(false);
+  const [acceptedLocally, setAcceptedLocally] = useState(false);
 
   const [isCaller, setIsCaller] = useState<boolean | null>(null);
   const [participantName, setParticipantName] = useState('Appel');
@@ -126,6 +127,8 @@ export default function CallScreen() {
     onAccepted: handleAccepted,
   });
 
+  const hasAcceptedEffective = hasAccepted || acceptedLocally;
+
   const ringtone = useCallRingtone({
     isCaller,
     callStatus,
@@ -182,12 +185,12 @@ export default function CallScreen() {
 
   // Chrono : démarre dès que l'appel est accepté.
   useEffect(() => {
-    if (!hasAccepted) return;
+    if (!hasAcceptedEffective) return;
     const timer = setInterval(() => {
       setCallDuration((value) => value + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [hasAccepted]);
+  }, [hasAcceptedEffective]);
 
   // Marque le démontage pour éviter les mises à jour de state fantômes.
   useEffect(() => {
@@ -212,6 +215,7 @@ export default function CallScreen() {
 
     try {
       await updateCallStatus(callId, 'accepted');
+      setAcceptedLocally(true);
       console.log('[call] acceptCall - accepted envoyé pour', callId);
       await livekitConnect();
       console.log('[call] acceptCall - LiveKit connecté pour', callId);
@@ -237,6 +241,15 @@ export default function CallScreen() {
       return;
     }
 
+    if (hasAcceptedEffective || livekitConnected) {
+      console.log('[call] declineCall ignored: call already accepted', {
+        callId,
+        hasAcceptedEffective,
+        livekitConnected,
+      });
+      return;
+    }
+
     console.log('[call] declineCall - envoi declined pour', callId);
     leavingRef.current = true;
     ringtone.stop();
@@ -256,7 +269,14 @@ export default function CallScreen() {
         );
       }
     }
-  }, [callId, ringtone, livekitDisconnect, exitScreen]);
+  }, [
+    callId,
+    hasAcceptedEffective,
+    livekitConnected,
+    ringtone,
+    livekitDisconnect,
+    exitScreen,
+  ]);
 
   const handleEndCall = useCallback(async () => {
     if (!callId || ending || leavingRef.current) {
@@ -276,7 +296,7 @@ export default function CallScreen() {
     let status: CallStatus = 'declined';
     let reason: 'hangup' | 'missed' | 'cancelled' | 'declined' = 'declined';
 
-    if (hasAccepted || livekitConnected) {
+    if (hasAcceptedEffective || livekitConnected) {
       status = 'ended';
       reason = 'hangup';
     } else if (isCaller && callStatus === 'ringing') {
@@ -291,7 +311,7 @@ export default function CallScreen() {
       callId,
       status,
       reason,
-      hasAccepted,
+      hasAcceptedEffective,
       livekitConnected,
       isCaller,
       callStatus,
@@ -317,7 +337,7 @@ export default function CallScreen() {
   }, [
     callId,
     ending,
-    hasAccepted,
+    hasAcceptedEffective,
     isCaller,
     callStatus,
     ringtone,
@@ -330,7 +350,7 @@ export default function CallScreen() {
     if (livekitConnecting || loading) return "Connexion à l'appel…";
     if (error || livekitError) return error || livekitError;
     if (livekitReconnecting) return 'Reconnexion…';
-    if (hasAccepted) {
+    if (hasAcceptedEffective) {
       const minutes = Math.floor(callDuration / 60);
       const seconds = callDuration % 60;
       const duration = `${minutes}:${seconds.toString().padStart(2, '0')}`;
@@ -343,15 +363,21 @@ export default function CallScreen() {
     livekitReconnecting,
     livekitError,
     error,
-    hasAccepted,
+    hasAcceptedEffective,
     callDuration,
     isCaller,
     loading,
   ]);
 
   const showIncomingControls =
-    isCaller === false && callStatus === 'ringing' && !hasAccepted;
-  const showActiveControls = isCaller === true || hasAccepted;
+    isCaller === false &&
+    callStatus === 'ringing' &&
+    !hasAcceptedEffective &&
+    !livekitConnecting &&
+    !livekitConnected;
+
+  const showActiveControls =
+    isCaller === true || hasAcceptedEffective || livekitConnected;
 
   return (
     <View style={styles.container}>
@@ -487,3 +513,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+
+
