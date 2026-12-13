@@ -1,5 +1,6 @@
 let mockPlatformOS = 'ios';
 
+const mockRpc = jest.fn();
 const mockUpsert = jest.fn();
 const mockDelete = jest.fn();
 const mockGetSession = jest.fn();
@@ -16,6 +17,7 @@ const mockFrom = jest.fn().mockImplementation((table: string) => {
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: { getSession: () => mockGetSession() },
+    rpc: (...args: unknown[]) => mockRpc(...args),
     from: (...args: unknown[]) => mockFrom(...args),
   },
 }));
@@ -52,9 +54,17 @@ jest.mock('expo-notifications', () => ({
   addPushTokenListener: (handler: unknown) => mockAddPushTokenListener(handler),
   getLastNotificationResponseAsync: () => mockGetLastNotificationResponseAsync(),
   getPresentedNotificationsAsync: () => mockGetPresentedNotificationsAsync(),
-  dismissNotificationAsync: (identifier: string) => mockDismissNotificationAsync(identifier),
+  dismissNotificationAsync: (identifier: string) =>
+    mockDismissNotificationAsync(identifier),
   addNotificationResponseReceivedListener: (handler: unknown) =>
     mockAddNotificationResponseReceivedListener(handler),
+  AndroidImportance: {
+    HIGH: 'high',
+    MAX: 'max',
+  },
+  AndroidNotificationVisibility: {
+    PUBLIC: 'public',
+  },
 }));
 
 jest.mock('expo-constants', () => ({
@@ -101,19 +111,30 @@ describe('notifications lib', () => {
   });
 
   describe('savePushToken', () => {
-    it('enregistre le token pour l utilisateur connecte', async () => {
-      mockUpsert.mockResolvedValue({ error: null });
+    beforeEach(() => {
+      mockRpc.mockResolvedValue({ error: null });
+    });
+
+    it('enregistre le token via la RPC register_push_token', async () => {
+      await savePushToken('', 'token-1');
+
+      expect(mockRpc).toHaveBeenCalledWith('register_push_token', {
+        p_token: 'token-1',
+        p_platform: 'ios',
+      });
+    });
+
+    it('utilise la platform android sur Android', async () => {
+      mockPlatformOS = 'android';
 
       await savePushToken('', 'token-1');
 
-      expect(mockUpsert).toHaveBeenCalledWith(
-        {
-          user_id: 'user-1',
-          token: 'token-1',
-          platform: 'ios',
-        },
-        { onConflict: 'token' }
-      );
+      expect(mockRpc).toHaveBeenCalledWith('register_push_token', {
+        p_token: 'token-1',
+        p_platform: 'android',
+      });
+
+      mockPlatformOS = 'ios';
     });
 
     it('echoue si aucune session active', async () => {
@@ -125,28 +146,42 @@ describe('notifications lib', () => {
       await expect(savePushToken('', 'token-1')).rejects.toThrow(
         'Session invalide'
       );
+      expect(mockRpc).not.toHaveBeenCalled();
     });
 
     it('ne fait rien si le token est vide', async () => {
       await savePushToken('', '');
-      expect(mockUpsert).not.toHaveBeenCalled();
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    it('propage une erreur RPC', async () => {
+      mockRpc.mockResolvedValue({
+        error: { code: '42501', message: 'not authorized' },
+      });
+
+      await expect(savePushToken('', 'token-1')).rejects.toThrow(
+        'not authorized'
+      );
     });
   });
 
   describe('registerAndSavePushToken', () => {
+    beforeEach(() => {
+      mockRpc.mockResolvedValue({ error: null });
+    });
+
     it('enregistre un nouveau token apres permission accordee', async () => {
       mockGetPermissionsAsync.mockResolvedValue({ status: 'granted' });
       mockGetExpoPushTokenAsync.mockResolvedValue({ data: 'new-token' });
-      mockUpsert.mockResolvedValue({ error: null });
       mockGetItem.mockResolvedValue(null);
 
       await registerAndSavePushToken();
 
       expect(mockGetExpoPushTokenAsync).toHaveBeenCalled();
-      expect(mockUpsert).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'new-token' }),
-        { onConflict: 'token' }
-      );
+      expect(mockRpc).toHaveBeenCalledWith('register_push_token', {
+        p_token: 'new-token',
+        p_platform: 'ios',
+      });
       expect(mockSetItem).toHaveBeenCalledWith(
         'yacu.expo_push_token',
         'new-token'
@@ -160,23 +195,25 @@ describe('notifications lib', () => {
       await registerAndSavePushToken();
 
       expect(mockGetExpoPushTokenAsync).not.toHaveBeenCalled();
-      expect(mockUpsert).not.toHaveBeenCalled();
     });
   });
 
   describe('replacePushToken', () => {
+    beforeEach(() => {
+      mockRpc.mockResolvedValue({ error: null });
+    });
+
     it('supprime l ancien token et enregistre le nouveau', async () => {
       mockGetItem.mockResolvedValue('old-token');
       mockDelete.mockResolvedValue({ error: null });
-      mockUpsert.mockResolvedValue({ error: null });
 
       await replacePushToken('new-token');
 
       expect(mockDelete).toHaveBeenCalledWith('token', 'old-token');
-      expect(mockUpsert).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'new-token' }),
-        { onConflict: 'token' }
-      );
+      expect(mockRpc).toHaveBeenCalledWith('register_push_token', {
+        p_token: 'new-token',
+        p_platform: 'ios',
+      });
       expect(mockSetItem).toHaveBeenCalledWith(
         'yacu.expo_push_token',
         'new-token'
@@ -185,7 +222,6 @@ describe('notifications lib', () => {
 
     it('n essaie pas de supprimer si le token est identique', async () => {
       mockGetItem.mockResolvedValue('same-token');
-      mockUpsert.mockResolvedValue({ error: null });
 
       await replacePushToken('same-token');
 
@@ -241,13 +277,33 @@ describe('notifications lib', () => {
 
       expect(mockSetNotificationHandler).toHaveBeenCalled();
       expect(mockSetNotificationChannelAsync).toHaveBeenCalledWith(
-        'messages',
+        'messages_v2',
         expect.any(Object)
       );
       expect(mockSetNotificationChannelAsync).toHaveBeenCalledWith(
         'calls',
         expect.any(Object)
       );
+
+      const calls = mockSetNotificationChannelAsync.mock.calls;
+      const messagesCall = calls.find((call) => call[0] === 'messages_v2');
+      const callsChannelCall = calls.find((call) => call[0] === 'calls');
+
+      expect(messagesCall?.[1]).toEqual(
+        expect.objectContaining({
+          importance: 'high',
+        })
+      );
+      expect(messagesCall?.[1]).not.toHaveProperty('sound');
+
+      expect(callsChannelCall?.[1]).toEqual(
+        expect.objectContaining({
+          importance: 'max',
+          sound: 'ringtone',
+        })
+      );
+
+      mockPlatformOS = 'ios';
     });
   });
 

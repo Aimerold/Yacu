@@ -49,6 +49,7 @@ import PresenceLabel from '@/features/presence/components/PresenceLabel';
 import { useContactPresence } from '@/features/presence/hooks/useContactPresence';
 import { useActiveConversation } from '@/hooks/useActiveConversation';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
+import { dismissNotificationsByConversationId } from '@/lib/notifications';
 import { useUserSettings } from '@/hooks/useUserSettings';
 
 const KEYBOARD_BEHAVIOR: 'padding' | undefined = 'padding';
@@ -64,6 +65,11 @@ export default function ConversationScreen() {
   }>();
 
   useActiveConversation(conversationId);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    void dismissNotificationsByConversationId(conversationId);
+  }, [conversationId]);
 
   const [input, setInput] = useState('');
   const [inputHeight, setInputHeight] = useState(

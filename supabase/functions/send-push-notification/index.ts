@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const ANDROID_CHANNEL_ID = 'messages';
+const ANDROID_CHANNEL_ID = 'messages_v2';
 const BODY_MAX_LENGTH = 120;
 
 function json(body: unknown, status = 200): Response {

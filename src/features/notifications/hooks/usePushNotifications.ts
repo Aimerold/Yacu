@@ -1,6 +1,8 @@
 import { useUserSettings } from '@/hooks/useUserSettings';
+import { getActiveConversationId } from '@/lib/active-conversation';
 import {
   addNotificationResponseListener,
+  dismissNotificationsByConversationId,
   getLastNotificationResponse,
   initializeNotifications,
   registerAndSavePushToken,
@@ -16,7 +18,7 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 /**
  * Hook unique de gestion des notifications Push.
@@ -118,6 +120,23 @@ export function usePushNotifications(): void {
       cleanup?.();
     };
   }, [handleNotificationData]);
+
+  // Nettoyage des notifications au retour au premier plan quand une
+  // conversation est ouverte (utile si les messages ont été lus sur un autre
+  // appareil).
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const activeId = getActiveConversationId();
+      if (activeId) {
+        void dismissNotificationsByConversationId(activeId);
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
 
   // Gestion des tokens en fonction de l'authentification et des préférences.
   useEffect(() => {

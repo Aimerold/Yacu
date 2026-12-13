@@ -1,12 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
+import {
+  AndroidImportance,
+  AndroidNotificationVisibility,
+  getExpoPushTokenAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  setNotificationChannelAsync,
+  setNotificationHandler,
+} from 'expo-notifications';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { getActiveConversationId } from '@/lib/active-conversation';
 import { supabase } from '@/lib/supabase';
 
-export const ANDROID_MESSAGES_CHANNEL_ID = 'messages';
+/** Version du canal Messages. Changée car Android fige les propriétés du canal
+ *  après sa création ; sans changer l'ID, l'ancien canal avec le son
+ *  incorrect resterait en cache sur les appareils déjà installés. */
+export const ANDROID_MESSAGES_CHANNEL_ID = 'messages_v2';
 export const ANDROID_CALLS_CHANNEL_ID = 'calls';
 
 const TOKEN_STORAGE_KEY = 'yacu.expo_push_token';
@@ -39,7 +52,7 @@ export async function initializeNotifications(): Promise<void> {
 
   await createAndroidChannels();
 
-  Notifications.setNotificationHandler({
+  setNotificationHandler({
     handleNotification: async (notification) => {
       const data = notification.request.content.data as
         | { conversationId?: unknown; type?: unknown }
@@ -48,7 +61,8 @@ export async function initializeNotifications(): Promise<void> {
 
       const inOpenConversation =
         data?.type === 'message' &&
-        typeof data?.conversationId === 'string';
+        typeof data?.conversationId === 'string' &&
+        data.conversationId === getActiveConversationId();
 
       return {
         shouldShowBanner: !inOpenConversation,
@@ -63,28 +77,24 @@ export async function initializeNotifications(): Promise<void> {
 async function createAndroidChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
 
-  await Notifications.setNotificationChannelAsync(
-    ANDROID_MESSAGES_CHANNEL_ID,
-    {
-      name: 'Messages',
-      description: 'Notifications des nouveaux messages Yacu',
-      importance: 5, // Notifications.AndroidImportance.HIGH
-      sound: 'undefined',
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#FF8A32',
-    }
-  );
+  await setNotificationChannelAsync(ANDROID_MESSAGES_CHANNEL_ID, {
+    name: 'Messages',
+    description: 'Notifications des nouveaux messages Yacu',
+    importance: AndroidImportance.HIGH,
+    // Pas de propriété sound : on utilise le son système par défaut.
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: '#FF8A32',
+  });
 
-  await Notifications.setNotificationChannelAsync(ANDROID_CALLS_CHANNEL_ID, {
+  await setNotificationChannelAsync(ANDROID_CALLS_CHANNEL_ID, {
     name: 'Appels entrants',
-    importance: 6, // Notifications.AndroidImportance.MAX
+    importance: AndroidImportance.MAX,
     sound: 'ringtone',
     vibrationPattern: [0, 1000, 500, 1000, 500, 1000],
     lightColor: '#FF7900',
     enableVibrate: true,
     bypassDnd: true,
-    lockscreenVisibility:
-      'public' as unknown as import('expo-notifications').AndroidNotificationVisibility,
+    lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
     showBadge: true,
   });
 }
@@ -92,13 +102,12 @@ async function createAndroidChannels(): Promise<void> {
 async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
-  const { status: existingStatus } =
-    await Notifications.getPermissionsAsync();
+  const { status: existingStatus } = await getPermissionsAsync();
 
   let finalStatus = existingStatus;
 
   if (existingStatus !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
+    const { status } = await requestPermissionsAsync();
     finalStatus = status;
   }
 
@@ -133,7 +142,7 @@ export async function registerForPushNotificationsAsync(): Promise<
 
   try {
     const token = (
-      await Notifications.getExpoPushTokenAsync({
+      await getExpoPushTokenAsync({
         projectId: getProjectId(),
       })
     ).data;
@@ -169,20 +178,14 @@ export async function savePushToken(
   if (!expoPushToken) return;
 
   const { data: sessionData } = await supabase.auth.getSession();
-  const userId = sessionData.session?.user.id;
-
-  if (!userId) {
+  if (!sessionData.session) {
     throw new Error('Session invalide pour enregistrer le token push.');
   }
 
-  const { error } = await supabase.from('push_tokens').upsert(
-    {
-      user_id: userId,
-      token: expoPushToken,
-      platform: Platform.OS === 'ios' ? 'ios' : 'android',
-    },
-    { onConflict: 'token' }
-  );
+  const { error } = await supabase.rpc('register_push_token', {
+    p_token: expoPushToken,
+    p_platform: Platform.OS === 'ios' ? 'ios' : 'android',
+  });
 
   if (error) {
     console.error(

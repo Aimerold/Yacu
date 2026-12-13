@@ -6,6 +6,7 @@ const mockUnregisterStoredPushToken = jest.fn().mockResolvedValue(undefined);
 const mockInitializeNotifications = jest.fn().mockResolvedValue(undefined);
 const mockGetLastNotificationResponse = jest.fn().mockResolvedValue(null);
 const mockAddNotificationResponseListener = jest.fn().mockResolvedValue(() => undefined);
+const mockDismissNotificationsByConversationId = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('@/lib/notifications', () => ({
   initializeNotifications: () => mockInitializeNotifications(),
@@ -15,6 +16,12 @@ jest.mock('@/lib/notifications', () => ({
   getLastNotificationResponse: () => mockGetLastNotificationResponse(),
   addNotificationResponseListener: (handler: unknown) =>
     mockAddNotificationResponseListener(handler),
+  dismissNotificationsByConversationId: (id: string) =>
+    mockDismissNotificationsByConversationId(id),
+}));
+
+jest.mock('@/lib/active-conversation', () => ({
+  getActiveConversationId: () => 'active-conversation',
 }));
 
 const mockPush = jest.fn();
@@ -53,6 +60,17 @@ jest.mock('@/lib/supabase', () => ({
 
 jest.mock('expo-notifications', () => ({
   addPushTokenListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
+}));
+
+const mockAppStateAddEventListener = jest.fn().mockReturnValue({
+  remove: jest.fn(),
+});
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'ios', select: jest.fn() },
+  AppState: {
+    addEventListener: (...args: unknown[]) => mockAppStateAddEventListener(...args),
+  },
 }));
 
 import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
@@ -169,6 +187,30 @@ describe('usePushNotifications', () => {
     await flushPromises();
 
     expect(mockReplacePushToken).not.toHaveBeenCalled();
+  });
+
+  it('nettoie les notifications de la conversation active au retour au premier plan', async () => {
+    let appStateHandler: ((state: string) => void) | null = null;
+
+    mockAppStateAddEventListener.mockImplementation((event, handler) => {
+      expect(event).toBe('change');
+      appStateHandler = handler;
+      return { remove: jest.fn() };
+    });
+
+    await renderHook(() => usePushNotifications());
+
+    expect(mockAppStateAddEventListener).toHaveBeenCalled();
+
+    await act(async () => {
+      appStateHandler?.('active');
+    });
+
+    await flushPromises();
+
+    expect(mockDismissNotificationsByConversationId).toHaveBeenCalledWith(
+      'active-conversation'
+    );
   });
 
   it('route une notification de message vers le chat', async () => {
