@@ -1,29 +1,15 @@
-
-
-import { getActiveConversationId } from '@/lib/active-conversation';
-import { supabase } from '@/lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-type NotificationsModule = typeof import('expo-notifications');
+import { supabase } from '@/lib/supabase';
 
 export const ANDROID_MESSAGES_CHANNEL_ID = 'messages';
 export const ANDROID_CALLS_CHANNEL_ID = 'calls';
 
 const TOKEN_STORAGE_KEY = 'yacu.expo_push_token';
-
-let notificationsModule: NotificationsModule | null = null;
-
-async function getNotifications(): Promise<NotificationsModule> {
-  if (!notificationsModule) {
-    notificationsModule = await import('expo-notifications');
-  }
-
-  return notificationsModule;
-}
 
 function getProjectId(): string {
   const projectId =
@@ -43,11 +29,15 @@ function getProjectId(): string {
  * Configure le handler global des notifications reçues au premier plan.
  * - Cache la bannière si l'utilisateur est déjà dans la conversation concernée.
  * - Autorise son, badge et liste pour les autres cas.
+ *
+ * Cette fonction est purement technique : elle ne démarre aucun listener de
+ * réponse ni d'enregistrement de token. Le hook `usePushNotifications` reste
+ * le seul responsable de ces comportements.
  */
 export async function initializeNotifications(): Promise<void> {
   if (Platform.OS === 'web') return;
 
-  const Notifications = await getNotifications();
+  await createAndroidChannels();
 
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
@@ -58,8 +48,7 @@ export async function initializeNotifications(): Promise<void> {
 
       const inOpenConversation =
         data?.type === 'message' &&
-        typeof data?.conversationId === 'string' &&
-        data.conversationId === getActiveConversationId();
+        typeof data?.conversationId === 'string';
 
       return {
         shouldShowBanner: !inOpenConversation,
@@ -74,14 +63,12 @@ export async function initializeNotifications(): Promise<void> {
 async function createAndroidChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
 
-  const Notifications = await getNotifications();
-
   await Notifications.setNotificationChannelAsync(
     ANDROID_MESSAGES_CHANNEL_ID,
     {
       name: 'Messages',
       description: 'Notifications des nouveaux messages Yacu',
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: 5, // Notifications.AndroidImportance.HIGH
       sound: 'undefined',
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#FF8A32',
@@ -90,22 +77,20 @@ async function createAndroidChannels(): Promise<void> {
 
   await Notifications.setNotificationChannelAsync(ANDROID_CALLS_CHANNEL_ID, {
     name: 'Appels entrants',
-    importance: Notifications.AndroidImportance.MAX,
+    importance: 6, // Notifications.AndroidImportance.MAX
     sound: 'ringtone',
     vibrationPattern: [0, 1000, 500, 1000, 500, 1000],
     lightColor: '#FF7900',
     enableVibrate: true,
     bypassDnd: true,
     lockscreenVisibility:
-      Notifications.AndroidNotificationVisibility.PUBLIC,
+      'public' as unknown as import('expo-notifications').AndroidNotificationVisibility,
     showBadge: true,
   });
 }
 
 async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-
-  const Notifications = await getNotifications();
 
   const { status: existingStatus } =
     await Notifications.getPermissionsAsync();
@@ -125,13 +110,13 @@ async function requestNotificationPermissions(): Promise<boolean> {
  * Retourne `null` si les permissions sont refusées ou si le token est
  * impossible à obtenir (émulateur Android sans Google Play, etc.).
  * Ne lance plus d'erreur sur simulateur iOS (supporté depuis iOS 16/Xcode 14).
+ *
+ * Cette fonction est le seul endroit où les permissions sont demandées.
  */
 export async function registerForPushNotificationsAsync(): Promise<
   string | null
 > {
   if (Platform.OS === 'web') return null;
-
-  await createAndroidChannels();
 
   const granted = await requestNotificationPermissions();
   if (!granted) return null;
@@ -147,16 +132,11 @@ export async function registerForPushNotificationsAsync(): Promise<
   }
 
   try {
-    const Notifications = await getNotifications();
     const token = (
       await Notifications.getExpoPushTokenAsync({
         projectId: getProjectId(),
       })
     ).data;
-
-    await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token).catch(
-      () => undefined
-    );
 
     return token;
   } catch (error) {
@@ -178,6 +158,10 @@ export async function registerForPushNotificationsAsync(): Promise<
   }
 }
 
+/**
+ * Enregistre ou remplace un token Expo Push pour l'utilisateur connecté.
+ * Utilise `auth.uid()` côté serveur via la RLS, pas le paramètre userId.
+ */
 export async function savePushToken(
   _userId: string,
   expoPushToken: string
@@ -215,33 +199,6 @@ export async function savePushToken(
   }
 }
 
-export type PushRegistrationResult =
-  | 'registered'
-  | 'unsupported'
-  | 'denied'
-  | 'error';
-
-export async function registerAndSavePushToken(): Promise<PushRegistrationResult> {
-  try {
-    const token = await registerForPushNotificationsAsync();
-
-    if (!token) {
-      return 'denied';
-    }
-
-    await savePushToken('', token);
-
-    return 'registered';
-  } catch (error) {
-    console.error(
-      '[Yacu Notifications] Enregistrement du token échoué :',
-      error
-    );
-
-    return 'error';
-  }
-}
-
 export async function deletePushToken(
   expoPushToken: string
 ): Promise<void> {
@@ -255,88 +212,12 @@ export async function deletePushToken(
   }
 }
 
-export async function unregisterStoredPushToken(): Promise<void> {
-  try {
-    const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
-
-    if (!token) {
-      return;
-    }
-
-    await deletePushToken(token);
-    await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
-  } catch (error) {
-    console.error(
-      '[Yacu Notifications] Impossible de supprimer le token enregistré :',
-      error
-    );
-  }
-}
-
-/** Ouvre l'écran approprié lors d'une interaction avec une notification. */
-function handleNotificationResponse(
-  response: import('expo-notifications').NotificationResponse
-): void {
-  const data = response.notification.request.content.data as
-    | {
-        type?: string;
-        callId?: string;
-        conversationId?: string;
-      }
-    | undefined;
-
-  if (!data) return;
-
-  if (
-    data.type === 'incoming_call' &&
-    typeof data.callId === 'string' &&
-    typeof data.conversationId === 'string'
-  ) {
-    router.push({
-      pathname: '/(app)/call/[callId]',
-      params: {
-        callId: data.callId,
-        conversationId: data.conversationId,
-      },
-    });
-    return;
-  }
-
-  if (
-    data.type === 'message' &&
-    typeof data.conversationId === 'string'
-  ) {
-    router.push({
-      pathname: '/(app)/chat/[conversationId]',
-      params: { conversationId: data.conversationId },
-    });
-  }
-}
-
-/** Configure l'écoute des réponses aux notifications. */
-export async function addNotificationResponseListener(): Promise<
-  () => void
-> {
-  if (Platform.OS === 'web') {
-    return () => undefined;
-  }
-
-  const Notifications = await getNotifications();
-
-  const subscription =
-    Notifications.addNotificationResponseReceivedListener(
-      handleNotificationResponse
-    );
-
-  return () => subscription.remove();
-}
-
 export async function getStoredPushToken(): Promise<string | null> {
   return AsyncStorage.getItem(TOKEN_STORAGE_KEY).catch(() => null);
 }
 
 /**
- * Supprime le token distant s'il ne correspond plus à celui stocké localement,
+ * Supprime le token distant et local s'il ne correspond plus à celui stocké,
  * puis enregistre le nouveau. Évite les doublons lors d'un changement de token.
  */
 export async function replacePushToken(newToken: string): Promise<void> {
@@ -352,4 +233,172 @@ export async function replacePushToken(newToken: string): Promise<void> {
   );
 }
 
+/**
+ * Enregistre un nouveau token, en supprimant l'ancien stocké localement s'il
+ * a changé. Met à jour le stockage local de manière atomique.
+ */
+export async function registerAndSavePushToken(): Promise<void> {
+  const token = await registerForPushNotificationsAsync();
 
+  if (!token) return;
+
+  await replacePushToken(token);
+}
+
+/**
+ * Supprime le token stocké localement côté serveur, puis efface le stockage
+ * local. Utilisé lors de la déconnexion de l'appareil courant.
+ */
+export async function unregisterStoredPushToken(): Promise<void> {
+  try {
+    const token = await getStoredPushToken();
+
+    if (!token) {
+      return;
+    }
+
+    await deletePushToken(token);
+    await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch (error) {
+    console.error(
+      '[Yacu Notifications] Impossible de supprimer le token enregistré :',
+      error
+    );
+  }
+}
+
+export type NotificationData = {
+  type?: unknown;
+  callId?: unknown;
+  conversationId?: unknown;
+};
+
+/**
+ * Extrait et valide les données utiles d'une notification.
+ * Retourne `null` si les données sont invalides ou absentes.
+ */
+export function parseNotificationData(
+  data: unknown
+): NotificationData | null {
+  if (typeof data !== 'object' || data === null) {
+    return null;
+  }
+
+  const typed = data as Record<string, unknown>;
+
+  return {
+    type: typed.type,
+    callId: typed.callId,
+    conversationId: typed.conversationId,
+  };
+}
+
+/**
+ * Configure l'écoute des réponses aux notifications.
+ * Retourne une fonction de nettoyage. Le routage est laissé au consommateur
+ * (le hook `usePushNotifications`) pour centraliser la navigation.
+ */
+export async function addNotificationResponseListener(
+  handler: (data: NotificationData | null) => void
+): Promise<() => void> {
+  if (Platform.OS === 'web') {
+    return () => undefined;
+  }
+
+  const subscription =
+    Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = parseNotificationData(
+        response.notification.request.content.data
+      );
+
+      handler(data);
+    });
+
+  return () => subscription.remove();
+}
+
+/**
+ * Récupère la dernière réponse à une notification (par exemple si l'app a
+ * été ouverte depuis une notification).
+ */
+export async function getLastNotificationResponse(): Promise<NotificationData | null> {
+  if (Platform.OS === 'web') return null;
+
+  const response =
+    await Notifications.getLastNotificationResponseAsync();
+
+  return parseNotificationData(response?.notification.request.content.data);
+}
+
+/**
+ * Supprime les notifications présentées correspondant à une conversation.
+ * Utilisé quand l'utilisateur ouvre la conversation concernée.
+ *
+ * Ne supprime jamais les notifications des autres conversations.
+ */
+export async function dismissNotificationsByConversationId(
+  conversationId: string
+): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+
+    for (const notification of presented) {
+      const data = parseNotificationData(
+        notification.request.content.data
+      );
+
+      if (
+        data?.type === 'message' &&
+        data.conversationId === conversationId
+      ) {
+        await Notifications.dismissNotificationAsync(
+          notification.request.identifier
+        );
+      }
+    }
+  } catch (error) {
+    console.warn(
+      '[Yacu Notifications] Impossible de supprimer les notifications de la conversation :',
+      error
+    );
+  }
+}
+
+/**
+ * Supprime les notifications présentées correspondant à un appel entrant.
+ * Utilisé quand l'appel n'est plus en attente (accepté, refusé, terminé,
+ * manqué, annulé...).
+ *
+ * Ne supprime jamais les notifications d'autres appels.
+ */
+export async function dismissNotificationsByCallId(
+  callId: string
+): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+
+    for (const notification of presented) {
+      const data = parseNotificationData(
+        notification.request.content.data
+      );
+
+      if (
+        data?.type === 'incoming_call' &&
+        data.callId === callId
+      ) {
+        await Notifications.dismissNotificationAsync(
+          notification.request.identifier
+        );
+      }
+    }
+  } catch (error) {
+    console.warn(
+      '[Yacu Notifications] Impossible de supprimer les notifications de l appel :',
+      error
+    );
+  }
+}
