@@ -1,10 +1,19 @@
 /**
- * Ce module est désormais un point d'entrée de compatibilité vers
- * `src/lib/notifications.ts`. Il conserve les mêmes signatures publiques
- * pour ne pas casser les importations existantes.
+ * @deprecated Ce module de compatibilité est conservé temporairement pour
+ * ne pas casser d'éventuelles importations externes. Le système de notifications
+ * est désormais centralisé dans :
+ * - `src/features/notifications/hooks/usePushNotifications.ts` (React)
+ * - `src/lib/notifications.ts` (logique technique)
+ *
+ * N'ajoutez plus de logique ici.
  */
-export {
-  addNotificationResponseListener as configurePushNotifications,
+
+import {
+  addNotificationResponseListener,
   initializeNotifications,
-  registerAndSavePushToken as registerPushToken,
+  registerAndSavePushToken,
 } from '@/lib/notifications';
+
+export const configurePushNotifications = addNotificationResponseListener;
+export const registerPushToken = registerAndSavePushToken;
+export { initializeNotifications };

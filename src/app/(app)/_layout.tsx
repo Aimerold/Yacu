@@ -1,12 +1,9 @@
 import type { Session } from '@supabase/supabase-js';
 import IncomingCallModal from '@/features/calls/components/IncomingCallModal';
 import { useIncomingCalls } from '@/features/calls/hooks/useIncomingCalls';
+import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
 import { useAppPresence } from '@/features/presence/hooks/useAppPresence';
 import { supabase } from '@/lib/supabase';
-import {
-  addNotificationResponseListener,
-  registerAndSavePushToken,
-} from '@/lib/notifications';
 import { markAllDelivered } from '@/services/receipt.service';
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +13,9 @@ export default function AppLayout() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
 
   const { incomingCall, clearIncomingCall } = useIncomingCalls();
+
+  // Notifications Push : point d'entrée unique pour toute la zone authentifiée.
+  usePushNotifications();
 
   // Battement de cœur de présence + marquage « reçu », pour toute la zone connectée
   useAppPresence();
@@ -31,7 +31,6 @@ export default function AppLayout() {
       if (!userId || lastHandledUserId.current === userId) return;
 
       lastHandledUserId.current = userId;
-      void registerAndSavePushToken();
       void markAllDelivered().catch(() => undefined);
     };
 
@@ -55,31 +54,6 @@ export default function AppLayout() {
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    let cleanup: (() => void) | undefined;
-    let mounted = true;
-
-    addNotificationResponseListener()
-      .then((unsubscribe) => {
-        if (mounted) {
-          cleanup = unsubscribe;
-        } else {
-          unsubscribe();
-        }
-      })
-      .catch((error) => {
-        console.error(
-          'Erreur de configuration des notifications :',
-          error
-        );
-      });
-
-    return () => {
-      mounted = false;
-      cleanup?.();
     };
   }, []);
 

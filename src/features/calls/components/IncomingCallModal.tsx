@@ -1,4 +1,5 @@
 import Avatar from '@/components/ui/Avatar';
+import { dismissNotificationsByCallId } from '@/lib/notifications';
 import type { Call } from '@/services/call.service';
 import {
   endCall,
@@ -97,6 +98,7 @@ export default function IncomingCallModal({
       }
       await updateCallStatus(call.id, 'accepted');
       console.log('[incoming-call] accept - accepted envoyé pour', call.id);
+      void dismissNotificationsByCallId(call.id);
       onClose();
       router.push({
         pathname: '/call/[callId]',
@@ -136,6 +138,7 @@ export default function IncomingCallModal({
       }
       await endCall(call.id, 'declined', 'declined');
       console.log('[incoming-call] decline - declined envoyé pour', call.id);
+      void dismissNotificationsByCallId(call.id);
       onClose();
     } catch (e) {
       handledRef.current = false;

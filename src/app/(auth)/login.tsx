@@ -1,4 +1,3 @@
-import { registerAndSavePushToken } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 import { resendSignupCode } from '@/services/auth.service';
 import { Ionicons } from '@expo/vector-icons';
@@ -62,17 +61,6 @@ function friendlyAuthError(error: unknown): string {
   return error.message;
 }
 
-async function registerPushTokenForCurrentUser() {
-  try {
-    await registerAndSavePushToken();
-  } catch (error) {
-    console.error(
-      '[Yacu Notifications] Enregistrement du token échoué :',
-      error
-    );
-  }
-}
-
 export default function HomeScreen() {
   const router = useRouter();
 
@@ -101,9 +89,6 @@ export default function HomeScreen() {
       setSessionActive(!!data.session);
       setCheckingSession(false);
 
-      if (data.session) {
-        await registerPushTokenForCurrentUser();
-      }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
@@ -203,7 +188,6 @@ export default function HomeScreen() {
 
         if (error) throw error;
 
-        await registerPushTokenForCurrentUser();
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -242,8 +226,6 @@ export default function HomeScreen() {
           });
         } else {
           setMessage('Ton compte Yacu a été créé avec succès.');
-
-          await registerPushTokenForCurrentUser();
         }
       }
     } catch (error: unknown) {

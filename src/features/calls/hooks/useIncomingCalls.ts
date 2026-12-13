@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { dismissNotificationsByCallId } from '@/lib/notifications';
 import type { Call } from '@/services/call.service';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -53,6 +54,7 @@ export function useIncomingCalls() {
             if (incomingCallIdRef.current === call.id && call.status !== 'ringing') {
               incomingCallIdRef.current = null;
               setIncomingCall(null);
+              void dismissNotificationsByCallId(call.id);
             }
           }
         )

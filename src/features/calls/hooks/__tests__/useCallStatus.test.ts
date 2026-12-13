@@ -19,6 +19,15 @@ jest.mock('@/services/call.service', () => ({
   markCallMissed: jest.fn().mockResolvedValue(undefined),
 }));
 
+const mockDismissNotificationsByCallId = jest.fn().mockResolvedValue(undefined);
+
+jest.mock('@/lib/notifications', () => ({
+  dismissNotificationsByCallId: (callId: string) =>
+    mockDismissNotificationsByCallId(callId),
+}));
+
+// Le hook appelle dismissNotificationsByCallId ; le mock est configuré ci-dessus.
+// import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { markCallMissed } from '@/services/call.service';
 import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
 
@@ -66,6 +75,32 @@ describe('useCallStatus', () => {
     expect(result.current.callStatus).toBe('accepted');
     expect(result.current.hasAccepted).toBe(true);
     expect(onAccepted).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockDismissNotificationsByCallId).toHaveBeenCalledWith('call-1');
+    });
+  });
+
+  it('supprime la notification quand le statut devient terminal', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: 'ringing',
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    await act(async () => {
+      payloadHandler?.({ new: { status: 'declined' } });
+    });
+
+    await waitFor(() => {
+      expect(mockDismissNotificationsByCallId).toHaveBeenCalledWith('call-1');
+    });
   });
 
   it('déclenche onTerminal pour un statut terminal', async () => {

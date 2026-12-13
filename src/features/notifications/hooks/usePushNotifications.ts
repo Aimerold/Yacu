@@ -1,48 +1,91 @@
+import { useUserSettings } from '@/hooks/useUserSettings';
 import {
+  addNotificationResponseListener,
+  getLastNotificationResponse,
   initializeNotifications,
   registerAndSavePushToken,
   replacePushToken,
+  unregisterStoredPushToken,
+  type NotificationData,
 } from '@/lib/notifications';
-import { useUserSettings } from '@/hooks/useUserSettings';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '@/lib/supabase';
+import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import { Platform } from 'react-native';
 
-const LAST_HANDLED_KEY = 'yacu.last_notification_response_id';
-
-type NotificationResponse =
-  import('expo-notifications').NotificationResponse;
-
-type NotificationsModule = typeof import('expo-notifications');
-
 /**
- * Écoute les push tokens (Android et iOS) et enregistre immédiatement
- * le nouveau token si celui-ci change pendant l'exécution de l'application.
+ * Hook unique de gestion des notifications Push.
+ *
+ * Responsabilités :
+ * - Initialiser le handler de notification (une seule fois).
+ * - Enregistrer / remplacer / supprimer le token Expo Push en fonction des
+ *   préférences utilisateur et de l'état d'authentification.
+ * - Écouter les réponses aux notifications (un seul listener).
+ * - Router correctement les notifications vers le chat ou l'écran d'appel.
+ *
+ * Ce hook doit être monté une seule fois dans la zone authentifiée, par
+ * exemple dans `src/app/(app)/_layout.tsx`.
  */
 export function usePushNotifications(): void {
   const router = useRouter();
   const { settings } = useUserSettings();
   const enabled = settings?.push_notifications_enabled ?? true;
-  const registeringRef = useRef(false);
 
+  const registeringRef = useRef(false);
+  const userIdRef = useRef<string | null>(null);
+
+  const handleNotificationData = useCallback(
+    async (data: NotificationData | null) => {
+      if (!data) return;
+
+      const type = data.type;
+
+      if (
+        type === 'incoming_call' &&
+        typeof data.callId === 'string' &&
+        typeof data.conversationId === 'string'
+      ) {
+        router.push({
+          pathname: '/(app)/call/[callId]',
+          params: {
+            callId: data.callId,
+            conversationId: data.conversationId,
+          },
+        });
+        return;
+      }
+
+      if (
+        type === 'message' &&
+        typeof data.conversationId === 'string'
+      ) {
+        router.push({
+          pathname: '/(app)/chat/[conversationId]',
+          params: { conversationId: data.conversationId },
+        });
+      }
+    },
+    [router]
+  );
+
+  // Initialisation du handler global (une seule fois au montage).
   useEffect(() => {
-    if (Platform.OS === 'web' || !enabled) return;
+    if (Platform.OS === 'web') return;
 
     let mounted = true;
 
     async function setup() {
       await initializeNotifications();
-
       if (!mounted) return;
 
-      if (registeringRef.current) return;
-      registeringRef.current = true;
-
-      try {
-        await registerAndSavePushToken();
-      } finally {
-        registeringRef.current = false;
+      const response = await getLastNotificationResponse();
+      if (response) {
+        handleNotificationData(response);
       }
     }
 
@@ -51,91 +94,129 @@ export function usePushNotifications(): void {
     return () => {
       mounted = false;
     };
-  }, [enabled]);
+  }, [handleNotificationData]);
 
+  // Listener de réponses aux notifications (unique).
   useEffect(() => {
-    if (Platform.OS === 'web' || !enabled) return;
+    if (Platform.OS === 'web') return;
 
-    let subscription: { remove: () => void } | null = null;
-    let active = true;
+    let cleanup: (() => void) | undefined;
+    let mounted = true;
 
-    async function listenTokenChanges() {
-      const Notifications: NotificationsModule =
-        await import('expo-notifications');
-
-      if (!active) return;
-
-      subscription = Notifications.addPushTokenListener((token) => {
-        if (token.data) {
-          void replacePushToken(token.data);
+    async function subscribe() {
+      cleanup = await addNotificationResponseListener((data) => {
+        if (mounted) {
+          void handleNotificationData(data);
         }
       });
     }
 
-    void listenTokenChanges();
+    void subscribe();
 
     return () => {
-      active = false;
-      subscription?.remove();
+      mounted = false;
+      cleanup?.();
     };
-  }, [enabled]);
+  }, [handleNotificationData]);
 
-  const openFromResponse = useCallback(
-    async (
-      response: NotificationResponse | null | undefined
-    ) => {
-      if (!response) return;
-
-      const data = response.notification.request.content
-        .data as
-        | { conversationId?: unknown }
-        | null
-        | undefined;
-
-      if (typeof data?.conversationId !== 'string') {
-        return;
-      }
-
-      const id = response.notification.request.identifier;
-      const last = await AsyncStorage.getItem(
-        LAST_HANDLED_KEY
-      ).catch(() => null);
-
-      if (last === id) return;
-
-      await AsyncStorage.setItem(LAST_HANDLED_KEY, id).catch(
-        () => undefined
-      );
-
-      router.push({
-        pathname: '/chat/[conversationId]',
-        params: { conversationId: data.conversationId },
-      });
-    },
-    [router]
-  );
-
+  // Gestion des tokens en fonction de l'authentification et des préférences.
   useEffect(() => {
     if (Platform.OS === 'web') return;
 
-    let active = true;
+    let mounted = true;
 
-    async function checkLastResponse() {
-      const Notifications =
-        await import('expo-notifications');
+    async function syncToken(sessionUserId: string | undefined) {
+      if (!mounted) return;
 
-      const response =
-        await Notifications.getLastNotificationResponseAsync();
+      const userId = sessionUserId ?? null;
 
-      if (active) {
-        await openFromResponse(response);
+      // Si l'utilisateur a changé, on réinitialise la ref pour forcer une
+      // nouvelle registration si nécessaire.
+      if (userIdRef.current !== userId) {
+        userIdRef.current = userId;
+      }
+
+      // Pas de session : ne rien faire. La déconnexion gère le nettoyage
+      // via unregisterStoredPushToken() dans auth.service.ts.
+      if (!userId) {
+        return;
+      }
+
+      // Notifications désactivées : supprimer le token distant s'il existe.
+      if (!enabled) {
+        try {
+          await unregisterStoredPushToken();
+        } catch {
+          // On ne bloque pas l'application si la suppression échoue.
+        }
+        return;
+      }
+
+      // Notifications activées : enregistrer le token (une seule fois par
+      // effet pour éviter les doubles demandes de permission).
+      if (registeringRef.current) return;
+      registeringRef.current = true;
+
+      try {
+        await registerAndSavePushToken();
+      } catch (error) {
+        console.error(
+          '[Yacu Notifications] Enregistrement du token échoué :',
+          error
+        );
+      } finally {
+        registeringRef.current = false;
       }
     }
 
-    void checkLastResponse();
+    // Vérifier l'état initial.
+    supabase.auth.getSession().then(({ data }) => {
+      void syncToken(data.session?.user.id);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        void syncToken(session?.user.id);
+      }
+    );
+
+    // Listener de changement de token (remplacement) : indépendant de la
+    // session car le token est lié à l'appareil, mais on ne remplace que si
+    // les notifications sont activées.
+    let tokenSubscription: { remove: () => void } | null = null;
+    let tokenListenerActive = true;
+
+    async function listenTokenChanges() {
+      if (!enabled) return;
+
+      if (!tokenListenerActive) return;
+
+      tokenSubscription = Notifications.addPushTokenListener((token) => {
+        if (!token.data || !tokenListenerActive) return;
+
+        // On ne remplace le token que si les notifications sont activées et
+        // qu'un utilisateur est connecté.
+        const currentUserId = userIdRef.current;
+        if (!currentUserId) return;
+
+        void replacePushToken(token.data).catch((error) => {
+          console.error(
+            '[Yacu Notifications] Remplacement du token échoué :',
+            error
+          );
+        });
+      });
+    }
+
+    if (enabled) {
+      void listenTokenChanges();
+    }
 
     return () => {
-      active = false;
+      mounted = false;
+      listener.subscription.unsubscribe();
+      tokenListenerActive = false;
+      tokenSubscription?.remove();
     };
-  }, [openFromResponse]);
+  }, [enabled]);
 }

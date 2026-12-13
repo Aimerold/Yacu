@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { markCallMissed } from '@/services/call.service';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -83,6 +84,9 @@ export function useCallStatus({
       if (!notifiedTerminalRef.current) {
         notifiedTerminalRef.current = true;
         clearRingingTimeout();
+        if (callId) {
+          void dismissNotificationsByCallId(callId);
+        }
         onTerminal(callStatus);
       }
       return;
@@ -91,9 +95,12 @@ export function useCallStatus({
     if (callStatus === 'accepted' && !notifiedAcceptedRef.current) {
       notifiedAcceptedRef.current = true;
       clearRingingTimeout();
+      if (callId) {
+        void dismissNotificationsByCallId(callId);
+      }
       onAccepted();
     }
-  }, [callStatus, clearRingingTimeout, onTerminal, onAccepted]);
+  }, [callStatus, callId, clearRingingTimeout, onTerminal, onAccepted]);
 
   // CORRECTION : vérifier channelRef.current (pas son état) pour éviter
   // le conflit entre le cleanup asynchrone et la recréation du canal.
