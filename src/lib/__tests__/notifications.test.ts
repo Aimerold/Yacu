@@ -39,6 +39,7 @@ const mockSetNotificationHandler = jest.fn();
 const mockSetNotificationChannelAsync = jest.fn();
 const mockAddPushTokenListener = jest.fn();
 const mockGetLastNotificationResponseAsync = jest.fn();
+const mockClearLastNotificationResponseAsync = jest.fn();
 const mockGetPresentedNotificationsAsync = jest.fn();
 const mockDismissNotificationAsync = jest.fn();
 const mockAddNotificationResponseReceivedListener = jest.fn();
@@ -53,6 +54,7 @@ jest.mock('expo-notifications', () => ({
     mockSetNotificationChannelAsync(id, options),
   addPushTokenListener: (handler: unknown) => mockAddPushTokenListener(handler),
   getLastNotificationResponseAsync: () => mockGetLastNotificationResponseAsync(),
+  clearLastNotificationResponseAsync: () => mockClearLastNotificationResponseAsync(),
   getPresentedNotificationsAsync: () => mockGetPresentedNotificationsAsync(),
   dismissNotificationAsync: (identifier: string) =>
     mockDismissNotificationAsync(identifier),
@@ -88,6 +90,7 @@ jest.mock('react-native', () => ({
 
 
 import {
+  clearLastNotificationResponse,
   deletePushToken,
   dismissNotificationsByCallId,
   dismissNotificationsByConversationId,
@@ -347,6 +350,24 @@ describe('notifications lib', () => {
         callId: undefined,
         conversationId: 'conv-1',
       });
+    });
+  });
+
+  describe('clearLastNotificationResponse', () => {
+    it('appelle clearLastNotificationResponseAsync', async () => {
+      mockClearLastNotificationResponseAsync.mockResolvedValue(undefined);
+
+      await clearLastNotificationResponse();
+
+      expect(mockClearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it('n echec pas silencieusement si l API leve', async () => {
+      mockClearLastNotificationResponseAsync.mockRejectedValue(
+        new Error('not available')
+      );
+
+      await expect(clearLastNotificationResponse()).resolves.toBeUndefined();
     });
   });
 

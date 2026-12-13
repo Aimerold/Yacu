@@ -5,6 +5,7 @@ const mockReplacePushToken = jest.fn().mockResolvedValue(undefined);
 const mockUnregisterStoredPushToken = jest.fn().mockResolvedValue(undefined);
 const mockInitializeNotifications = jest.fn().mockResolvedValue(undefined);
 const mockGetLastNotificationResponse = jest.fn().mockResolvedValue(null);
+const mockClearLastNotificationResponse = jest.fn().mockResolvedValue(undefined);
 const mockAddNotificationResponseListener = jest.fn().mockResolvedValue(() => undefined);
 const mockDismissNotificationsByConversationId = jest.fn().mockResolvedValue(undefined);
 
@@ -14,6 +15,7 @@ jest.mock('@/lib/notifications', () => ({
   replacePushToken: (token: string) => mockReplacePushToken(token),
   unregisterStoredPushToken: () => mockUnregisterStoredPushToken(),
   getLastNotificationResponse: () => mockGetLastNotificationResponse(),
+  clearLastNotificationResponse: () => mockClearLastNotificationResponse(),
   addNotificationResponseListener: (handler: unknown) =>
     mockAddNotificationResponseListener(handler),
   dismissNotificationsByConversationId: (id: string) =>
@@ -308,6 +310,57 @@ describe('usePushNotifications', () => {
         params: { conversationId: 'conv-startup' },
       });
     });
+
+    expect(mockClearLastNotificationResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it('route un appel entrant au demarrage a froid', async () => {
+    mockGetLastNotificationResponse.mockResolvedValue({
+      type: 'incoming_call',
+      callId: 'call-startup',
+      conversationId: 'conv-startup',
+    });
+
+    await renderHook(() => usePushNotifications());
+
+    await flushPromises();
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/(app)/call/[callId]',
+        params: { callId: 'call-startup', conversationId: 'conv-startup' },
+      });
+    });
+
+    expect(mockClearLastNotificationResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne traite qu une seule fois la derniere notification au demarrage', async () => {
+    mockGetLastNotificationResponse.mockResolvedValue({
+      type: 'message',
+      conversationId: 'conv-startup',
+    });
+
+    const { rerender } = await renderHook(() => usePushNotifications());
+
+    await flushPromises();
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockClearLastNotificationResponse).toHaveBeenCalledTimes(1);
+
+    mockPush.mockClear();
+
+    await act(async () => {
+      rerender({});
+    });
+
+    await flushPromises();
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockClearLastNotificationResponse).toHaveBeenCalledTimes(1);
   });
 
   it('ne declenche qu un seul enregistrement de token a la fois', async () => {

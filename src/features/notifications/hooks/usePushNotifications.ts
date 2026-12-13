@@ -2,6 +2,7 @@ import { useUserSettings } from '@/hooks/useUserSettings';
 import { getActiveConversationId } from '@/lib/active-conversation';
 import {
   addNotificationResponseListener,
+  clearLastNotificationResponse,
   dismissNotificationsByConversationId,
   getLastNotificationResponse,
   initializeNotifications,
@@ -40,6 +41,7 @@ export function usePushNotifications(): void {
 
   const registeringRef = useRef(false);
   const userIdRef = useRef<string | null>(null);
+  const lastResponseHandledRef = useRef(false);
 
   const handleNotificationData = useCallback(
     async (data: NotificationData | null) => {
@@ -83,11 +85,15 @@ export function usePushNotifications(): void {
 
     async function setup() {
       await initializeNotifications();
-      if (!mounted) return;
+      if (!mounted || lastResponseHandledRef.current) return;
 
       const response = await getLastNotificationResponse();
+      if (!mounted || lastResponseHandledRef.current) return;
+
       if (response) {
-        handleNotificationData(response);
+        lastResponseHandledRef.current = true;
+        await handleNotificationData(response);
+        await clearLastNotificationResponse();
       }
     }
 

@@ -53,8 +53,7 @@
         "expo-notifications",
         {
           "color": "#FF7900",
-          "defaultChannel": "messages",
-          "sounds": ["./assets/sounds/ringtone.mp3"]
+          "defaultChannel": "messages_v2"
         }
       ]
     ],

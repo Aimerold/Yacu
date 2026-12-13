@@ -4,6 +4,7 @@ import * as Device from 'expo-device';
 import {
   AndroidImportance,
   AndroidNotificationVisibility,
+  clearLastNotificationResponseAsync,
   getExpoPushTokenAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
@@ -331,6 +332,24 @@ export async function getLastNotificationResponse(): Promise<NotificationData | 
     await Notifications.getLastNotificationResponseAsync();
 
   return parseNotificationData(response?.notification.request.content.data);
+}
+
+/**
+ * Efface la dernière réponse à une notification après qu'elle a été traitée.
+ * Cela évite de la re-router si le listener de réponse est également déclenché
+ * au démarrage à froid.
+ */
+export async function clearLastNotificationResponse(): Promise<void> {
+  if (Platform.OS === 'web') return;
+
+  try {
+    await clearLastNotificationResponseAsync();
+  } catch (error) {
+    console.warn(
+      '[Yacu Notifications] Impossible d\'effacer la dernière réponse :',
+      error
+    );
+  }
 }
 
 /**

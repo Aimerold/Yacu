@@ -16,58 +16,185 @@ function json(body: unknown, status = 200): Response {
 
 type AdminClient = ReturnType<typeof createClient>;
 
-const CHAT_BUCKET = 'chat-images';
+type BucketCleanupResult = {
+  bucket: string;
+  removed: number;
+  error?: string;
+};
+
+const CHAT_IMAGES_BUCKET = 'chat-images';
+const CHAT_AUDIO_BUCKET = 'chat-audio';
+const CHAT_FILES_BUCKET = 'chat-files';
 const AVATARS_BUCKET = 'avatars';
+const GROUP_AVATARS_BUCKET = 'group-avatars';
 const PAGE = 100;
 
-/** Supprime tous les fichiers d'un dossier d'un bucket. */
-async function removeFolderFiles(
+function isBucketNotFoundError(error: { message?: string }): boolean {
+  const message = error.message?.toLowerCase() ?? '';
+  return message.includes('bucket not found') || message.includes('not found');
+}
+
+function isObjectNotFoundError(error: { message?: string }): boolean {
+  const message = error.message?.toLowerCase() ?? '';
+  return message.includes('object not found') || message.includes('not found');
+}
+
+/** Supprime tous les fichiers situés sous un préfixe d'un bucket, avec pagination. */
+async function removeFilesInPrefix(
   admin: AdminClient,
   bucket: string,
-  folder: string,
-): Promise<void> {
+  prefix: string,
+): Promise<number> {
+  let removed = 0;
+
   while (true) {
     const { data, error } = await admin.storage
       .from(bucket)
-      .list(folder, { limit: PAGE });
+      .list(prefix, { limit: PAGE });
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (isBucketNotFoundError(error)) {
+        console.log(`delete-account: bucket ${bucket} introuvable, ignoré`);
+        return removed;
+      }
+      throw new Error(error.message);
+    }
 
     const files = (data ?? []).filter((entry) => entry.id !== null);
 
-    if (files.length === 0) return;
+    if (files.length === 0) return removed;
 
-    const { error: removeError } = await admin.storage
-      .from(bucket)
-      .remove(files.map((file) => `${folder}/${file.name}`));
+    const { error: removeError } = await admin.storage.from(bucket).remove(
+      files.map((file) => `${prefix}/${file.name}`)
+    );
 
     if (removeError) throw new Error(removeError.message);
 
-    if (files.length < PAGE) return;
+    removed += files.length;
+
+    if (files.length < PAGE) return removed;
   }
 }
 
-/** Supprime toutes les photos d'une conversation (tous les expéditeurs). */
-async function removeConversationImages(
+/** Supprime les fichiers d'un bucket de conversation envoyés par l'utilisateur. */
+async function removeUserChatFiles(
   admin: AdminClient,
+  bucket: string,
   conversationId: string,
-): Promise<void> {
-  const { data, error } = await admin.storage
-    .from(CHAT_BUCKET)
-    .list(conversationId, { limit: 1000 });
+  userId: string,
+): Promise<number> {
+  return removeFilesInPrefix(admin, bucket, `${conversationId}/${userId}`);
+}
+
+/** Supprime la photo de profil de l'utilisateur. */
+async function removeUserAvatar(
+  admin: AdminClient,
+  userId: string,
+): Promise<number> {
+  return removeFilesInPrefix(admin, AVATARS_BUCKET, userId);
+}
+
+/** Supprime les avatars de groupe créés par l'utilisateur. */
+async function removeUserGroupAvatars(
+  admin: AdminClient,
+  userId: string,
+): Promise<number> {
+  const { data: groups, error } = await admin
+    .from('conversations')
+    .select('id')
+    .eq('type', 'group')
+    .eq('created_by', userId);
 
   if (error) throw new Error(error.message);
 
-  // Les sous-dossiers (un par expéditeur) n'ont pas d'identifiant de fichier.
-  const senderFolders = (data ?? []).filter((entry) => entry.id === null);
+  const paths = (groups ?? []).map((group) => `${group.id}.jpg`);
 
-  for (const folder of senderFolders) {
-    await removeFolderFiles(
-      admin,
-      CHAT_BUCKET,
-      `${conversationId}/${folder.name}`,
-    );
+  if (paths.length === 0) return 0;
+
+  const { data: removedObjects, error: removeError } = await admin.storage
+    .from(GROUP_AVATARS_BUCKET)
+    .remove(paths);
+
+  if (removeError) {
+    if (isBucketNotFoundError(removeError)) {
+      console.log(
+        `delete-account: bucket ${GROUP_AVATARS_BUCKET} introuvable, ignoré`
+      );
+      return 0;
+    }
+    // Si tous les objets sont absents, Supabase peut retourner une erreur globale.
+    // On considère ce cas comme "0 fichiers supprimés" plutôt que d'échouer.
+    if (isObjectNotFoundError(removeError)) {
+      return 0;
+    }
+    throw new Error(removeError.message);
   }
+
+  return (removedObjects ?? []).filter(
+    (entry) => entry.error === undefined || entry.error === null
+  ).length;
+}
+
+/** Nettoie tous les buckets contenant les fichiers de l'utilisateur. */
+async function removeUserFiles(
+  admin: AdminClient,
+  userId: string,
+): Promise<BucketCleanupResult[]> {
+  const { data: memberships, error: membershipsError } = await admin
+    .from('conversation_members')
+    .select('conversation_id')
+    .eq('user_id', userId);
+
+  if (membershipsError) throw new Error(membershipsError.message);
+
+  const conversationIds = (memberships ?? []).map((m) => m.conversation_id);
+  const results: BucketCleanupResult[] = [];
+
+  // Buckets de conversation : on ne supprime que les fichiers envoyés par
+  // l'utilisateur, sous le préfixe <conversation_id>/<user_id>/.
+  for (const bucket of [CHAT_IMAGES_BUCKET, CHAT_AUDIO_BUCKET, CHAT_FILES_BUCKET]) {
+    try {
+      let removed = 0;
+      for (const conversationId of conversationIds) {
+        removed += await removeUserChatFiles(
+          admin,
+          bucket,
+          conversationId,
+          userId
+        );
+      }
+      results.push({ bucket, removed });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.error(`delete-account: échec nettoyage ${bucket}:`, message);
+      results.push({ bucket, removed: 0, error: message });
+    }
+  }
+
+  // Photo de profil.
+  try {
+    const removed = await removeUserAvatar(admin, userId);
+    results.push({ bucket: AVATARS_BUCKET, removed });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(`delete-account: échec nettoyage ${AVATARS_BUCKET}:`, message);
+    results.push({ bucket: AVATARS_BUCKET, removed: 0, error: message });
+  }
+
+  // Avatars de groupe créés par l'utilisateur.
+  try {
+    const removed = await removeUserGroupAvatars(admin, userId);
+    results.push({ bucket: GROUP_AVATARS_BUCKET, removed });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(
+      `delete-account: échec nettoyage ${GROUP_AVATARS_BUCKET}:`,
+      message
+    );
+    results.push({ bucket: GROUP_AVATARS_BUCKET, removed: 0, error: message });
+  }
+
+  return results;
 }
 
 Deno.serve(async (request) => {
@@ -151,22 +278,21 @@ Deno.serve(async (request) => {
   });
 
   try {
-    // 3. Photos de toutes ses conversations (avant la suppression en cascade)
-    const { data: memberships, error: membershipsError } = await admin
-      .from('conversation_members')
-      .select('conversation_id')
-      .eq('user_id', user.id);
-
-    if (membershipsError) throw new Error(membershipsError.message);
-
-    for (const membership of memberships ?? []) {
-      await removeConversationImages(admin, membership.conversation_id);
+    // 3. Fichiers de l'utilisateur dans tous les buckets de stockage.
+    const cleanupResults = await removeUserFiles(admin, user.id);
+    for (const result of cleanupResults) {
+      if (result.error) {
+        console.error(
+          `delete-account: ${result.bucket}: ${result.removed} fichiers supprimés, erreur: ${result.error}`
+        );
+      } else {
+        console.log(
+          `delete-account: ${result.bucket}: ${result.removed} fichiers supprimés`
+        );
+      }
     }
 
-    // 4. Photo de profil
-    await removeFolderFiles(admin, AVATARS_BUCKET, user.id);
-
-    // 5. Jetons de notification
+    // 4. Jetons de notification
     const { error: tokensError } = await admin
       .from('push_tokens')
       .delete()
@@ -179,7 +305,7 @@ Deno.serve(async (request) => {
       );
     }
 
-    // 6. Profil : supprime en cascade conversations, messages, blocages,
+    // 5. Profil : supprime en cascade conversations, messages, blocages,
     //    signalements, amitiés, réglages et présence
     const { error: profileError } = await admin
       .from('profiles')
@@ -188,12 +314,12 @@ Deno.serve(async (request) => {
 
     if (profileError) throw new Error(profileError.message);
 
-    // 7. Compte d'authentification
+    // 6. Compte d'authentification
     const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
 
     if (deleteError) throw new Error(deleteError.message);
 
-    return json({ ok: true });
+    return json({ ok: true, cleanup: cleanupResults });
   } catch (e) {
     console.error('delete-account failed:', e);
     return json({ error: 'deletion_failed' }, 500);
