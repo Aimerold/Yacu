@@ -112,9 +112,10 @@ Deno.serve(async (req) => {
   }
 
   // 6. Génération du Token LiveKit
+  // TTL porté à 3 heures pour couvrir les appels longs sans reconnexion.
   const token = new AccessToken(liveKitApiKey, liveKitApiSecret, {
     identity: user.id,
-    ttl: 60 * 60,
+    ttl: 3 * 60 * 60,
   });
 
   token.addGrant({
