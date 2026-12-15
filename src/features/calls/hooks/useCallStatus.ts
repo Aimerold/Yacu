@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { markCallMissed } from '@/services/call.service';
+import * as Sentry from '@sentry/react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type UseCallStatusOptions = {
@@ -78,7 +79,19 @@ export function useCallStatus({
 
   // Notifie les transitions importantes une seule fois par appel.
   useEffect(() => {
-    if (!callStatus) return;
+    if (!callStatus || !callId) return;
+
+    // Breadcrumb Sentry pour suivre les changements d'état d'appel.
+    // Ne modifie aucune logique métier.
+    if (!__DEV__) {
+      Sentry.addBreadcrumb({
+        category: 'call',
+        type: 'debug',
+        message: `Call ${callId} status changed to ${callStatus}`,
+        data: { callId, status: callStatus, isCaller },
+        level: 'info',
+      });
+    }
 
     if (TERMINAL_STATUSES.includes(callStatus)) {
       if (!notifiedTerminalRef.current) {
@@ -100,7 +113,7 @@ export function useCallStatus({
       }
       onAccepted();
     }
-  }, [callStatus, callId, clearRingingTimeout, onTerminal, onAccepted]);
+  }, [callStatus, callId, isCaller, clearRingingTimeout, onTerminal, onAccepted]);
 
   // CORRECTION : vérifier channelRef.current (pas son état) pour éviter
   // le conflit entre le cleanup asynchrone et la recréation du canal.

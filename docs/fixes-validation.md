@@ -6,18 +6,30 @@ Comptes test : A = <uuid_a>, B = <uuid_b>
 
 | # | Test | Résultat attendu | Résultat obtenu | Statut |
 |---|------|------------------|-----------------|--------|
-| 1 | RLS SELECT | 0 | | |
-| 2 | Envoi/réception | >= 1 | | |
-| 3 | Acceptation/refus | forbidden puis accepted | | |
-| 4 | Double relation | accepted | | |
-| 5 | Suppression ami | ok puis not_friends | | |
-| 6 | Trigger blocage | 0 | | |
-| 7 | Limite 50 | too_many_requests | | |
-| 8 | Auto-relation | invalid_user | | |
-| 9 | Unicité paire | violation unicité | | |
-| 10 | Cascade profiles | 0 | | |
+| 1 | RLS SELECT | 0 | 0 | OK |
+| 2 | Envoi/réception | >= 1 | 1 | OK |
+| 3 | Acceptation/refus | forbidden puis accepted | forbidden puis accepted | OK |
+| 4 | Double relation | accepted | accepted | OK |
+| 5 | Suppression ami | ok puis not_friends | not_friends | OK |
+| 6 | Trigger blocage | 0 | 0 | OK |
+| 7 | Limite 50 | too_many_requests | non exécuté — nécessite 50 profils existants | NON EXÉCUTÉ |
+| 8 | Auto-relation | invalid_user | invalid_user | OK |
+| 9 | Unicité paire | violation unicité | duplicate key | OK |
+| 10 | Cascade profiles | 0 | 0 | OK |
 
-Notes : ...
+Notes : 9/10 tests exécutés et confirmés OK. Le test 7 n'a pas pu être exécuté car il nécessite 50 profils existants (échec FK avec `gen_random_uuid()`).
+
+---
+
+# Points fermés sans tests SQL (code / déploiement)
+
+| Code | Point | Statut | Preuve | Commit | Date de fermeture |
+|---|---|---|---|---|---|
+| P0-3 | `delete-account` nettoie les 5 buckets | FERMÉ | `supabase/functions/delete-account/index.ts:25-29` (liste des buckets) ; `:155-195` (nettoyage) | `22c0381` | 13 déc 2026 |
+| P1-1 | `search_available_users` filtre les blocages bilatéraux | FERMÉ | `supabase/migrations/20261213150000_search_available_users_exclude_blocked.sql:55-66` (NOT EXISTS blocked_users) ; migration appliquée en prod | `22c0381` | 13 déc 2026 |
+| P1-2 | `generate-call-token` importe `npm:@supabase/supabase-js@2` | FERMÉ | `supabase/functions/generate-call-token/index.ts:1` | `8bc9437` | 14 déc 2026 |
+| P1-3 | Canal Android `messages_v2` sans son personnalisé | FERMÉ | `app.json:56` (`defaultChannel: "messages_v2"`) ; aucune propriété `sound` dans la config messages | `22c0381` | 13 déc 2026 |
+| P1-4 | CI GitHub avec Jest complet | FERMÉ | `.github/workflows/ci.yml:34-35` (`npm test -- --ci --coverage --runInBand`) | `8bc9437` | 14 déc 2026 |
 
 ---
 
@@ -58,5 +70,5 @@ select public.end_call('<UUID_CALL>', 'ended', 'hangup');
 
 | # | Test | Resultat attendu | Resultat obtenu | Statut |
 |---|------|--------------------|-----------------|--------|
-| A | `accepted -> missed` | exception 'call_already_accepted' | | |
-| B | `accepted -> ended` | status = 'ended' | | |
+| A | `accepted -> missed` | exception 'call_already_accepted' | exception 'call_already_accepted' (statut après : accepted) | OK |
+| B | `accepted -> ended` | status = 'ended' | status = 'ended' | OK |

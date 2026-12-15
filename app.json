@@ -55,6 +55,14 @@
           "color": "#FF7900",
           "defaultChannel": "messages_v2"
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "yacu",
+          "project": "yacu",
+          "url": "https://sentry.io/"
+        }
       ]
     ],
     "experiments": {

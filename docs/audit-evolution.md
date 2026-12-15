@@ -33,7 +33,7 @@ Source des codes : `docs/audit-2026-12-13.md`.
 |------|----------|---------------|--------|-------------------|
 | **P2-1** | Accumulation de tokens Expo orphelins après réinstall/rebuild | **POST-BETA** | `register_push_token` fait `on conflict do update`, mais pas de `device_id` ni de purge > 30 j | — |
 | **P2-2** | Pas de tests Deno pour les Edge Functions | **POST-BETA** | Aucun test Deno dans `supabase/functions/` | — |
-| **P2-3** | `000_full_schema.sql` marqué comme non final | **POST-BETA (lié à P0-2)** | Documenté dans `kimi-k2.7.md:191` | — |
+| **P2-3** | `000_full_schema.sql` marqué comme non final | **POST-BETA (lié à P0-2)** | `000_full_schema.sql` contient encore `device_tokens` supprimée par `003_drop_device_tokens.sql` | — |
 | **P2-4** | Table `device_tokens` obsolète toujours présente avec RLS | **POST-BETA** | Présente dans `000_full_schema.sql:1598` | — |
 
 ### P3 — Mineurs
@@ -96,6 +96,27 @@ Ordre recommandé, du plus bloquant au plus transverse :
 - **Déduplication tokens** : ajouter `device_id` (ou utiliser `expo-constants` + `SecureStore`), migrer `push_tokens` vers `(user_id, device_id)`, supprimer `device_tokens`, purger les lignes sans `updated_at` récent.
 
 ---
+
+## Notes techniques — migrations
+
+### Redondance `20261215010000` / `20261215100000`
+
+Deux migrations consécutives corrigent la même race condition sur l'acceptation
+des appels :
+
+- `20261215010000_fix_end_call_accepted_race.sql` : ajoute la garde
+  `accepted → only ended/failed` dans `end_call` et la protection contre la
+  double acceptation dans `update_call_status`. **Pas de verrouillage `FOR UPDATE`.**
+- `20261215100000_protect_accepted_calls.sql` : recrée les deux fonctions avec
+  **la même garde** plus un verrouillage `SELECT ... FOR UPDATE` pour sérialiser
+  les appels concurrents.
+
+**Version définitive en production :** `20261215100000` (dernière appliquée).
+Les deux migrations sont déjà appliquées en prod, donc `20261215010000` est un
+**doublon historique conservé pour l'historique des migrations**. Il ne faut
+**pas supprimer** une migration déjà appliquée en production, ni tenter de les
+fusionner sans une opération de réconciliation manuelle. L'état final des
+fonctions est correct et sécurisé.
 
 ## Hors scope beta Android
 
