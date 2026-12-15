@@ -156,7 +156,16 @@ export function useCallStatus({
     timeoutRef.current = setTimeout(async () => {
       try {
         await markCallMissed(callId, 'timeout');
-      } catch {
+      } catch (error) {
+        // Si l'appel a déjà été accepté entre-temps, le timeout est obsolète.
+        // On ignore silencieusement pour ne pas afficher d'erreur à l'utilisateur.
+        if (
+          error instanceof Error &&
+          error.message.includes('call_already_accepted')
+        ) {
+          return;
+        }
+
         if (mountedRef.current) {
           setError('Impossible de terminer le délai de sonnerie.');
         }

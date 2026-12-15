@@ -18,3 +18,45 @@ Comptes test : A = <uuid_a>, B = <uuid_b>
 | 10 | Cascade profiles | 0 | | |
 
 Notes : ...
+
+---
+
+# Bug acceptation d'appel — course critique
+
+Migration : `20261215010000_fix_end_call_accepted_race.sql`
+Date : 15 décembre 2026
+
+## Scenario
+
+L'appelant dispose d'un timeout client de 45 s (`src/features/calls/hooks/useCallStatus.ts:24`).
+Si le callee accepte l'appel mais que le client caller n'a pas encore recu l'evenement Realtime,
+le timeout expire et appelle `end_call('missed', 'timeout')`. Sans protection, cet appel ecrase
+`accepted` par `missed`.
+
+## Tests SQL
+
+### Test A — rejet de l'ecrasement `accepted -> missed`
+
+```sql
+-- Creer un appel deja accepte
+insert into public.calls (conversation_id, caller_id, callee_id, status, created_at)
+values ('<UUID_CONV>', '<UUID_CALLER>', '<UUID_CALLEE>', 'accepted', now());
+
+-- Remplacer <UUID_CALL> par l'id genere, puis executer :
+select public.end_call('<UUID_CALL>', 'missed', 'timeout');
+-- Resultat attendu : exception 'call_already_accepted'
+```
+
+### Test B — transition `accepted -> ended` autorisee
+
+```sql
+select public.end_call('<UUID_CALL>', 'ended', 'hangup');
+-- Resultat attendu : succes, status final = 'ended'
+```
+
+## Resultats
+
+| # | Test | Resultat attendu | Resultat obtenu | Statut |
+|---|------|--------------------|-----------------|--------|
+| A | `accepted -> missed` | exception 'call_already_accepted' | | |
+| B | `accepted -> ended` | status = 'ended' | | |
