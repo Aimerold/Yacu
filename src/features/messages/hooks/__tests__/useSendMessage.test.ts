@@ -40,6 +40,7 @@ import { useSendMessage } from '@/features/messages/hooks/useSendMessage';
 
 const conversationId = 'conv-1';
 const myId = 'user-1';
+const OTHER_ID = 'user-2';
 
 describe('useSendMessage', () => {
   beforeEach(() => {
@@ -75,6 +76,60 @@ describe('useSendMessage', () => {
     expect(result.current.sendFile).toBeDefined();
     expect(result.current.sendAudio).toBeDefined();
     expect(result.current.deliver).toBeDefined();
+  });
+
+  it('sends reply_to_id when replying in a private conversation', async () => {
+    const setMessages = jest.fn((fn) => {
+      if (typeof fn === 'function') {
+        fn([]);
+      }
+    });
+    const setNotice = jest.fn();
+    const stopTyping = jest.fn();
+    const cancelReply = jest.fn();
+    const setInput = jest.fn();
+    const setInputHeight = jest.fn();
+
+    const replyingTo: any = {
+      id: 'reply-target-id',
+      sender_id: OTHER_ID,
+      type: 'text',
+      content: 'Message cible',
+    };
+
+    const { result } = await renderHook(() =>
+      useSendMessage({
+        conversationId,
+        myId,
+        setMessages,
+        setNotice,
+        stopTyping,
+        actions: { replyingTo, cancelReply },
+        pendingImages: { current: new Map() },
+        pendingFiles: { current: new Map() },
+        pendingAudios: { current: new Map() },
+      })
+    );
+
+    await act(async () => {
+      await result.current.sendText('Réponse privée', {
+        setInput,
+        setInputHeight,
+        minInputHeight: 44,
+      });
+    });
+
+    expect(addPendingTextMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replyToId: 'reply-target-id',
+      })
+    );
+    expect(sendTextMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replyToId: 'reply-target-id',
+      })
+    );
+    expect(cancelReply).toHaveBeenCalled();
   });
 
   it('queues optimistic text message and calls sendTextMessage', async () => {

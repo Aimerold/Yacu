@@ -1,0 +1,48 @@
+# Flow E2E : réponse à un message précis dans une conversation privée
+#
+# Données requises :
+#   - Deux comptes existants : TEST_USER_A (expéditeur) et TEST_USER_B (destinataire).
+#   - Une conversation privée existante entre A et B (TEST_CONVERSATION_ID).
+#   - Un seul appareil suffit (A envoie et vérifie le rendu local).
+#
+# Assertions attendues :
+#   - Le bouton "Répondre" apparaît sur un message privé après long-press.
+#   - La bannière de réponse s'affiche.
+#   - Le message envoyé affiche le message cité dans la bulle.
+
+appId: "yacu.com.app"
+---
+# Étape 1 — Utilisateur A ouvre la conversation privée
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Conversations"
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+    retryTapIfNoChange: true
+- assertVisible: "Écris un message..."
+
+# Étape 2 — Envoyer un message cible à citer
+- tapOn:
+    id: "message-input"
+- inputText: "Message cible ${MAESTRO_RUN_ID}"
+- tapOn: "Envoyer"
+- assertVisible: "Message cible ${MAESTRO_RUN_ID}"
+
+# Étape 3 — Répondre au message cible
+- longPressOn:
+    text: "Message cible ${MAESTRO_RUN_ID}"
+- assertVisible: "Répondre"
+- tapOn: "Répondre"
+- assertVisible: "Répondre à"
+
+# Étape 4 — Rédiger et envoyer la réponse
+- tapOn:
+    id: "message-input"
+- inputText: "Réponse privée ${MAESTRO_RUN_ID}"
+- tapOn: "Envoyer"
+- assertVisible: "Réponse privée ${MAESTRO_RUN_ID}"
+- assertVisible: "Message cible ${MAESTRO_RUN_ID}"

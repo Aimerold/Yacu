@@ -83,7 +83,7 @@ export default function ConversationMessageList({
           senderName={name ?? undefined}
           repliedMessage={repliedMessage}
           onActions={onActions}
-          onReply={isGroup ? onReply : undefined}
+          onReply={onReply}
           onOpenImage={onOpenImage}
           onRetry={onRetry}
         />

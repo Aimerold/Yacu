@@ -587,7 +587,6 @@ export default function ConversationScreen() {
                 failed:
                   actions.actionsTarget.status === 'failed',
                 canReply:
-                  isGroup &&
                   !actions.actionsTarget.deleted_at &&
                   actions.actionsTarget.status !== 'failed',
               }
