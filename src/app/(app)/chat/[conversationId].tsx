@@ -1,11 +1,19 @@
-import ConversationMessageList from '@/features/messages/components/ConversationMessageList';
+
+
 import ChatPendingAudioBanner from '@/features/messages/components/ChatPendingAudioBanner';
 import ChatReplyBanner from '@/features/messages/components/ChatReplyBanner';
+import ConversationMessageList from '@/features/messages/components/ConversationMessageList';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useNavigation } from '@react-navigation/native';
+import {
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from 'expo-router';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,9 +31,9 @@ import ChatFileDraft from '@/features/messages/components/ChatFileDraft';
 import ChatImageDraft from '@/features/messages/components/ChatImageDraft';
 import { useChatAudioRecorder } from '@/features/messages/hooks/useChatAudioRecorder';
 import { useChatDrafts } from '@/features/messages/hooks/useChatDrafts';
+import { useConversation } from '@/features/messages/hooks/useConversation';
 import { useMessageActions } from '@/features/messages/hooks/useMessageActions';
 import { useSendMessage } from '@/features/messages/hooks/useSendMessage';
-import { useConversation } from '@/features/messages/hooks/useConversation';
 import type { PreparedAudio } from '@/services/audio.service';
 import { AudioError } from '@/services/audio.service';
 import type { PreparedFile } from '@/services/file.service';
@@ -57,9 +65,9 @@ import PresenceLabel from '@/features/presence/components/PresenceLabel';
 import { useContactPresence } from '@/features/presence/hooks/useContactPresence';
 import { useActiveConversation } from '@/hooks/useActiveConversation';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
-import { dismissNotificationsByConversationId } from '@/lib/notifications';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { useUserSettings } from '@/hooks/useUserSettings';
+import { dismissNotificationsByConversationId } from '@/lib/notifications';
 
 const KEYBOARD_BEHAVIOR: 'padding' | undefined = 'padding';
 
@@ -287,12 +295,12 @@ export default function ConversationScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      const unsubscribe = navigation.addListener('beforeRemove', async (e: any) => {
+      const unsubscribe = navigation.addListener('beforeRemove' as never, async (e: { preventDefault: () => void; data: { action: unknown } }) => {
         if (!conversationId || !audioRecorder.isRecording) return;
 
         e.preventDefault();
         await saveCurrentRecordingAsPending();
-        navigation.dispatch(e.data.action);
+        navigation.dispatch(e.data.action as never);
       });
 
       return () => unsubscribe();
