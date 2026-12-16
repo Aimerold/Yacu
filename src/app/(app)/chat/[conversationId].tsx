@@ -1,9 +1,11 @@
 import ConversationMessageList from '@/features/messages/components/ConversationMessageList';
+import ChatPendingAudioBanner from '@/features/messages/components/ChatPendingAudioBanner';
 import ChatReplyBanner from '@/features/messages/components/ChatReplyBanner';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +41,12 @@ import {
 import { unblockUser } from '@/services/block.service';
 
 import { startAudioCall } from '@/services/call.service';
+import {
+  deletePendingAudio,
+  getPendingAudio,
+  savePendingAudio,
+  type PendingAudioMetadata,
+} from '@/services/pending-audio.service';
 
 import ConversationHeader from '@/features/messages/components/ConversationHeader';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
@@ -58,6 +66,7 @@ const MIN_INPUT_HEIGHT = 44;
 
 export default function ConversationScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const { conversationId } = useLocalSearchParams<{
@@ -81,6 +90,18 @@ export default function ConversationScreen() {
     null
   );
   const [notice, setNotice] = useState('');
+  const [pendingAudio, setPendingAudio] = useState<PendingAudioMetadata | null>(null);
+  const [pendingAudioLoading, setPendingAudioLoading] = useState(false);
+
+  const pendingImages = useRef(
+    new Map<string, PreparedImage>()
+  );
+  const pendingFiles = useRef(
+    new Map<string, PreparedFile>()
+  );
+  const pendingAudios = useRef(
+    new Map<string, PreparedAudio>()
+  );
 
   const conversationState = useConversation({
     conversationId,
@@ -144,16 +165,6 @@ export default function ConversationScreen() {
   // avec fallback sur le polling serveur.
   const presence = peerPresence ?? serverPresence;
 
-  const pendingImages = useRef(
-    new Map<string, PreparedImage>()
-  );
-  const pendingFiles = useRef(
-    new Map<string, PreparedFile>()
-  );
-  const pendingAudios = useRef(
-    new Map<string, PreparedAudio>()
-  );
-
   const send = useSendMessage({
     conversationId,
     myId,
@@ -171,21 +182,159 @@ export default function ConversationScreen() {
 
   const audioRecorder = useChatAudioRecorder(notifyRecording);
 
-  const bottomPadding = keyboardVisible
-    ? 8
-    : Math.max(insets.bottom, 8) + 8;
-
-
   const handleMarkRead = useCallback(() => {
     conversationState.markRead();
     announceRead();
   }, [conversationState, announceRead]);
+
+  const saveCurrentRecordingAsPending = useCallback(async () => {
+    if (!conversationId || !audioRecorder.isRecording) return null;
+
+    const result = await audioRecorder.stopRecordingAndReturn();
+    if (!result?.prepared) return null;
+
+    const { prepared, waveform } = result;
+    const durationMs = Math.round(prepared.durationMs);
+    if (durationMs < 500) {
+      void deletePendingAudio(conversationId);
+      setPendingAudio(null);
+      return null;
+    }
+
+    const metadata = await savePendingAudio(
+      conversationId,
+      prepared.uri,
+      durationMs,
+      prepared.size,
+      waveform,
+      {
+        replyToId: actions.replyingTo?.id ?? null,
+        mimeType: prepared.mimeType,
+      }
+    );
+
+    setPendingAudio(metadata);
+    actions.cancelReply();
+    return metadata;
+  }, [conversationId, audioRecorder, actions]);
+
+  const handleSendPendingAudio = useCallback(async () => {
+    if (!pendingAudio || pendingAudioLoading) return;
+
+    setPendingAudioLoading(true);
+
+    const prepared: PreparedAudio = {
+      uri: pendingAudio.uri,
+      durationMs: pendingAudio.durationMs,
+      size: pendingAudio.size,
+      extension: pendingAudio.extension,
+      mimeType: pendingAudio.mimeType,
+      waveform: pendingAudio.waveform,
+    };
+
+    if (pendingAudio.replyToId) {
+      actions.setReplyingTo(
+        messages.find((m) => m.id === pendingAudio.replyToId) ?? null
+      );
+    }
+
+    try {
+      await send.sendAudio(prepared, pendingAudio.waveform);
+      await deletePendingAudio(conversationId);
+      setPendingAudio(null);
+    } catch (e) {
+      setNotice(
+        e instanceof AudioError
+          ? e.message
+          : "Impossible d'envoyer le message vocal."
+      );
+    } finally {
+      setPendingAudioLoading(false);
+    }
+  }, [pendingAudio, pendingAudioLoading, messages, send, conversationId, actions]);
+
+  const handleDeletePendingAudio = useCallback(async () => {
+    if (!conversationId) return;
+    await deletePendingAudio(conversationId);
+    setPendingAudio(null);
+  }, [conversationId]);
 
   useEffect(() => {
     if (messages.length > 0) {
       handleMarkRead();
     }
   }, [messages.length, handleMarkRead]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+
+    let active = true;
+    void getPendingAudio(conversationId).then((metadata) => {
+      if (active && metadata) setPendingAudio(metadata);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [conversationId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const unsubscribe = navigation.addListener('beforeRemove', async (e: any) => {
+        if (!conversationId || !audioRecorder.isRecording) return;
+
+        e.preventDefault();
+        await saveCurrentRecordingAsPending();
+        navigation.dispatch(e.data.action);
+      });
+
+      return () => unsubscribe();
+    }, [navigation, conversationId, audioRecorder.isRecording, saveCurrentRecordingAsPending])
+  );
+
+  useEffect(() => {
+    if (!myId) return;
+
+    let active = true;
+    let channel: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
+
+    async function subscribe() {
+      const { supabase } = await import('@/lib/supabase');
+      channel = supabase
+        .channel(`incoming-calls-recording:${myId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'calls',
+            filter: `callee_id=eq.${myId}`,
+          },
+          (payload) => {
+            const call = payload.new as import('@/services/call.service').Call;
+            if (call.status === 'ringing' && audioRecorder.isRecording) {
+              void saveCurrentRecordingAsPending();
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    if (active) void subscribe();
+
+    return () => {
+      active = false;
+      if (channel) {
+        void import('@/lib/supabase').then(({ supabase }) =>
+          supabase.removeChannel(channel!)
+        );
+      }
+    };
+  }, [myId, audioRecorder.isRecording, saveCurrentRecordingAsPending]);
+
+  const bottomPadding = keyboardVisible
+    ? 8
+    : Math.max(insets.bottom, 8) + 8;
 
   function handleChangeText(value: string) {
     setInput(value);
@@ -211,6 +360,11 @@ export default function ConversationScreen() {
           )
       );
       return;
+    }
+
+    if (pendingAudio) {
+      await deletePendingAudio(conversationId);
+      setPendingAudio(null);
     }
 
     await audioRecorder.startRecording(undefined, (e) =>
@@ -485,6 +639,14 @@ export default function ConversationScreen() {
                 </Text>
               </Pressable>
             </View>
+          ) : pendingAudio ? (
+            <ChatPendingAudioBanner
+              uri={pendingAudio.uri}
+              durationMs={pendingAudio.durationMs}
+              onDelete={handleDeletePendingAudio}
+              onSend={handleSendPendingAudio}
+              disabled={pendingAudioLoading}
+            />
           ) : drafts.draftImage ? (
             <ChatImageDraft
               uri={drafts.draftImage.uri}
@@ -691,8 +853,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-
-
-
-
-

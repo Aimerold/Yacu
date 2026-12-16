@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   useAudioRecorder,
   useAudioRecorderState,
@@ -25,6 +25,9 @@ export type UseChatAudioRecorderResult = {
     onStopped?: (prepared: PreparedAudio, waveform: number[]) => void,
     onError?: (error: AudioError | Error) => void
   ) => Promise<void>;
+  stopRecordingAndReturn: (
+    onError?: (error: AudioError | Error) => void
+  ) => Promise<{ prepared: PreparedAudio | null; waveform: number[] } | null>;
 };
 
 /**
@@ -91,10 +94,29 @@ export function useChatAudioRecorder(
     }
   };
 
+  const stopRecordingAndReturn = useCallback(
+    async (
+      onError?: (error: AudioError | Error) => void
+    ): Promise<{ prepared: PreparedAudio | null; waveform: number[] } | null> => {
+      try {
+        notifyRecording(false);
+        const prepared = await stopRecordingService(recorder);
+        const waveform = waveformCollector.current.stop();
+        return { prepared, waveform };
+      } catch (e) {
+        notifyRecording(false);
+        if (onError) onError(e instanceof Error ? e : new Error(String(e)));
+        return null;
+      }
+    },
+    [recorder, notifyRecording]
+  );
+
   return {
     isRecording: recorderState.isRecording,
     durationMs: recorderState.durationMillis,
     startRecording,
     stopRecording,
+    stopRecordingAndReturn,
   };
 }

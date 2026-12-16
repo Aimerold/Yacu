@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { unregisterStoredPushToken } from '@/lib/notifications';
+import { cleanupAllPendingAudios } from '@/services/pending-audio.service';
 
 export const PASSWORD_MIN_LENGTH = 8;
 
@@ -178,6 +179,7 @@ export async function changePassword(params: {
 export async function signOut(): Promise<void> {
   await Promise.race([
     unregisterStoredPushToken(),
+    cleanupAllPendingAudios(),
     new Promise<void>((resolve) => setTimeout(resolve, 3000)),
   ]);
 

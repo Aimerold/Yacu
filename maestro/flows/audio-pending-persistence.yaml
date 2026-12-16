@@ -1,0 +1,47 @@
+# Flow E2E : persistance d'un message vocal non envoyé
+#
+# Données requises :
+#   - Un compte existant : TEST_USER_A.
+#   - Une conversation privée existante (TEST_CONVERSATION_ID).
+#   - Un seul appareil suffit.
+#
+# Assertions attendues :
+#   - Le vocal en cours persiste après avoir quitté la conversation.
+#   - La bannière "Message vocal non envoyé" apparaît au retour.
+#   - L'envoi du vocal persistant fonctionne et le message apparaît.
+
+appId: "yacu.com.app"
+---
+# Étape 1 — Utilisateur A ouvre la conversation privée
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Conversations"
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+    retryTapIfNoChange: true
+- assertVisible: "Écris un message..."
+
+# Étape 2 — Démarrer l'enregistrement d'un vocal
+- tapOn:
+    id: "record-button"
+- assertVisible: "0:"
+
+# Étape 3 — Quitter la conversation avant d'envoyer
+- tapOn:
+    id: "back-button"
+- assertVisible: "Conversations"
+
+# Étape 4 — Revenir dans la conversation et vérifier la bannière
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+    retryTapIfNoChange: true
+- assertVisible: "Message vocal non envoyé"
+
+# Étape 5 — Envoyer le vocal persistant
+- tapOn: "Envoyer"
+- assertNotVisible: "Message vocal non envoyé"
+- assertVisible: "0:"
