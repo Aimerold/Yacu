@@ -1,0 +1,9 @@
+# Flow réutilisable : déconnexion + nettoyage token push
+# Usage : runFlow: utils/logout.yaml
+# Ce flow suppose que l'utilisateur est connecté et sur l'onglet Paramètres.
+
+appId: "yacu.com.app"
+---
+- tapOn: "Paramètres"
+- tapOn: "Se déconnecter"
+- assertVisible: "Connexion"

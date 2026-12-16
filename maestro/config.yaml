@@ -1,0 +1,17 @@
+# Configuration globale Maestro pour Yacu
+
+appId: "yacu.com.app"
+
+# Délai par défaut entre les actions et pour les assertions.
+# Ajustable par flow avec `timeout` si l'appareil est lent ou le réseau faible.
+env:
+  MAESTRO_TIMEOUT: "15000"
+  # Comptes de test — à remplacer par des UUID/comptes réels du projet Supabase.
+  # Les mots de passe sont injectés par `--env-var KEY=VALUE` au lancement.
+  TEST_USER_A_EMAIL: "test-a@yacu.local"
+  TEST_USER_B_EMAIL: "test-b@yacu.local"
+  # Identifiants d'une conversation existante entre A et B.
+  TEST_CONVERSATION_ID: "00000000-0000-0000-0000-000000000000"
+
+
+  

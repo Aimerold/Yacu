@@ -1,0 +1,55 @@
+# Flow E2E : parcours amitié complet
+#
+# Données requises :
+#   - Deux comptes existants sans relation d'amitié : TEST_USER_A et TEST_USER_B.
+#   - Les deux comptes ont des profils publics avec username/display_name renseignés.
+#
+# Assertions attendues :
+#   - A envoie une demande d'ami à B.
+#   - B reçoit la demande et peut l'accepter.
+#   - A voit B dans sa liste d'amis avec le statut "accepted".
+
+appId: "yacu.com.app"
+---
+# Étape 1 — Utilisateur A envoie une demande d'ami à B
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Contacts"
+- tapOn:
+    id: "search-users-input"
+- inputText: "${TEST_USER_B_USERNAME}"
+- tapOn: "Rechercher"
+- assertVisible: "${TEST_USER_B_DISPLAY_NAME}"
+
+- tapOn: "${TEST_USER_B_DISPLAY_NAME}"
+- tapOn: "Ajouter"
+- assertVisible: "Demande envoyée"
+
+# Étape 2 — Utilisateur B accepte la demande
+- runFlow: ../utils/logout.yaml
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_B_EMAIL}"
+      PASSWORD: "${TEST_USER_B_PASSWORD}"
+
+- tapOn: "Contacts"
+- tapOn: "Demandes"
+- assertVisible: "${TEST_USER_A_DISPLAY_NAME}"
+- tapOn: "Accepter"
+- assertVisible: "Ami ajouté"
+
+# Étape 3 — Utilisateur A voit B dans ses amis
+- runFlow: ../utils/logout.yaml
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Contacts"
+- assertVisible: "${TEST_USER_B_DISPLAY_NAME}"

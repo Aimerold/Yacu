@@ -1,0 +1,26 @@
+# Flow E2E : connexion compte existant
+#
+# Données requises :
+#   - Un compte existant dans Supabase Auth (email + mot de passe).
+#   - Variables d'env : TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD
+#
+# Assertions attendues :
+#   - L'écran de connexion s'affiche.
+#   - Après login, la liste des conversations (onglet "Conversations") est visible.
+
+appId: "yacu.com.app"
+---
+- runFlow:
+    when:
+      visible: "Conversations"
+    commands:
+      - runFlow: ../utils/logout.yaml
+
+- assertVisible: "Connexion"
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- assertVisible: "Conversations"

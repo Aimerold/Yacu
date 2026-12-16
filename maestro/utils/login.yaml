@@ -1,0 +1,15 @@
+# Flow réutilisable : connexion d'un compte existant
+# Usage : runFlow: utils/login.yaml
+# Nécessite les variables d'environnement : EMAIL, PASSWORD
+
+appId: "yacu.com.app"
+---
+- assertVisible: "Connexion"
+- tapOn:
+    id: "email-input"
+- inputText: "${EMAIL}"
+- tapOn:
+    id: "password-input"
+- inputText: "${PASSWORD}"
+- tapOn: "Se connecter"
+- assertVisible: "Conversations"

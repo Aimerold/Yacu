@@ -1,0 +1,48 @@
+# Flow E2E : réception et acceptation d'un appel entrant
+#
+# Données requises :
+#   - Deux comptes existants : TEST_USER_A (appelant) et TEST_USER_B (destinataire).
+#   - Une conversation privée existante entre A et B (TEST_CONVERSATION_ID).
+#   - Deux appareils physiques ou émulateurs (un pour A, un pour B).
+#
+# Assertions attendues :
+#   - B voit l'écran d'appel entrant avec le nom de A.
+#   - B peut accepter l'appel.
+#   - L'écran d'appel actif s'affiche avec le chronomètre.
+#   - A ou B raccroche ; l'appel se termine.
+
+appId: "yacu.com.app"
+---
+# Appareil A — initier l'appel
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Conversations"
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+- tapOn:
+    id: "call-button"
+- assertVisible: "Sonnerie…"
+
+# Appareil B — accepter l'appel (doit être exécuté sur le second appareil)
+# Ce bloc suppose que le flow est lancé en parallèle sur B, ou que Maestro Orchestra
+# synchronise les deux appareils.
+- runFlow:
+    when:
+      platform: android
+    commands:
+      # Si la notification push s'affiche, la taper pour ouvrir l'écran d'appel.
+      - tapOn:
+          text: "Appel entrant"
+          optional: true
+      - assertVisible: "Accepter"
+      - tapOn: "Accepter"
+      - assertVisible: "Appel en cours"
+
+# Raccrocher depuis A (ou B)
+- tapOn:
+    id: "end-button"
+- assertNotVisible: "Appel en cours"

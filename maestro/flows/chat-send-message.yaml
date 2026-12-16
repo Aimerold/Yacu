@@ -1,0 +1,50 @@
+# Flow E2E : envoi et réception d'un message texte
+#
+# Données requises :
+#   - Deux comptes existants : TEST_USER_A (expéditeur) et TEST_USER_B (destinataire).
+#   - Une conversation privée existante entre A et B (TEST_CONVERSATION_ID).
+#   - Deux appareils (ou un seul avec switch compte au début).
+#
+# Assertions attendues :
+#   - A voit son message dans la conversation.
+#   - B reçoit le message (assertion par notification push ou par vérification dans le chat).
+
+appId: "yacu.com.app"
+---
+# Étape 1 — Utilisateur A envoie un message
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_A_EMAIL}"
+      PASSWORD: "${TEST_USER_A_PASSWORD}"
+
+- tapOn: "Conversations"
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+    retryTapIfNoChange: true
+- assertVisible: "Écris un message..."
+
+- tapOn:
+    id: "message-input"
+- inputText: "Test Maestro ${MAESTRO_RUN_ID}"
+- tapOn: "Envoyer"
+- assertVisible: "Test Maestro ${MAESTRO_RUN_ID}"
+
+# Étape 2 — Switch vers l'utilisateur B pour vérifier la réception
+- runFlow: ../utils/logout.yaml
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_B_EMAIL}"
+      PASSWORD: "${TEST_USER_B_PASSWORD}"
+
+- tapOn: "Conversations"
+# Option 1 : ouvrir la conversation et vérifier le message.
+- tapOn:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+    retryTapIfNoChange: true
+- assertVisible: "Test Maestro ${MAESTRO_RUN_ID}"
+
+# Option 2 (commentée) : si le test est fait avec un seul appareil et que la notif arrive,
+# décommenter et adapter :
+# - assertVisible: "Nouveau message"
