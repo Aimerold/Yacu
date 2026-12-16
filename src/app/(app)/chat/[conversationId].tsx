@@ -58,6 +58,7 @@ import { useContactPresence } from '@/features/presence/hooks/useContactPresence
 import { useActiveConversation } from '@/hooks/useActiveConversation';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { dismissNotificationsByConversationId } from '@/lib/notifications';
+import { useMyProfile } from '@/hooks/useMyProfile';
 import { useUserSettings } from '@/hooks/useUserSettings';
 
 const KEYBOARD_BEHAVIOR: 'padding' | undefined = 'padding';
@@ -141,6 +142,10 @@ export default function ConversationScreen() {
   const typingEnabled =
     settings?.typing_indicator_enabled ?? true;
 
+  const myProfile = useMyProfile();
+  const myName =
+    myProfile?.display_name || myProfile?.username || undefined;
+
   const {
     peerTyping,
     peerRecording,
@@ -153,6 +158,8 @@ export default function ConversationScreen() {
   } = useConversationLive({
     conversationId,
     typingEnabled,
+    myId: myId ?? undefined,
+    myName,
   });
 
   const isGroup = conversationSummary?.type === 'group';

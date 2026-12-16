@@ -1,0 +1,50 @@
+# Flow E2E : indicateur de saisie dans la liste des conversations
+#
+# Configuration requise :
+#   - Deux appareils (ou deux sessions Maestro en parallèle) : A reste connecté
+#     et écrit sur l'appareil 1, B vérifie sur l'appareil 2.
+#   - Deux comptes existants : TEST_USER_A (expéditeur) et TEST_USER_B (destinataire).
+#   - Une conversation privée existante entre A et B (TEST_CONVERSATION_ID).
+#
+# Important : ce test NE fonctionne PAS avec un seul appareil en séquence
+# (logout A / login B), car la déconnexion de A coupe son canal Realtime et
+# son heartbeat — B ne verrait alors jamais l'indicateur.
+#
+# Assertions attendues :
+#   - B voit l'indicateur "en train d'écrire…" dans la liste pour la conversation.
+
+appId: "yacu.com.app"
+---
+# Étape 1 — B ouvre la liste des conversations sur l'appareil 2
+- runFlow:
+    file: ../utils/login.yaml
+    env:
+      EMAIL: "${TEST_USER_B_EMAIL}"
+      PASSWORD: "${TEST_USER_B_PASSWORD}"
+
+- tapOn: "Conversations"
+- assertVisible:
+    id: "conversation-${TEST_CONVERSATION_ID}"
+
+# Étape 2 — A ouvre la conversation sur l'appareil 1 et écrit
+# (à exécuter en parallèle sur un second appareil via `maestro test --device ...`)
+# - runFlow:
+#     file: ../utils/login.yaml
+#     env:
+#       EMAIL: "${TEST_USER_A_EMAIL}"
+#       PASSWORD: "${TEST_USER_A_PASSWORD}"
+# - tapOn: "Conversations"
+# - tapOn:
+#     id: "conversation-${TEST_CONVERSATION_ID}"
+#     retryTapIfNoChange: true
+# - assertVisible: "Écris un message..."
+# - tapOn:
+#     id: "message-input"
+# - inputText: "Test indicateur liste ${MAESTRO_RUN_ID}"
+# /!\ Ne pas envoyer le message : A doit rester en cours de saisie.
+
+# Étape 3 — B constate l'indicateur dans la liste
+# Attendre que l'heartbeat de A arrive (heartbeat envoyé toutes les 3 s max).
+- extendedWaitUntil:
+    visible: "en train d'écrire…"
+    timeout: 10000

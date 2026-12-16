@@ -18,9 +18,18 @@ type Params = {
   conversationId: string | undefined;
   /** Réglage « indicateur de saisie » : s'il est coupé, je n'envoie rien. */
   typingEnabled: boolean;
+  /** Identifiant de l'utilisateur connecté. */
+  myId: string | undefined;
+  /** Nom affichable de l'utilisateur connecté. */
+  myName: string | undefined;
 };
 
-export function useConversationLive({ conversationId, typingEnabled }: Params) {
+export function useConversationLive({
+  conversationId,
+  typingEnabled,
+  myId,
+  myName,
+}: Params) {
   const [peerTyping, setPeerTyping] = useState(false);
   const [peerRecording, setPeerRecording] = useState(false);
   const [peerPresence, setPeerPresence] = useState<PresenceInfo | null>(null);
@@ -33,11 +42,23 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
   const stopTimerRef = useRef<Timer | null>(null);
   const lastTypingSentRef = useRef(0);
   const typingEnabledRef = useRef(typingEnabled);
+  const myIdRef = useRef(myId);
+  const myNameRef = useRef(myName);
+  const isTypingRef = useRef(false);
+  const isRecordingRef = useRef(false);
 
   // CORRECTION : on met à jour la ref dans un effet, pas pendant le rendu.
   useEffect(() => {
     typingEnabledRef.current = typingEnabled;
   }, [typingEnabled]);
+
+  useEffect(() => {
+    myIdRef.current = myId;
+  }, [myId]);
+
+  useEffect(() => {
+    myNameRef.current = myName;
+  }, [myName]);
 
   const refreshReceipts = useCallback(async () => {
     if (!conversationId) return;
@@ -53,6 +74,21 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
     setPeerPresence((current) => {
       if (!current?.isOnline) return current;
       return { isOnline: false, lastSeenAt: current.lastSeenAt };
+    });
+  }, []);
+
+  const sendHeartbeat = useCallback(() => {
+    const id = myIdRef.current;
+    const name = myNameRef.current;
+    const channel = channelRef.current;
+
+    if (!id || !name || !channel) return;
+
+    channel.sendHeartbeat({
+      senderId: id,
+      typing: isTypingRef.current,
+      recording: isRecordingRef.current,
+      name,
     });
   }, []);
 
@@ -132,13 +168,20 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
       if (peerRecordingTimerRef.current) clearTimeout(peerRecordingTimerRef.current);
       if (peerPresenceTimerRef.current) clearTimeout(peerPresenceTimerRef.current);
 
-      if (lastTypingSentRef.current !== 0) channel.sendTyping(false);
+      if (lastTypingSentRef.current !== 0 || isTypingRef.current || isRecordingRef.current) {
+        lastTypingSentRef.current = 0;
+        isTypingRef.current = false;
+        isRecordingRef.current = false;
+        channel.sendTyping(false);
+        sendHeartbeat();
+      } else {
+        lastTypingSentRef.current = 0;
+      }
 
-      lastTypingSentRef.current = 0;
       channel.close();
       channelRef.current = null;
     };
-  }, [conversationId, refreshReceipts, clearPeerPresence]);
+  }, [conversationId, refreshReceipts, clearPeerPresence, sendHeartbeat]);
 
   /** À appeler à chaque frappe : envoie « en train d'écrire » (au plus toutes les 3 s). */
   const notifyTyping = useCallback(() => {
@@ -150,39 +193,51 @@ export function useConversationLive({ conversationId, typingEnabled }: Params) {
 
     const now = Date.now();
 
+    isTypingRef.current = true;
+
     if (now - lastTypingSentRef.current > TYPING_SEND_INTERVAL_MS) {
       lastTypingSentRef.current = now;
       channel.sendTyping(true);
+      sendHeartbeat();
     }
 
     if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
 
     stopTimerRef.current = setTimeout(() => {
       lastTypingSentRef.current = 0;
+      isTypingRef.current = false;
       channelRef.current?.sendTyping(false);
+      sendHeartbeat();
     }, TYPING_IDLE_MS);
-  }, []);
+  }, [sendHeartbeat]);
 
   /** À appeler à l'envoi ou quand le champ est vidé. */
   const stopTyping = useCallback(() => {
     if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
 
-    if (lastTypingSentRef.current !== 0) {
+    if (lastTypingSentRef.current !== 0 || isTypingRef.current) {
       lastTypingSentRef.current = 0;
+      isTypingRef.current = false;
       channelRef.current?.sendTyping(false);
+      sendHeartbeat();
     }
-  }, []);
+  }, [sendHeartbeat]);
 
   /** Prévient le correspondant que mon statut de lecture a changé. */
   const announceRead = useCallback(() => {
     channelRef.current?.sendReceipt();
   }, []);
 
-  const notifyRecording = useCallback((recording: boolean) => {
-    if (!typingEnabledRef.current) return;
+  const notifyRecording = useCallback(
+    (recording: boolean) => {
+      if (!typingEnabledRef.current) return;
 
-    channelRef.current?.sendRecording(recording);
-  }, []);
+      isRecordingRef.current = recording;
+      channelRef.current?.sendRecording(recording);
+      sendHeartbeat();
+    },
+    [sendHeartbeat]
+  );
 
   return {
     peerTyping,

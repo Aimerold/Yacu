@@ -11,11 +11,23 @@ export type RecordingPayload = {
   recording: boolean;
 };
 
+export type HeartbeatPayload = {
+  /** Identifiant de l'utilisateur qui émet le battement. */
+  senderId: string;
+  /** Indique si l'utilisateur est en train d'écrire. */
+  typing: boolean;
+  /** Indique si l'utilisateur est en train d'enregistrer un vocal. */
+  recording: boolean;
+  /** Nom affichable de l'utilisateur (utile pour les groupes). */
+  name: string;
+};
+
 export type LiveChannel = {
   sendTyping: (typing: boolean) => void;
   sendRecording: (recording: boolean) => void;
   sendReceipt: () => void;
   sendPresence: (payload: PresencePayload) => void;
+  sendHeartbeat: (payload: HeartbeatPayload) => void;
   close: () => void;
 };
 
@@ -41,6 +53,7 @@ export function openConversationChannel(
     onRecording: (recording: boolean) => void;
     onReceipt: () => void;
     onPresence: (payload: PresencePayload) => void;
+    onHeartbeat?: (payload: HeartbeatPayload) => void;
     onStatus: (status: string) => void;
   }
 ): LiveChannel {
@@ -66,6 +79,10 @@ export function openConversationChannel(
         handlers.onRecording(!!payload?.recording);
       })
       .on('broadcast', { event: 'receipt' }, () => handlers.onReceipt())
+      .on('broadcast', { event: 'heartbeat' }, (message) => {
+        const payload = message.payload as HeartbeatPayload | undefined;
+        if (payload?.senderId) handlers.onHeartbeat?.(payload);
+      })
       .on('broadcast', { event: 'presence' }, (message) => {
         const payload = message.payload as PresencePayload | undefined;
         if (payload?.userId) handlers.onPresence(payload);
@@ -150,6 +167,8 @@ export function openConversationChannel(
     sendReceipt: () => send('receipt', {}),
     sendPresence: (payload) =>
       send('presence', payload as unknown as Record<string, unknown>),
+    sendHeartbeat: (payload) =>
+      send('heartbeat', payload as unknown as Record<string, unknown>),
     close: () => {
       closed = true;
       subscribed = false;

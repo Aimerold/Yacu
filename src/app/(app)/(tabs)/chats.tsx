@@ -13,20 +13,37 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import AppHeader from '@/components/layout/AppHeader';
 import Avatar from '@/components/ui/Avatar';
-import { getMyConversations } from '@/services/conversation.service';
+import {
+  getCurrentUserId,
+  getMyConversations,
+} from '@/services/conversation.service';
 import type { ConversationSummary } from '@/services/conversation.service';
+import { useConversationListLive } from '@/features/messages/hooks/useConversationListLive';
+import type { ConversationLiveState } from '@/features/messages/hooks/useConversationListLive';
 import { subscribeToMyMessages } from '@/services/message.service';
 import { formatListTime } from '@/utils/format';
 import { colors } from '@/theme/tokens';
 
 
 
-function previewOf(conversation: ConversationSummary): string {
+function previewOf(
+  conversation: ConversationSummary,
+  live: ConversationLiveState | undefined
+): string {
+  const isGroup = conversation.type === 'group';
+  const prefix = isGroup && live?.name ? `${live.name} ` : '';
+
+  if (live?.recording) {
+    return `${prefix}enregistre un message vocal…`;
+  }
+
+  if (live?.typing) {
+    return `${prefix}en train d'écrire…`;
+  }
+
   const last = conversation.last_message;
 
-
   if (!last) return 'Aucun message';
-
 
   const text =
     last.type === 'image'
@@ -38,7 +55,6 @@ function previewOf(conversation: ConversationSummary): string {
           : last.type === 'call_log'
             ? '📞 Appel'
             : last.content ?? '';
-
 
   return last.mine ? `Toi : ${text}` : text;
 }
@@ -63,6 +79,7 @@ export default function ChatsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [myId, setMyId] = useState<string | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 
@@ -72,8 +89,12 @@ export default function ChatsScreen() {
 
 
     try {
-      const result = await getMyConversations();
+      const [result, me] = await Promise.all([
+        getMyConversations(),
+        getCurrentUserId(),
+      ]);
       setConversations(result);
+      setMyId(me);
       setError('');
     } catch (e) {
       const message =
@@ -134,6 +155,20 @@ export default function ChatsScreen() {
       return normalize(`${directName} ${groupName}`).includes(needle);
     });
   }, [conversations, trimmedQuery]);
+
+
+
+  // Limite : on ouvre un canal Realtime `conversation:<id>` par conversation
+  // affichée, mais on plafonne à 20 canaux pour ne pas saturer la connexion
+  // Realtime. Les canaux des conversations qui sortent de ce slice sont fermés.
+  // À terme on pourra affiner avec `onViewableItemsChanged` pour ne suivre que
+  // les éléments réellement visibles à l'écran.
+  const visibleConversationIds = useMemo(
+    () => filtered.map((conversation) => conversation.id),
+    [filtered]
+  );
+
+  const liveStates = useConversationListLive(visibleConversationIds, myId);
 
 
 
@@ -249,11 +284,14 @@ export default function ChatsScreen() {
               const time = item.last_message
                 ? formatListTime(item.last_message.created_at)
                 : '';
+              const live = liveStates.get(item.id);
+              const isLive = live?.typing || live?.recording;
 
 
               return (
                 <Pressable
                   style={styles.row}
+                  testID={`conversation-${item.id}`}
                   onPress={() => openConversation(item.id)}
                 >
                   <View style={styles.avatarWrap}>
@@ -285,12 +323,13 @@ export default function ChatsScreen() {
                         style={[
                           styles.preview,
                           hasUnread && styles.previewUnread,
+                          isLive && styles.previewLive,
                         ]}
                         numberOfLines={1}
                       >
-                        {previewOf(item)}
+                        {previewOf(item, live)}
                       </Text>
-                      {hasUnread && (
+                      {hasUnread && !isLive && (
                         <View style={styles.badge}>
                           <Text style={styles.badgeText}>
                             {item.unread_count > 99 ? '99+' : item.unread_count}
@@ -415,6 +454,10 @@ const styles = StyleSheet.create({
   previewUnread: {
     color: colors.text,
     fontWeight: '600',
+  },
+  previewLive: {
+    color: colors.accent,
+    fontStyle: 'italic',
   },
   badge: {
     minWidth: 22,
