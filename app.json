@@ -10,11 +10,12 @@
     "ios": {
       "icon": "./assets/images/iconemoderne.png"
     },
-    "android": {
-      "package": "yacu.com.app",
-      "googleServicesFile": "./google-services.json",
-      "softwareKeyboardLayoutMode": "resize",
-      "adaptiveIcon": {
+      "android": {
+        "package": "yacu.com.app",
+        "googleServicesFile": "./google-services.json",
+        "softwareKeyboardLayoutMode": "resize",
+        "permissions": ["android.permission.USE_FULL_SCREEN_INTENT"],
+        "adaptiveIcon": {
         "backgroundColor": "#FF7900",
         "foregroundImage": "./assets/images/iconemoderne.png",
         "backgroundImage": "./assets/images/iconemoderne.png",

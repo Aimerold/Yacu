@@ -34,6 +34,7 @@
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
+    "full-screen-call": "file:./modules/full-screen-call",
     "livekit-client": "^2.24.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",

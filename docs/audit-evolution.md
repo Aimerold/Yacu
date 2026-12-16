@@ -118,6 +118,38 @@ Les deux migrations sont déjà appliquées en prod, donc `20261215010000` est u
 fusionner sans une opération de réconciliation manuelle. L'état final des
 fonctions est correct et sécurisé.
 
+## Notes sur le problème 1 (écran d'appel entrant automatique)
+
+### Android
+
+- Implémentation retenue : module natif Expo minimal `modules/full-screen-call` qui
+  construit une notification Android avec `setFullScreenIntent(true, true)`.
+- La permission `android.permission.USE_FULL_SCREEN_INTENT` est ajoutée dans
+  `app.json` (`android.permissions`).
+- Le hook `usePushNotifications` écoute les notifications reçues au premier plan
+  (`addNotificationReceivedListener`) et déclenche `presentFullScreenIncomingCall(...)`
+  quand `type === 'incoming_call'`. Le listener de réponse est conservé pour le cas
+  "app tuée puis ouverte par tap".
+
+#### Android 14+ (API 34+) — action utilisateur requise
+
+- À partir d'Android 14, la permission `USE_FULL_SCREEN_INTENT` n'est plus accordée
+  automatiquement à l'installation. L'application doit la demander explicitement.
+- Le module natif expose `canUseFullScreenIntent()` et
+  `requestFullScreenIntentPermission()`. Si la permission est refusée
+  définitivement, `openAppSettings()` redirige l'utilisateur vers les paramètres
+  système de l'application pour qu'il active "Afficher les notifications à
+  l'écran de verrouillage" / "Full-screen intents" manuellement.
+- Le helper JS `ensureFullScreenIntentPermission()` est appelé au montage de
+  `usePushNotifications` sur Android pour anticiper cette configuration.
+
+### iOS
+
+- iOS n'est pas couvert par ce module natif. L'app affiche une notification
+  standard via `expo-notifications` en attendant l'intégration CallKit (P1-5).
+- CallKit reste planifié en post-beta après Sentry et E2E (ordre #6 du tableau
+  "Post-beta").
+
 ## Hors scope beta Android
 
 | Code | Intitulé | Raison | Sortie attendue |

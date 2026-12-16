@@ -8,6 +8,8 @@ const mockGetLastNotificationResponse = jest.fn().mockResolvedValue(null);
 const mockClearLastNotificationResponse = jest.fn().mockResolvedValue(undefined);
 const mockAddNotificationResponseListener = jest.fn().mockResolvedValue(() => undefined);
 const mockDismissNotificationsByConversationId = jest.fn().mockResolvedValue(undefined);
+const mockPresentFullScreenIncomingCall = jest.fn();
+const mockEnsureFullScreenIntentPermission = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('@/lib/notifications', () => ({
   initializeNotifications: () => mockInitializeNotifications(),
@@ -21,6 +23,14 @@ jest.mock('@/lib/notifications', () => ({
   dismissNotificationsByConversationId: (id: string) =>
     mockDismissNotificationsByConversationId(id),
 }));
+
+jest.mock('@/lib/full-screen-call', () => {
+  return {
+    presentFullScreenIncomingCall: (...args: unknown[]) =>
+      mockPresentFullScreenIncomingCall(...args),
+    ensureFullScreenIntentPermission: () => mockEnsureFullScreenIntentPermission(),
+  };
+});
 
 jest.mock('@/lib/active-conversation', () => ({
   getActiveConversationId: () => 'active-conversation',
@@ -62,6 +72,7 @@ jest.mock('@/lib/supabase', () => ({
 
 jest.mock('expo-notifications', () => ({
   addPushTokenListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
+  addNotificationReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
 }));
 
 const mockAppStateAddEventListener = jest.fn().mockReturnValue({
@@ -93,6 +104,13 @@ describe('usePushNotifications', () => {
     mockSettings.push_notifications_enabled = true;
     mockCurrentSession = { user: { id: 'user-1' } };
     mockAuthListeners.length = 0;
+    mockGetLastNotificationResponse.mockResolvedValue(null);
+
+    Object.defineProperty(require('react-native'), 'Platform', {
+      value: { OS: 'ios', select: jest.fn() },
+      writable: true,
+      configurable: true,
+    });
   });
 
   it('initialise les notifications au montage', async () => {
@@ -413,5 +431,113 @@ describe('usePushNotifications', () => {
     });
 
     expect(remove).toHaveBeenCalled();
+  });
+
+  it('route un appel entrant recu au premier plan vers l ecran d appel (Android)', async () => {
+    Object.defineProperty(require('react-native'), 'Platform', {
+      value: { OS: 'android', select: jest.fn() },
+      writable: true,
+      configurable: true,
+    });
+
+    const addNotificationReceivedListener =
+      require('expo-notifications').addNotificationReceivedListener as jest.Mock;
+    let notificationHandler: ((event: {
+      request: { content: { data: Record<string, unknown> } };
+    }) => void) | null = null;
+
+    addNotificationReceivedListener.mockImplementation((handler) => {
+      notificationHandler = handler;
+      return { remove: jest.fn() };
+    });
+
+    await renderHook(() => usePushNotifications());
+    await flushPromises();
+
+    expect(notificationHandler).not.toBeNull();
+
+    await act(async () => {
+      notificationHandler?.({
+        request: {
+          content: {
+            data: {
+              type: 'incoming_call',
+              callId: 'call-foreground',
+              conversationId: 'conv-foreground',
+            },
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/(app)/call/[callId]',
+        params: {
+          callId: 'call-foreground',
+          conversationId: 'conv-foreground',
+        },
+      });
+    });
+
+    expect(mockPresentFullScreenIncomingCall).toHaveBeenCalledWith({
+      title: 'Appel entrant',
+      body: 'Quelqu’un t’appelle',
+      callId: 'call-foreground',
+      conversationId: 'conv-foreground',
+    });
+
+    // Remettre le mock iOS par défaut pour les tests suivants.
+    Object.defineProperty(require('react-native'), 'Platform', {
+      value: { OS: 'ios', select: jest.fn() },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('ignore les notifications non-appel recues au premier plan', async () => {
+    Object.defineProperty(require('react-native'), 'Platform', {
+      value: { OS: 'android', select: jest.fn() },
+      writable: true,
+      configurable: true,
+    });
+
+    const addNotificationReceivedListener =
+      require('expo-notifications').addNotificationReceivedListener as jest.Mock;
+    let notificationHandler: ((event: {
+      request: { content: { data: Record<string, unknown> } };
+    }) => void) | null = null;
+
+    addNotificationReceivedListener.mockImplementation((handler) => {
+      notificationHandler = handler;
+      return { remove: jest.fn() };
+    });
+
+    await renderHook(() => usePushNotifications());
+    await flushPromises();
+
+    await act(async () => {
+      notificationHandler?.({
+        request: {
+          content: {
+            data: {
+              type: 'message',
+              conversationId: 'conv-foreground',
+            },
+          },
+        },
+      });
+    });
+
+    await flushPromises();
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockPresentFullScreenIncomingCall).not.toHaveBeenCalled();
+
+    Object.defineProperty(require('react-native'), 'Platform', {
+      value: { OS: 'ios', select: jest.fn() },
+      writable: true,
+      configurable: true,
+    });
   });
 });

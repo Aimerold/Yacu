@@ -11,6 +11,10 @@ import {
   unregisterStoredPushToken,
   type NotificationData,
 } from '@/lib/notifications';
+import {
+  ensureFullScreenIntentPermission,
+  presentFullScreenIncomingCall,
+} from '@/lib/full-screen-call';
 import { supabase } from '@/lib/supabase';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
@@ -77,6 +81,37 @@ export function usePushNotifications(): void {
     [router]
   );
 
+  /**
+   * Affiche la notification plein écran pour un appel entrant reçu au premier
+   * plan (Android uniquement). Sur iOS/web, ce helper est un no-op en attendant
+   * l'intégration CallKit (P1-5).
+   */
+  const handleIncomingCallForeground = useCallback(
+    async (data: NotificationData | null) => {
+      if (!data) return;
+      if (data.type !== 'incoming_call') return;
+      if (
+        typeof data.callId !== 'string' ||
+        typeof data.conversationId !== 'string'
+      ) {
+        return;
+      }
+
+      // Route immédiatement vers l'écran d'appel.
+      await handleNotificationData(data);
+
+      // Déclenche la notification plein écran native (Android).
+      // La permission est vérifiée/demandée côté natif et via ensureFullScreenIntentPermission.
+      presentFullScreenIncomingCall({
+        title: 'Appel entrant',
+        body: 'Quelqu’un t’appelle',
+        callId: data.callId,
+        conversationId: data.conversationId,
+      });
+    },
+    [handleNotificationData]
+  );
+
   // Initialisation du handler global (une seule fois au montage).
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -84,6 +119,12 @@ export function usePushNotifications(): void {
     let mounted = true;
 
     async function setup() {
+      // Sur Android, s'assurer que la permission full-screen intent est accordée
+      // dès que possible. Sur Android 14+, cela ouvre les paramètres si nécessaire.
+      if (Platform.OS === 'android') {
+        void ensureFullScreenIntentPermission();
+      }
+
       await initializeNotifications();
       if (!mounted || lastResponseHandledRef.current) return;
 
@@ -126,6 +167,37 @@ export function usePushNotifications(): void {
       cleanup?.();
     };
   }, [handleNotificationData]);
+
+  // Listener des notifications reçues au premier plan (unique).
+  // Affiche la notification plein écran pour les appels entrants sur Android.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    let mounted = true;
+
+    const subscription = Notifications.addNotificationReceivedListener(
+      (event) => {
+        if (!mounted) return;
+
+        const data = event.request.content.data as unknown;
+        if (typeof data !== 'object' || data === null) return;
+
+        const typed = data as Record<string, unknown>;
+        if (typed.type !== 'incoming_call') return;
+
+        void handleIncomingCallForeground({
+          type: typed.type,
+          callId: typed.callId,
+          conversationId: typed.conversationId,
+        });
+      }
+    );
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [handleIncomingCallForeground]);
 
   // Nettoyage des notifications au retour au premier plan quand une
   // conversation est ouverte (utile si les messages ont été lus sur un autre
