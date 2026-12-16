@@ -6,9 +6,12 @@ group = "expo.modules.fullscreencall"
 version = "1.0.0"
 
 android {
-  compileSdk = 35
-  minSdk = 24
   namespace "expo.modules.fullscreencall"
+  compileSdk = 37
+
+  defaultConfig {
+    minSdk = 24
+  }
 
   buildTypes {
     release {
@@ -29,3 +32,5 @@ dependencies {
   implementation "org.jetbrains.kotlin:kotlin-stdlib"
   implementation project(":expo-modules-core")
 }
+
+
