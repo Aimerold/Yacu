@@ -1,40 +1,61 @@
-import Avatar from '@/components/ui/Avatar';
+import OngoingCallUI from '@/features/calls/components/OngoingCallUI';
+import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
+import {
+  useLiveKitRoom,
+  type UseLiveKitRoomResult,
+} from '@/features/calls/hooks/useLiveKitRoom';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
+import { dismissFullScreenIncomingCall } from '@/lib/full-screen-call';
 import type { Call } from '@/services/call.service';
 import {
   endCall,
   getCallWithParticipant,
   updateCallStatus,
 } from '@/services/call.service';
-import { colors } from '@/theme/tokens';
-import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from 'expo-audio';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, StyleSheet, View } from 'react-native';
+
+import IncomingCallUI from './IncomingCallUI';
 
 type Props = {
   call: Call | null;
   onClose: () => void;
 };
 
-export default function IncomingCallModal({
-  call,
-  onClose,
-}: Props) {
-  const router = useRouter();
+export default function IncomingCallModal({ call, onClose }: Props) {
   const [handling, setHandling] = useState(false);
   const [error, setError] = useState('');
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
+  const [acceptedLocally, setAcceptedLocally] = useState(false);
+  const [callDuration, setCallDuration] = useState(0);
   const handledRef = useRef(false);
+  const leavingRef = useRef(false);
+
+  const conversationId = call?.conversation_id;
+
+  // Sonnerie locale du modal (remplacée par useCallRingtone dans CallScreen).
+  const player = useAudioPlayer(
+    require('../../../../assets/sounds/ringtone.mp3')
+  );
+  const playerRef = useRef(player);
+  useEffect(() => {
+    playerRef.current = player;
+  });
+
+  // Réinitialise les flags d'action et la sonnerie quand l'identifiant d'appel
+  // change. L'état React est remis à zéro par React lui-même grâce à la clé
+  // `key={call?.id}` utilisée par le parent.
+  useEffect(() => {
+    handledRef.current = false;
+    leavingRef.current = false;
+    try {
+      playerRef.current.pause();
+    } catch {
+      // Ignorer les erreurs de pause.
+    }
+  }, [call?.id]);
 
   useEffect(() => {
     if (!call) return;
@@ -51,66 +72,132 @@ export default function IncomingCallModal({
     };
   }, [call]);
 
-  // ✅ Création du player (sans options non supportées)
-  const player = useAudioPlayer(
-    require('../../../../assets/sounds/ringtone.mp3')
-  );
-
-  // ✅ Configuration et lecture dans un useEffect
   useEffect(() => {
     if (!call) return;
-
     try {
-      // On utilise `player.loop = true` mais avec une directive pour le linter
       // eslint-disable-next-line react-hooks/immutability
       player.loop = true;
       player.play();
-    } catch (e) {
-      console.log('Erreur lecture sonnerie:', e);
+    } catch {
+      // Ignorer silencieusement : la sonnerie n'est pas critique.
     }
-
     return () => {
       player.pause();
     };
   }, [call, player]);
 
-  if (!call) return null;
+  const handleFatalDisconnect = useCallback(
+    async (message: string) => {
+      if (leavingRef.current || !call) return;
+      leavingRef.current = true;
+      try {
+        await endCall(call.id, 'failed', 'network');
+      } catch {
+        // Ignorer : l'objectif est de fermer le modal proprement.
+      }
+      setError(message);
+      onClose();
+    },
+    [call, onClose]
+  );
+
+  const livekit = useLiveKitRoom({
+    callId: call?.id,
+    conversationId,
+    connect: false,
+    onFatalDisconnect: handleFatalDisconnect,
+  });
+
+  const {
+    connect: livekitConnect,
+    disconnect: livekitDisconnect,
+    toggleMute: livekitToggleMute,
+    toggleSpeaker: livekitToggleSpeaker,
+    connected: livekitConnected,
+    connecting: livekitConnecting,
+    reconnecting: livekitReconnecting,
+    muted: livekitMuted,
+    speakerOn: livekitSpeakerOn,
+    error: livekitError,
+  } = livekit;
+
+  const livekitRef = useRef<UseLiveKitRoomResult>(livekit);
+  const ringtoneRef = useRef<{ stop: () => void }>({ stop: () => {} });
+
+  useEffect(() => {
+    livekitRef.current = livekit;
+    ringtoneRef.current = { stop: () => player.pause() };
+  });
+
+  const handleTerminalStatus = useCallback(
+    (status: string) => {
+      if (leavingRef.current) return;
+      leavingRef.current = true;
+      ringtoneRef.current.stop();
+      livekitRef.current.disconnect().finally(() => {
+        void dismissNotificationsByCallId(call?.id ?? '');
+        dismissFullScreenIncomingCall();
+        onClose();
+      });
+    },
+    [call, onClose]
+  );
+
+  const handleAccepted = useCallback(() => {
+    void livekitRef.current.connect();
+  }, []);
+
+  const { hasAccepted } = useCallStatus({
+    callId: call?.id,
+    isCaller: false,
+    initialStatus: call?.status ?? null,
+    onTerminal: handleTerminalStatus,
+    onAccepted: handleAccepted,
+  });
+
+  const hasAcceptedEffective = hasAccepted || acceptedLocally;
+
+  // Arrête la sonnerie dès que l'appel est accepté ou terminal.
+  useEffect(() => {
+    if (hasAcceptedEffective || !call) {
+      player.pause();
+    }
+  }, [hasAcceptedEffective, call, player]);
+
+  // Chrono dès que l'appel est accepté effectivement.
+  useEffect(() => {
+    if (!hasAcceptedEffective) return;
+    const timer = setInterval(() => {
+      setCallDuration((value) => value + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [hasAcceptedEffective]);
 
   async function accept() {
     if (!call || handling || handledRef.current) {
-      console.log('[incoming-call] accept ignored:', {
-        callId: call?.id,
-        handling,
-        handled: handledRef.current,
-      });
       return;
     }
     handledRef.current = true;
-    console.log('[incoming-call] accept - envoi accepted pour', call.id);
     try {
       setHandling(true);
       const { call: currentCall } = await getCallWithParticipant(call.id);
       if (currentCall.status !== 'ringing') {
-        console.log('[incoming-call] accept aborted - status:', currentCall.status);
         setError('Cet appel n’est plus disponible.');
         onClose();
         return;
       }
       await updateCallStatus(call.id, 'accepted');
-      console.log('[incoming-call] accept - accepted envoyé pour', call.id);
+      setAcceptedLocally(true);
+      dismissFullScreenIncomingCall();
       void dismissNotificationsByCallId(call.id);
-      onClose();
-      router.push({
-        pathname: '/call/[callId]',
-        params: {
-          callId: call.id,
-          conversationId: call.conversation_id,
-        },
-      });
+      await livekitConnect();
     } catch (e) {
       handledRef.current = false;
       const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
-      console.error('[incoming-call] accept failed:', call.id, e);
+      if (__DEV__) {
+         
+        console.error('[incoming-call] accept failed:', call.id, e);
+      }
       setError(message);
     } finally {
       setHandling(false);
@@ -118,110 +205,123 @@ export default function IncomingCallModal({
   }
 
   async function decline() {
-    if (!call || handling || handledRef.current) {
-      console.log('[incoming-call] decline ignored:', {
-        callId: call?.id,
-        handling,
-        handled: handledRef.current,
-      });
+    if (!call || handling || handledRef.current || leavingRef.current) {
       return;
     }
     handledRef.current = true;
-    console.log('[incoming-call] decline - envoi declined pour', call.id);
+    leavingRef.current = true;
     try {
       setHandling(true);
       const { call: currentCall } = await getCallWithParticipant(call.id);
       if (currentCall.status !== 'ringing') {
-        console.log('[incoming-call] decline aborted - already terminal:', currentCall.status);
         onClose();
         return;
       }
       await endCall(call.id, 'declined', 'declined');
-      console.log('[incoming-call] decline - declined envoyé pour', call.id);
+      player.pause();
       void dismissNotificationsByCallId(call.id);
+      dismissFullScreenIncomingCall();
+      await livekitDisconnect();
       onClose();
     } catch (e) {
       handledRef.current = false;
+      leavingRef.current = false;
       const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
-      console.error('[incoming-call] decline failed:', call.id, e);
+      if (__DEV__) {
+         
+        console.error('[incoming-call] decline failed:', call.id, e);
+      }
       setError(message);
     } finally {
       setHandling(false);
     }
   }
 
+  async function handleEndCall() {
+    if (!call || handling || leavingRef.current) {
+      return;
+    }
+    leavingRef.current = true;
+    try {
+      setHandling(true);
+      player.pause();
+      const status = hasAcceptedEffective || livekitConnected ? 'ended' : 'declined';
+      const reason: 'hangup' | 'declined' =
+        hasAcceptedEffective || livekitConnected ? 'hangup' : 'declined';
+      await endCall(call.id, status, reason);
+      void dismissNotificationsByCallId(call.id);
+      dismissFullScreenIncomingCall();
+      await livekitDisconnect();
+      onClose();
+    } catch (e) {
+      leavingRef.current = false;
+      const message = e instanceof Error ? e.message : "Impossible de raccrocher l'appel.";
+      if (__DEV__) {
+         
+        console.error('[incoming-call] handleEndCall failed:', call.id, e);
+      }
+      setError(message);
+    } finally {
+      setHandling(false);
+    }
+  }
+
+  const statusText = useMemo(() => {
+    if (livekitConnecting) return "Connexion à l'appel…";
+    if (livekitReconnecting) return 'Reconnexion…';
+    if (error || livekitError) return error || livekitError;
+    if (hasAcceptedEffective) {
+      const duration = `${Math.floor(callDuration / 60)}:${(callDuration % 60)
+        .toString()
+        .padStart(2, '0')}`;
+      return `Appel en cours • ${duration}`;
+    }
+    return 'Appel audio entrant';
+  }, [
+    livekitConnecting,
+    livekitReconnecting,
+    error,
+    livekitError,
+    hasAcceptedEffective,
+    callDuration,
+  ]);
+
+  if (!call) return null;
+
   return (
-    <Modal transparent visible animationType="fade">
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Avatar name={callerName} uri={callerAvatar} size={88} />
-          <Text style={styles.title}>{callerName}</Text>
-          <Text style={styles.subtitle}>Appel audio entrant…</Text>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <View style={styles.actions}>
-            <Pressable
-              style={[styles.button, styles.declineButton]}
-              onPress={decline}
-              disabled={handling}
-              accessibilityLabel="Refuser l'appel"
-            >
-              {handling ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Ionicons name="close" size={28} color="#FFFFFF" />
-              )}
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.acceptButton]}
-              onPress={accept}
-              disabled={handling}
-              accessibilityLabel="Accepter l'appel"
-            >
-              {handling ? (
-                <ActivityIndicator color="#081426" />
-              ) : (
-                <Ionicons name="call" size={28} color="#081426" />
-              )}
-            </Pressable>
-          </View>
-        </View>
+    <Modal transparent visible animationType="fade" statusBarTranslucent>
+      <View style={styles.container}>
+        {hasAcceptedEffective ? (
+          <OngoingCallUI
+            callerName={callerName}
+            callerAvatar={callerAvatar}
+            statusText={statusText}
+            muted={livekitMuted}
+            speakerOn={livekitSpeakerOn}
+            onToggleMute={livekitToggleMute}
+            onToggleSpeaker={livekitToggleSpeaker}
+            onEndCall={handleEndCall}
+            ending={handling}
+            disabled={handling}
+          />
+        ) : (
+          <IncomingCallUI
+            callerName={callerName}
+            callerAvatar={callerAvatar}
+            onAccept={accept}
+            onDecline={decline}
+            disabled={handling}
+            loading={handling}
+            error={error || livekitError}
+          />
+        )}
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  container: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
   },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    backgroundColor: colors.background,
-    borderRadius: 24,
-    padding: 28,
-    alignItems: 'center',
-    gap: 12,
-  },
-  title: { color: colors.text, fontSize: 24, fontWeight: '700' },
-  subtitle: { color: colors.textSecondary, fontSize: 15 },
-  error: { color: '#EF4444', textAlign: 'center' },
-  actions: { flexDirection: 'row', gap: 28, marginTop: 24 },
-  button: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  declineButton: { backgroundColor: '#EF4444' },
-  acceptButton: { backgroundColor: colors.accent },
 });
-
-
-
-

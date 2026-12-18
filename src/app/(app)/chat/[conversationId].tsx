@@ -311,12 +311,23 @@ export default function ConversationScreen() {
     if (!myId) return;
 
     let active = true;
-    let channel: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
+    let channelRef: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
+    const channelName = `incoming-calls-recording:${myId}`;
 
     async function subscribe() {
       const { supabase } = await import('@/lib/supabase');
-      channel = supabase
-        .channel(`incoming-calls-recording:${myId}`)
+      if (!active) return;
+
+      // Éviter de recréer un canal si un appel précédent n'a pas encore été
+      // nettoyé (dépendances instables du useEffect).
+      if (channelRef) {
+        await supabase.removeChannel(channelRef);
+        channelRef = null;
+      }
+
+      const channel = supabase.channel(channelName);
+      channelRef = channel;
+      channel
         .on(
           'postgres_changes',
           {
@@ -335,17 +346,23 @@ export default function ConversationScreen() {
         .subscribe();
     }
 
-    if (active) void subscribe();
+    void subscribe();
 
     return () => {
       active = false;
-      if (channel) {
+      if (channelRef) {
         void import('@/lib/supabase').then(({ supabase }) =>
-          supabase.removeChannel(channel!)
+          supabase.removeChannel(channelRef!)
         );
       }
     };
-  }, [myId, audioRecorder.isRecording, saveCurrentRecordingAsPending]);
+  // Les dépendances audioRecorder.isRecording et saveCurrentRecordingAsPending
+  // sont intentionnellement exclues : la valeur isRecording est lue au moment
+  // de la réception de l'événement Realtime, et saveCurrentRecordingAsPending
+  // est stable grâce au useCallback qui la déclare. Les inclure recréerait le
+  // canal à chaque changement d'état de l'enregistreur.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myId]);
 
   const bottomPadding = keyboardVisible
     ? 8

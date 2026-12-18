@@ -5,6 +5,7 @@ import {
   requestRecordingPermissionsAsync,
 } from 'expo-audio';
 import { Room, RoomEvent } from 'livekit-client';
+import { Platform } from 'react-native';
 
 jest.mock('@/services/livekit.service', () => ({
   getLiveKitConnection: jest.fn().mockResolvedValue({
@@ -184,6 +185,44 @@ describe('useLiveKitRoom', () => {
     expect(result.current.muted).toBe(true);
   });
 
+  it('bascule le haut-parleur', async () => {
+    const originalOs = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {
+      value: 'android',
+      configurable: true,
+    });
+
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.toggleSpeaker();
+    });
+
+    expect(AudioSession.getAudioOutputs).toHaveBeenCalled();
+    expect(AudioSession.selectAudioOutput).toHaveBeenCalledWith('speaker');
+    expect(result.current.speakerOn).toBe(true);
+
+    Object.defineProperty(Platform, 'OS', {
+      value: originalOs,
+      configurable: true,
+    });
+  });
+
   it('ne se reconnecte pas si une connexion est déjà en cours', async () => {
     const { result } = await renderHook(() =>
       useLiveKitRoom({
@@ -276,5 +315,39 @@ describe('useLiveKitRoom', () => {
     await waitFor(() => {
       expect(onFatalDisconnect).toHaveBeenCalledWith('Connexion perdue.');
     });
+  });
+
+  it('réinitialise l état et déconnecte l ancienne room quand le callId change', async () => {
+    const { result, rerender } = await renderHook(
+      ({ callId }: { callId: string }) =>
+        useLiveKitRoom({
+          callId,
+          conversationId: 'conv-1',
+          connect: true,
+          onFatalDisconnect: jest.fn(),
+        }),
+      { initialProps: { callId: 'call-1' } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(true);
+    });
+
+    // Simuler une room connectée pour que le cleanup force la déconnexion.
+    mockRoom.state = 'connected';
+    // Ralentir la reconnexion suivante pour pouvoir vérifier l'état réinitialisé.
+    mockRoom.connect = jest.fn(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 200))
+    );
+
+    await act(async () => {
+      rerender({ callId: 'call-2' });
+    });
+
+    // L'ancienne room doit être déconnectée.
+    expect(mockRoom.disconnect).toHaveBeenCalled();
+    // L'état connecté est réinitialisé pour le nouvel appel.
+    expect(result.current.connected).toBe(false);
+    expect(result.current.error).toBe('');
   });
 });

@@ -88,6 +88,12 @@ jest.mock('react-native', () => ({
   },
 }));
 
+const mockGetActiveConversationId = jest.fn().mockReturnValue(null);
+
+jest.mock('@/lib/active-conversation', () => ({
+  getActiveConversationId: () => mockGetActiveConversationId(),
+}));
+
 
 import {
   clearLastNotificationResponse,
@@ -273,6 +279,29 @@ describe('notifications lib', () => {
   });
 
   describe('initializeNotifications', () => {
+    function getHandler() {
+      expect(mockSetNotificationHandler).toHaveBeenCalledTimes(1);
+      const handler = mockSetNotificationHandler.mock.calls[0][0] as {
+        handleNotification: (notification: {
+          request: { content: { data: Record<string, unknown> } };
+        }) => Promise<{
+          shouldShowBanner: boolean;
+          shouldShowList: boolean;
+          shouldPlaySound: boolean;
+          shouldSetBadge: boolean;
+        }>;
+      };
+      return handler;
+    }
+
+    function buildNotification(data: Record<string, unknown>) {
+      return {
+        request: {
+          content: { data },
+        },
+      };
+    }
+
     it('configure le handler et les canaux Android', async () => {
       mockPlatformOS = 'android';
 
@@ -307,6 +336,67 @@ describe('notifications lib', () => {
       );
 
       mockPlatformOS = 'ios';
+    });
+
+    it('supprime au premier plan les notifications d appel entrant', async () => {
+      mockPlatformOS = 'ios';
+      await initializeNotifications();
+
+      const result = await getHandler().handleNotification(
+        buildNotification({ type: 'incoming_call', callId: 'call-1' })
+      );
+
+      expect(result).toEqual({
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: true,
+      });
+    });
+
+    it('affiche les messages sauf si la conversation est deja ouverte', async () => {
+      mockPlatformOS = 'ios';
+      mockGetActiveConversationId.mockReturnValue('conv-1');
+
+      await initializeNotifications();
+
+      const visibleResult = await getHandler().handleNotification(
+        buildNotification({ type: 'message', conversationId: 'conv-2' })
+      );
+      expect(visibleResult).toEqual({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      });
+
+      const hiddenResult = await getHandler().handleNotification(
+        buildNotification({ type: 'message', conversationId: 'conv-1' })
+      );
+      expect(hiddenResult).toEqual({
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      });
+
+      mockGetActiveConversationId.mockReturnValue(null);
+    });
+
+    it('affiche les notifications de type inconnu', async () => {
+      mockPlatformOS = 'ios';
+      await initializeNotifications();
+
+      const result = await getHandler().handleNotification(
+        buildNotification({ type: 'unknown_event' })
+      );
+
+      expect(result).toEqual({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      });
     });
   });
 

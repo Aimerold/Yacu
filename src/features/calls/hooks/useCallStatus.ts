@@ -1,3 +1,4 @@
+import { CALL_RINGING_TIMEOUT_SECONDS } from '@/features/calls/config';
 import { supabase } from '@/lib/supabase';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { markCallMissed } from '@/services/call.service';
@@ -22,7 +23,7 @@ export type UseCallStatusResult = {
   error: string;
 };
 
-const CALL_TIMEOUT_MS = 45 * 1000;
+const CALL_TIMEOUT_MS = CALL_RINGING_TIMEOUT_SECONDS * 1000;
 
 const TERMINAL_STATUSES = [
   'declined',
@@ -41,6 +42,10 @@ const TERMINAL_STATUSES = [
  * du rôle et du statut dans l'écran d'appel). Le statut exposé est donc dérivé
  * : `realtimeStatus ?? initialStatus`. Ainsi, dès que le statut initial est
  * connu, l'interface peut afficher les boutons Accepter/Refuser.
+ *
+ * Le statut Realtime est stocké avec le callId auquel il appartient, ce qui
+ * permet d'ignorer automatiquement l'état de l'appel précédent quand le
+ * callId change, sans avoir besoin d'un effet de réinitialisation.
  */
 export function useCallStatus({
   callId,
@@ -49,7 +54,10 @@ export function useCallStatus({
   onTerminal,
   onAccepted,
 }: UseCallStatusOptions): UseCallStatusResult {
-  const [realtimeStatus, setRealtimeStatus] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<{
+    callId: string;
+    status: string;
+  } | null>(null);
   const [error, setError] = useState('');
 
   const mountedRef = useRef(true);
@@ -58,17 +66,13 @@ export function useCallStatus({
   const notifiedAcceptedRef = useRef(false);
   const notifiedTerminalRef = useRef(false);
 
-  const callStatus = useMemo(
-    () => realtimeStatus ?? initialStatus ?? null,
-    [realtimeStatus, initialStatus]
-  );
-  const hasAccepted = callStatus === 'accepted';
-
-  // Réinitialise les notifications quand l'appel change.
-  useEffect(() => {
-    notifiedAcceptedRef.current = false;
-    notifiedTerminalRef.current = false;
-  }, [callId]);
+  const removeChannel = useCallback(() => {
+    const current = channelRef.current;
+    channelRef.current = null;
+    if (current) {
+      void supabase.removeChannel(current);
+    }
+  }, []);
 
   const clearRingingTimeout = useCallback(() => {
     if (timeoutRef.current) {
@@ -76,6 +80,25 @@ export function useCallStatus({
       timeoutRef.current = null;
     }
   }, []);
+
+  // Dès que l'identifiant d'appel change, on réinitialise les notifications et
+  // on libère les ressources de l'appel précédent. On ne modifie pas ici
+  // `realtimeStatus` : le fait de stocker celui-ci avec son callId permet de
+  // l'ignorer automatiquement pour le nouvel appel.
+  useEffect(() => {
+    notifiedAcceptedRef.current = false;
+    notifiedTerminalRef.current = false;
+    clearRingingTimeout();
+    removeChannel();
+  }, [callId, clearRingingTimeout, removeChannel]);
+
+  const callStatus = useMemo(() => {
+    if (realtimeStatus && realtimeStatus.callId === callId) {
+      return realtimeStatus.status;
+    }
+    return initialStatus ?? null;
+  }, [realtimeStatus, callId, initialStatus]);
+  const hasAccepted = callStatus === 'accepted';
 
   // Notifie les transitions importantes une seule fois par appel.
   useEffect(() => {
@@ -100,6 +123,9 @@ export function useCallStatus({
         if (callId) {
           void dismissNotificationsByCallId(callId);
         }
+        // On libère le canal Realtime dès qu'un statut terminal est connu, pour
+        // ne pas propager d'événements fantômes vers le prochain appel.
+        removeChannel();
         onTerminal(callStatus);
       }
       return;
@@ -113,10 +139,8 @@ export function useCallStatus({
       }
       onAccepted();
     }
-  }, [callStatus, callId, isCaller, clearRingingTimeout, onTerminal, onAccepted]);
+  }, [callStatus, callId, isCaller, clearRingingTimeout, removeChannel, onTerminal, onAccepted]);
 
-  // CORRECTION : vérifier channelRef.current (pas son état) pour éviter
-  // le conflit entre le cleanup asynchrone et la recréation du canal.
   useEffect(() => {
     if (!callId) return;
 
@@ -139,7 +163,9 @@ export function useCallStatus({
           if (!mountedRef.current) return;
 
           const updatedCall = payload.new as { status: string };
-          setRealtimeStatus(updatedCall.status);
+          // On associe explicitement le statut au callId pour éviter qu'un
+          // événement retardé ou un changement d'appel ne mélange les états.
+          setRealtimeStatus({ callId, status: updatedCall.status });
         }
       )
       .subscribe();
@@ -147,13 +173,9 @@ export function useCallStatus({
     channelRef.current = channel;
 
     return () => {
-      const current = channelRef.current;
-      channelRef.current = null;
-      if (current) {
-        void supabase.removeChannel(current);
-      }
+      removeChannel();
     };
-  }, [callId]);
+  }, [callId, removeChannel]);
 
   useEffect(() => {
     if (
@@ -193,13 +215,9 @@ export function useCallStatus({
     return () => {
       mountedRef.current = false;
       clearRingingTimeout();
-      if (channelRef.current) {
-        void supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
+      removeChannel();
     };
-  }, [clearRingingTimeout]);
+  }, [clearRingingTimeout, removeChannel]);
 
   return { callStatus, hasAccepted, error };
 }
-

@@ -19,10 +19,20 @@ export type FullScreenCallNativeModule = {
   /**
    * Affiche une notification plein écran pour un appel entrant.
    * Nécessite la permission android.permission.USE_FULL_SCREEN_INTENT.
+   *
+   * Le tap sur la notification ouvre l'application via le deep link
+   * `yacu://call/{callId}?conversationId={conversationId}`.
    */
   presentFullScreenIncomingCall: (
     data: IncomingCallNotificationData
   ) => void;
+
+  /**
+   * Supprime la notification plein écran d'appel entrant affichée par le
+   * module natif. Permet d'arrêter la sonnerie native quand l'appel est pris
+   * en charge par l'interface React Native.
+   */
+  dismissFullScreenIncomingCall: () => void;
 
   /**
    * Vérifie si l'application peut utiliser les full-screen intents.

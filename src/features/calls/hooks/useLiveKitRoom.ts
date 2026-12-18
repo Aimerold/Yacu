@@ -1,10 +1,11 @@
 import { getLiveKitConnection } from '@/services/livekit.service';
-import { AudioSession } from '@livekit/react-native';
 import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
 } from 'expo-audio';
 import { Room, RoomEvent } from 'livekit-client';
+import { Platform } from 'react-native';
+
 import {
   useCallback,
   useEffect,
@@ -21,16 +22,25 @@ export type UseLiveKitRoomOptions = {
   onFatalDisconnect: (error: string) => void;
 };
 
+type AudioSessionLike = {
+  startAudioSession: () => Promise<void>;
+  stopAudioSession: () => Promise<void>;
+  getAudioOutputs: () => Promise<string[]>;
+  selectAudioOutput: (deviceId: string) => Promise<void>;
+};
+
 export type UseLiveKitRoomResult = {
   room: Room;
   connecting: boolean;
   connected: boolean;
   reconnecting: boolean;
   muted: boolean;
+  speakerOn: boolean;
   error: string;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   toggleMute: () => Promise<void>;
+  toggleSpeaker: () => Promise<void>;
 };
 
 const RECONNECTION_TIMEOUT_MS = 25 * 1000;
@@ -38,6 +48,10 @@ const RECONNECTION_TIMEOUT_MS = 25 * 1000;
 /**
  * Gère le cycle de vie d'une room LiveKit : création, connexion,
  * audio session, micro, événements et nettoyage.
+ *
+ * L'instance de Room est reconstruite à chaque changement de `callId` et les
+ * états internes sont réinitialisés, afin qu'un nouvel appel ne puisse jamais
+ * réutiliser la connexion ou les flags de l'appel précédent.
  */
 export function useLiveKitRoom({
   callId,
@@ -46,11 +60,28 @@ export function useLiveKitRoom({
   onFatalDisconnect,
 }: UseLiveKitRoomOptions): UseLiveKitRoomResult {
   const [room] = useState(() => new Room());
+  const audioSessionRef = useRef<AudioSessionLike | null>(null);
+
+  const getAudioSession = useCallback((): AudioSessionLike | null => {
+    if (audioSessionRef.current) return audioSessionRef.current;
+    if (Platform.OS === 'web') return null;
+    try {
+      // Import dynamique pour éviter le chargement côté web/SSR de modules
+      // natifs qui appellent requireNativeComponent.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { AudioSession } = require('@livekit/react-native');
+      audioSessionRef.current = AudioSession;
+      return AudioSession;
+    } catch {
+      return null;
+    }
+  }, []);
 
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [speakerOn, setSpeakerOn] = useState(false);
   const [error, setError] = useState('');
 
   const mountedRef = useRef(true);
@@ -71,12 +102,17 @@ export function useLiveKitRoom({
   const stopAudioSession = useCallback(async () => {
     if (!audioSessionStartedRef.current) return;
     audioSessionStartedRef.current = false;
+    const AudioSession = getAudioSession();
+    if (!AudioSession) return;
     try {
       await AudioSession.stopAudioSession();
     } catch (e) {
-      console.warn('[Yacu LiveKit] audio session cleanup failed:', e);
+      if (__DEV__) {
+         
+        console.warn('[Yacu LiveKit] audio session cleanup failed:', e);
+      }
     }
-  }, []);
+  }, [getAudioSession]);
 
   const disconnect = useCallback(async () => {
     clearReconnectionTimer();
@@ -85,7 +121,10 @@ export function useLiveKitRoom({
         await room.disconnect();
       }
     } catch (e) {
-      console.warn('[Yacu LiveKit] disconnect failed:', e);
+      if (__DEV__) {
+         
+        console.warn('[Yacu LiveKit] disconnect failed:', e);
+      }
     } finally {
       await stopAudioSession();
       if (mountedRef.current) {
@@ -142,6 +181,10 @@ export function useLiveKitRoom({
         throw new Error('Permission microphone refusée.');
       }
 
+      const AudioSession = getAudioSession();
+      if (!AudioSession) {
+        throw new Error("Session audio indisponible.");
+      }
       await AudioSession.startAudioSession();
       audioSessionStartedRef.current = true;
       if (!mountedRef.current || fatalRef.current) {
@@ -185,11 +228,24 @@ export function useLiveKitRoom({
     room,
     disconnect,
     stopAudioSession,
+    getAudioSession,
   ]);
 
+  // Réinitialisation complète à chaque nouvel appel. Le cleanup déconnecte la
+  // room de l'appel précédent, puis le corps de l'effet remet à zéro les flags
+  // et les états affichés.
   useEffect(() => {
     mountedRef.current = true;
     fatalRef.current = false;
+    connectAttemptRef.current = false;
+    if (mountedRef.current) {
+      setConnecting(false);
+      setConnected(false);
+      setReconnecting(false);
+      setMuted(false);
+      setSpeakerOn(false);
+      setError('');
+    }
 
     return () => {
       mountedRef.current = false;
@@ -198,7 +254,7 @@ export function useLiveKitRoom({
       void disconnect();
       void stopAudioSession();
     };
-  }, [disconnect, stopAudioSession, clearReconnectionTimer]);
+  }, [callId, disconnect, stopAudioSession, clearReconnectionTimer]);
 
   useEffect(() => {
     if (!shouldConnect || !callId || !conversationId) return;
@@ -263,7 +319,7 @@ export function useLiveKitRoom({
       room.off(RoomEvent.Reconnected, handleReconnected);
       room.off(RoomEvent.Disconnected, handleDisconnected);
     };
-  }, [room, reconnecting, handleFatalDisconnect, clearReconnectionTimer]);
+  }, [room, callId, reconnecting, handleFatalDisconnect, clearReconnectionTimer]);
 
   const toggleMute = useCallback(async () => {
     if (!connected || !mountedRef.current || fatalRef.current) return;
@@ -277,15 +333,42 @@ export function useLiveKitRoom({
     }
   }, [connected, muted, room]);
 
+  const toggleSpeaker = useCallback(async () => {
+    if (!connected || !mountedRef.current || fatalRef.current) return;
+
+    const nextSpeakerOn = !speakerOn;
+    try {
+      const AudioSession = getAudioSession();
+      if (!AudioSession) return;
+      const outputs = await AudioSession.getAudioOutputs();
+      const target =
+        Platform.OS === 'ios'
+          ? nextSpeakerOn
+            ? 'force_speaker'
+            : 'default'
+          : nextSpeakerOn
+            ? 'speaker'
+            : 'earpiece';
+      if (outputs.includes(target)) {
+        await AudioSession.selectAudioOutput(target);
+      }
+      if (mountedRef.current) setSpeakerOn(nextSpeakerOn);
+    } catch {
+      if (mountedRef.current) setError('Impossible de modifier le haut-parleur.');
+    }
+  }, [connected, speakerOn, getAudioSession]);
+
   return {
     room,
     connecting,
     connected,
     reconnecting,
     muted,
+    speakerOn,
     error,
     connect,
     disconnect,
     toggleMute,
+    toggleSpeaker,
   };
 }

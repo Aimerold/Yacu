@@ -8,8 +8,10 @@ const mockGetLastNotificationResponse = jest.fn().mockResolvedValue(null);
 const mockClearLastNotificationResponse = jest.fn().mockResolvedValue(undefined);
 const mockAddNotificationResponseListener = jest.fn().mockResolvedValue(() => undefined);
 const mockDismissNotificationsByConversationId = jest.fn().mockResolvedValue(undefined);
-const mockPresentFullScreenIncomingCall = jest.fn();
 const mockEnsureFullScreenIntentPermission = jest.fn().mockResolvedValue(undefined);
+const mockDismissFullScreenIncomingCall = jest.fn();
+const mockRegisterBackgroundIncomingCallTask = jest.fn().mockResolvedValue(undefined);
+const mockUnregisterBackgroundIncomingCallTask = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('@/lib/notifications', () => ({
   initializeNotifications: () => mockInitializeNotifications(),
@@ -24,13 +26,15 @@ jest.mock('@/lib/notifications', () => ({
     mockDismissNotificationsByConversationId(id),
 }));
 
-jest.mock('@/lib/full-screen-call', () => {
-  return {
-    presentFullScreenIncomingCall: (...args: unknown[]) =>
-      mockPresentFullScreenIncomingCall(...args),
-    ensureFullScreenIntentPermission: () => mockEnsureFullScreenIntentPermission(),
-  };
-});
+jest.mock('@/lib/full-screen-call', () => ({
+  ensureFullScreenIntentPermission: () => mockEnsureFullScreenIntentPermission(),
+  dismissFullScreenIncomingCall: () => mockDismissFullScreenIncomingCall(),
+}));
+
+jest.mock('@/lib/background-call', () => ({
+  registerBackgroundIncomingCallTask: () => mockRegisterBackgroundIncomingCallTask(),
+  unregisterBackgroundIncomingCallTask: () => mockUnregisterBackgroundIncomingCallTask(),
+}));
 
 jest.mock('@/lib/active-conversation', () => ({
   getActiveConversationId: () => 'active-conversation',
@@ -73,6 +77,8 @@ jest.mock('@/lib/supabase', () => ({
 jest.mock('expo-notifications', () => ({
   addPushTokenListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
   addNotificationReceivedListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
+  registerTaskAsync: jest.fn().mockResolvedValue(undefined),
+  unregisterTaskAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockAppStateAddEventListener = jest.fn().mockReturnValue({
@@ -260,6 +266,14 @@ describe('usePushNotifications', () => {
     });
   });
 
+  it('enregistre le background task au montage', async () => {
+    await renderHook(() => usePushNotifications());
+
+    await waitFor(() => {
+      expect(mockRegisterBackgroundIncomingCallTask).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('route une notification d appel entrant vers l ecran d appel', async () => {
     let responseHandler: ((data: unknown) => void) | null = null;
 
@@ -286,6 +300,7 @@ describe('usePushNotifications', () => {
         params: { callId: 'call-1', conversationId: 'conv-1' },
       });
     });
+    expect(mockDismissFullScreenIncomingCall).toHaveBeenCalled();
   });
 
   it('ignore les notifications avec des donnees invalides', async () => {
@@ -433,7 +448,7 @@ describe('usePushNotifications', () => {
     expect(remove).toHaveBeenCalled();
   });
 
-  it('route un appel entrant recu au premier plan vers l ecran d appel (Android)', async () => {
+  it('ne route pas automatiquement vers CallScreen un appel entrant recu au premier plan (Android)', async () => {
     Object.defineProperty(require('react-native'), 'Platform', {
       value: { OS: 'android', select: jest.fn() },
       writable: true,
@@ -470,22 +485,10 @@ describe('usePushNotifications', () => {
       });
     });
 
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith({
-        pathname: '/(app)/call/[callId]',
-        params: {
-          callId: 'call-foreground',
-          conversationId: 'conv-foreground',
-        },
-      });
-    });
+    await flushPromises();
 
-    expect(mockPresentFullScreenIncomingCall).toHaveBeenCalledWith({
-      title: 'Appel entrant',
-      body: 'Quelqu’un t’appelle',
-      callId: 'call-foreground',
-      conversationId: 'conv-foreground',
-    });
+    // Au premier plan, IncomingCallModal (Realtime) gère l'affichage.
+    expect(mockPush).not.toHaveBeenCalled();
 
     // Remettre le mock iOS par défaut pour les tests suivants.
     Object.defineProperty(require('react-native'), 'Platform', {
@@ -532,7 +535,6 @@ describe('usePushNotifications', () => {
     await flushPromises();
 
     expect(mockPush).not.toHaveBeenCalled();
-    expect(mockPresentFullScreenIncomingCall).not.toHaveBeenCalled();
 
     Object.defineProperty(require('react-native'), 'Platform', {
       value: { OS: 'ios', select: jest.fn() },

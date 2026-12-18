@@ -81,6 +81,7 @@ export default function AppLayout() {
       <Stack screenOptions={{ headerShown: false }} />
 
       <IncomingCallModal
+        key={incomingCall?.id ?? 'no-call'}
         call={incomingCall}
         onClose={clearIncomingCall}
       />

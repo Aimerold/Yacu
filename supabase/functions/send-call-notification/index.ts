@@ -21,6 +21,10 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const secretKeysRaw = Deno.env.get('SUPABASE_SECRET_KEYS');
     const webhookSecret = Deno.env.get('PUSH_WEBHOOK_SECRET');
+    // Mode data-only : affiche la notification full-screen intent via le
+    // background task JS. Désactivé par défaut jusqu'à validation physique sur
+    // Android ; l'ancien mécanisme de notification classique reste donc actif.
+    const useDataOnly = Deno.env.get('USE_DATA_ONLY_CALL_NOTIFICATIONS') === 'true';
 
     if (!supabaseUrl || !secretKeysRaw || !webhookSecret) {
       console.error('send-call-notification: configuration serveur incomplète');
@@ -101,20 +105,43 @@ Deno.serve(async (req) => {
     const callerName =
       caller?.full_name || caller?.display_name || caller?.username || 'Quelqu’un';
 
-    // Préparer les notifications
-    const messages = tokens.map((item) => ({
-      to: item.token,
-      sound: 'default',
-      priority: 'high',
-      channelId: 'calls',
-      title: 'Appel entrant',
-      body: `${callerName} t’appelle`,
-      data: {
-        type: 'incoming_call',
-        callId: call.id,
-        conversationId: call.conversation_id,
-      },
-    }));
+    // Préparer les notifications.
+    //
+    // Par défaut, on conserve l'ancien mécanisme de notification classique
+    // (title/body/channelId/sound). Cela garantit que les appels ne sont pas
+    // perdus si le background task data-only ne fonctionne pas encore.
+    //
+    // En mode data-only (USE_DATA_ONLY_CALL_NOTIFICATIONS=true), seul le
+    // payload `data` est envoyé. Le background task JS affiche alors la
+    // notification full-screen intent via le module natif `FullScreenCall`.
+    // Le champ `presentationStyle` permet au client de distinguer les deux
+    // modes et d'éviter un double affichage/double sonnerie.
+    const messages = tokens.map((item) => {
+      const base = {
+        to: item.token,
+        priority: 'high',
+        contentAvailable: true,
+        data: {
+          type: 'incoming_call',
+          callId: call.id,
+          conversationId: call.conversation_id,
+          callerName,
+          presentationStyle: useDataOnly ? 'full_screen_intent' : 'standard',
+        },
+      };
+
+      if (useDataOnly) {
+        return base;
+      }
+
+      return {
+        ...base,
+        title: callerName,
+        body: 'Appel audio entrant…',
+        sound: 'ringtone',
+        channelId: 'calls',
+      };
+    });
 
     // Envoyer à Expo
     await fetch('https://exp.host/--/api/v2/push/send', {

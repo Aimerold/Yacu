@@ -1,9 +1,0 @@
-expo.modules.fullscreencall.full-screen-call-pngs-0 C:\y\modules\full-screen-call\android\build\generated\res\pngs\debug
-expo.modules.fullscreencall.full-screen-call-updated_navigation_xml-1 C:\y\modules\full-screen-call\android\build\generated\updated_navigation_xml\debug
-expo.modules.fullscreencall.full-screen-call-mergeDebugResources-2 C:\y\modules\full-screen-call\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
-expo.modules.fullscreencall.full-screen-call-mergeDebugResources-3 C:\y\modules\full-screen-call\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
-expo.modules.fullscreencall.full-screen-call-debug-4 C:\y\modules\full-screen-call\android\build\intermediates\merged_res\debug\mergeDebugResources
-expo.modules.fullscreencall.full-screen-call-debug-5 C:\y\modules\full-screen-call\android\build\intermediates\packaged_res\debug\packageDebugResources
-expo.modules.fullscreencall.full-screen-call-debug-6 C:\y\modules\full-screen-call\android\src\debug\res
-expo.modules.fullscreencall.full-screen-call-main-7 C:\y\modules\full-screen-call\android\src\main\res
-gradleHome-0 C:\Users\aimer\.gradle

@@ -77,7 +77,10 @@ export async function stopRecording(recorder: AudioRecorder): Promise<PreparedAu
 
   const uri = recorder.uri;
 
-  console.log('[audio] stopRecording - uri:', uri, 'durationMs:', durationMs);
+  if (__DEV__) {
+     
+    console.log('[audio] stopRecording - uri:', uri, 'durationMs:', durationMs);
+  }
 
   if (!uri) {
     throw new AudioError('Aucun enregistrement disponible.');
@@ -85,10 +88,13 @@ export async function stopRecording(recorder: AudioRecorder): Promise<PreparedAu
 
   const info = await fetchAudioInfo(uri);
 
-  console.log(
-    '[audio] stopRecording - prepared:',
-    { size: info.size, mimeType: info.mimeType, extension: info.extension }
-  );
+  if (__DEV__) {
+     
+    console.log(
+      '[audio] stopRecording - prepared:',
+      { size: info.size, mimeType: info.mimeType, extension: info.extension }
+    );
+  }
 
   return {
     ...info,
@@ -119,7 +125,10 @@ function getAudioExtensionAndMimeType(uri: string): {
 export async function fetchAudioInfo(uri: string): Promise<PreparedAudio> {
   const response = await fetch(uri);
 
-  console.log('[audio] fetchAudioInfo - uri:', uri, 'response.ok:', response.ok);
+  if (__DEV__) {
+     
+    console.log('[audio] fetchAudioInfo - uri:', uri, 'response.ok:', response.ok);
+  }
 
   if (!response.ok) {
     throw new AudioError('Impossible de lire le message vocal.');
@@ -129,7 +138,10 @@ export async function fetchAudioInfo(uri: string): Promise<PreparedAudio> {
   const size = blob.size;
   const { extension, mimeType } = getAudioExtensionAndMimeType(uri);
 
-  console.log('[audio] fetchAudioInfo - size:', size, 'mimeType:', mimeType, 'extension:', extension);
+  if (__DEV__) {
+     
+    console.log('[audio] fetchAudioInfo - size:', size, 'mimeType:', mimeType, 'extension:', extension);
+  }
 
   if (size > AUDIO_MAX_BYTES) {
     throw new AudioError('Message vocal trop long (5 Mo maximum).');
@@ -148,7 +160,10 @@ export async function fetchAudioInfo(uri: string): Promise<PreparedAudio> {
 export async function audioToArrayBuffer(uri: string): Promise<ArrayBuffer> {
   const response = await fetch(uri);
 
-  console.log('[audio] audioToArrayBuffer - uri:', uri, 'response.ok:', response.ok);
+  if (__DEV__) {
+     
+    console.log('[audio] audioToArrayBuffer - uri:', uri, 'response.ok:', response.ok);
+  }
 
   if (!response.ok) {
     throw new AudioError('Impossible de lire le message vocal.');
@@ -156,7 +171,10 @@ export async function audioToArrayBuffer(uri: string): Promise<ArrayBuffer> {
 
   const buffer = await response.arrayBuffer();
 
-  console.log('[audio] audioToArrayBuffer - byteLength:', buffer.byteLength);
+  if (__DEV__) {
+     
+    console.log('[audio] audioToArrayBuffer - byteLength:', buffer.byteLength);
+  }
 
   return buffer;
 }
@@ -177,11 +195,14 @@ export async function uploadChatAudio(
   file: ArrayBuffer,
   contentType: string
 ): Promise<void> {
-  console.log(
-    '[audio] uploadChatAudio - path:', path,
-    'contentType:', contentType,
-    'size:', file.byteLength
-  );
+  if (__DEV__) {
+     
+    console.log(
+      '[audio] uploadChatAudio - path:', path,
+      'contentType:', contentType,
+      'size:', file.byteLength
+    );
+  }
 
   const { error } = await supabase.storage
     .from(CHAT_AUDIO_BUCKET)
@@ -191,7 +212,10 @@ export async function uploadChatAudio(
     });
 
   if (!error) {
-    console.log('[audio] uploadChatAudio - OK');
+    if (__DEV__) {
+       
+      console.log('[audio] uploadChatAudio - OK');
+    }
     return;
   }
 

@@ -1,14 +1,27 @@
-import { registerGlobals } from '@livekit/react-native';
 import { Stack, usePathname } from 'expo-router';
 import * as Sentry from '@sentry/react-native';
+import { LogLevel, setLogLevel } from 'livekit-client';
 import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-// LiveKit recommande d'appeler registerGlobals() une seule fois au démarrage
-// de l'application, avant toute utilisation de WebRTC. Ce polyfill est
-// réservé aux plateformes natives (iOS/Android) car le Web fournit déjà
-// les API WebRTC natives.
+// LiveKit : registerGlobals est exécuté uniquement côté natif via un import
+// dynamique. L'import statique de '@livekit/react-native' entraîne le
+// chargement de '@livekit/react-native-webrtc' qui appelle requireNativeComponent,
+// ce qui échoue pendant le SSR web car React Native web ne fournit pas cette
+// fonction.
 if (Platform.OS !== 'web') {
-  registerGlobals();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@livekit/react-native').registerGlobals();
+}
+
+// Réduire le niveau de log de LiveKit en production. En développement, on
+// conserve le niveau debug pour faciliter le diagnostic.
+setLogLevel(__DEV__ ? LogLevel.debug : LogLevel.warn);
+
+// Background task des appels entrants : uniquement côté natif.
+if (Platform.OS !== 'web') {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@/lib/background-call');
 }
 
 // Initialisation de Sentry uniquement en production (build de développement
@@ -48,10 +61,10 @@ function NavigationBreadcrumb() {
 
 function RootLayoutContent() {
   return (
-    <>
+    <SafeAreaProvider>
       <NavigationBreadcrumb />
       <Stack screenOptions={{ headerShown: false }} />
-    </>
+    </SafeAreaProvider>
   );
 }
 

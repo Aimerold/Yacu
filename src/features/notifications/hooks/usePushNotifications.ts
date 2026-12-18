@@ -1,6 +1,10 @@
 import { useUserSettings } from '@/hooks/useUserSettings';
 import { getActiveConversationId } from '@/lib/active-conversation';
 import {
+  dismissFullScreenIncomingCall,
+  ensureFullScreenIntentPermission,
+} from '@/lib/full-screen-call';
+import {
   addNotificationResponseListener,
   clearLastNotificationResponse,
   dismissNotificationsByConversationId,
@@ -12,9 +16,9 @@ import {
   type NotificationData,
 } from '@/lib/notifications';
 import {
-  ensureFullScreenIntentPermission,
-  presentFullScreenIncomingCall,
-} from '@/lib/full-screen-call';
+  registerBackgroundIncomingCallTask,
+  unregisterBackgroundIncomingCallTask,
+} from '@/lib/background-call';
 import { supabase } from '@/lib/supabase';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
@@ -58,6 +62,9 @@ export function usePushNotifications(): void {
         typeof data.callId === 'string' &&
         typeof data.conversationId === 'string'
       ) {
+        // Fermer l'éventuelle notification full-screen intent native encore
+        // affichée avant d'ouvrir l'interface React Native.
+        dismissFullScreenIncomingCall();
         router.push({
           pathname: '/(app)/call/[callId]',
           params: {
@@ -82,34 +89,39 @@ export function usePushNotifications(): void {
   );
 
   /**
-   * Affiche la notification plein écran pour un appel entrant reçu au premier
-   * plan (Android uniquement). Sur iOS/web, ce helper est un no-op en attendant
-   * l'intégration CallKit (P1-5).
+   * Gère la réception d'une notification push pour un appel entrant sur
+   * Android.
+   *
+   * Lorsque l'application est en arrière-plan ou fermée, le système Android
+   * affiche automatiquement la notification du canal "calls" (son + vibration).
+   * Le `setFullScreenIntent` du module natif n'est utilisé qu'à la demande
+   * explicite de l'utilisateur ou dans des configurations spécifiques ; ici,
+   * le tap sur la notification reste le déclencheur principal pour afficher
+   * CallScreen.
+   *
+   * Au premier plan, aucune action n'est entreprise : l'interface est déjà
+   * affichée par IncomingCallModal via Supabase Realtime. Déclencher une
+   * seconde interface créerait un doublon.
+   *
+   * Sur iOS/web, ce listener n'est pas actif.
    */
-  const handleIncomingCallForeground = useCallback(
+  const handleIncomingCallPush = useCallback(
     async (data: NotificationData | null) => {
       if (!data) return;
-      if (data.type !== 'incoming_call') return;
-      if (
-        typeof data.callId !== 'string' ||
-        typeof data.conversationId !== 'string'
-      ) {
+
+      const appState = AppState.currentState;
+      const isForeground = appState === 'active';
+
+      if (isForeground) {
+        // Au premier plan, IncomingCallModal gère déjà l'affichage.
         return;
       }
 
-      // Route immédiatement vers l'écran d'appel.
-      await handleNotificationData(data);
-
-      // Déclenche la notification plein écran native (Android).
-      // La permission est vérifiée/demandée côté natif et via ensureFullScreenIntentPermission.
-      presentFullScreenIncomingCall({
-        title: 'Appel entrant',
-        body: 'Quelqu’un t’appelle',
-        callId: data.callId,
-        conversationId: data.conversationId,
-      });
+      // En arrière-plan ou à froid, la notification native est déjà présentée
+      // par le système grâce au canal "calls". L'utilisateur ouvre CallScreen
+      // en tapant sur la notification (géré par handleNotificationData).
     },
-    [handleNotificationData]
+    []
   );
 
   // Initialisation du handler global (une seule fois au montage).
@@ -124,6 +136,10 @@ export function usePushNotifications(): void {
       if (Platform.OS === 'android') {
         void ensureFullScreenIntentPermission();
       }
+
+      // Enregistrer le background task qui affiche le full-screen intent natif
+      // quand un appel entrant arrive en arrière-plan ou à froid.
+      await registerBackgroundIncomingCallTask();
 
       await initializeNotifications();
       if (!mounted || lastResponseHandledRef.current) return;
@@ -145,6 +161,20 @@ export function usePushNotifications(): void {
     };
   }, [handleNotificationData]);
 
+  // Désenregistrer le background task à la destruction du hook (par exemple
+  // lors de la déconnexion ou du rechargement en développement).
+  useEffect(() => {
+    return () => {
+      if (Platform.OS === 'web') return;
+      void unregisterBackgroundIncomingCallTask();
+    };
+  }, []);
+
+  const handleNotificationDataRef = useRef(handleNotificationData);
+  useEffect(() => {
+    handleNotificationDataRef.current = handleNotificationData;
+  });
+
   // Listener de réponses aux notifications (unique).
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -155,7 +185,7 @@ export function usePushNotifications(): void {
     async function subscribe() {
       cleanup = await addNotificationResponseListener((data) => {
         if (mounted) {
-          void handleNotificationData(data);
+          void handleNotificationDataRef.current(data);
         }
       });
     }
@@ -166,10 +196,10 @@ export function usePushNotifications(): void {
       mounted = false;
       cleanup?.();
     };
-  }, [handleNotificationData]);
+  }, []);
 
-  // Listener des notifications reçues au premier plan (unique).
-  // Affiche la notification plein écran pour les appels entrants sur Android.
+  // Listener des notifications reçues sur Android (unique).
+  // Permet de différencier premier plan et arrière-plan pour les appels entrants.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
 
@@ -185,7 +215,7 @@ export function usePushNotifications(): void {
         const typed = data as Record<string, unknown>;
         if (typed.type !== 'incoming_call') return;
 
-        void handleIncomingCallForeground({
+        void handleIncomingCallPush({
           type: typed.type,
           callId: typed.callId,
           conversationId: typed.conversationId,
@@ -197,7 +227,7 @@ export function usePushNotifications(): void {
       mounted = false;
       subscription.remove();
     };
-  }, [handleIncomingCallForeground]);
+  }, [handleIncomingCallPush]);
 
   // Nettoyage des notifications au retour au premier plan quand une
   // conversation est ouverte (utile si les messages ont été lus sur un autre

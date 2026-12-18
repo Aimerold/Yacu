@@ -1,4 +1,3 @@
-import { requireNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 
 import type {
@@ -23,7 +22,11 @@ function getNativeModule(): FullScreenCallNativeModule | null {
   if (nativeModule) return nativeModule;
 
   try {
-    nativeModule = requireNativeModule<FullScreenCallNativeModule>('FullScreenCall');
+    // Import dynamique pour éviter l'exécution de requireNativeModule côté SSR/web.
+    const { requireNativeModule } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-modules-core');
+    nativeModule = (requireNativeModule as typeof import('expo-modules-core').requireNativeModule)<FullScreenCallNativeModule>('FullScreenCall');
   } catch (error) {
     console.warn(
       '[Yacu FullScreenCall] Module natif introuvable : l\'écran plein écran ne sera pas affiché.',
@@ -37,6 +40,9 @@ function getNativeModule(): FullScreenCallNativeModule | null {
 
 /**
  * Affiche la notification plein écran d'appel entrant si la plateforme le supporte.
+ *
+ * Le tap sur la notification ouvre l'application via le deep link
+ * `yacu://call/{callId}?conversationId={conversationId}`.
  */
 export function presentFullScreenIncomingCall(
   data: IncomingCallNotificationData
@@ -45,6 +51,17 @@ export function presentFullScreenIncomingCall(
   if (!module) return;
 
   module.presentFullScreenIncomingCall(data);
+}
+
+/**
+ * Supprime la notification plein écran d'appel entrant affichée par le module
+ * natif. Permet d'éviter une double sonnerie avec l'interface React Native.
+ */
+export function dismissFullScreenIncomingCall(): void {
+  const module = getNativeModule();
+  if (!module) return;
+
+  module.dismissFullScreenIncomingCall();
 }
 
 /**

@@ -8,6 +8,10 @@ dist/
 web-build/
 expo-env.d.ts
 
+# modules natifs Expo : artifacts de build Gradle
+modules/*/android/build/
+modules/*/ios/build/
+
 # natif gÃ©nÃ©rÃ© (retire ces deux lignes si android/ ou ios/ sont versionnÃ©s chez toi)
 /android/
 /ios/

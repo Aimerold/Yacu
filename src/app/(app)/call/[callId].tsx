@@ -1,4 +1,15 @@
-import Avatar from '@/components/ui/Avatar';
+import CallerWaitingUI from '@/features/calls/components/CallerWaitingUI';
+import IncomingCallUI from '@/features/calls/components/IncomingCallUI';
+import OngoingCallUI from '@/features/calls/components/OngoingCallUI';
+import { useCallRingtone } from '@/features/calls/hooks/useCallRingtone';
+import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
+import {
+  useLiveKitRoom,
+  type UseLiveKitRoomResult,
+} from '@/features/calls/hooks/useLiveKitRoom';
+import { setActiveCallId } from '@/lib/active-call';
+import { dismissFullScreenIncomingCall } from '@/lib/full-screen-call';
+import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 import {
   endCall,
@@ -6,8 +17,6 @@ import {
   updateCallStatus,
   type CallStatus,
 } from '@/services/call.service';
-import { colors } from '@/theme/tokens';
-import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   useCallback,
@@ -16,20 +25,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-
-import { useCallRingtone } from '@/features/calls/hooks/useCallRingtone';
-import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
-import {
-  useLiveKitRoom,
-  type UseLiveKitRoomResult,
-} from '@/features/calls/hooks/useLiveKitRoom';
+import { View } from 'react-native';
 
 export default function CallScreen() {
   const router = useRouter();
@@ -92,10 +88,12 @@ export default function CallScreen() {
     connect: livekitConnect,
     disconnect: livekitDisconnect,
     toggleMute: livekitToggleMute,
+    toggleSpeaker: livekitToggleSpeaker,
     connected: livekitConnected,
     connecting: livekitConnecting,
     reconnecting: livekitReconnecting,
     muted: livekitMuted,
+    speakerOn: livekitSpeakerOn,
     error: livekitError,
   } = livekit;
 
@@ -200,28 +198,39 @@ export default function CallScreen() {
     };
   }, []);
 
+  // Mémorise l'appel actif pour éviter qu'IncomingCallModal ne s'affiche en
+  // doublon quand CallScreen est déjà ouvert pour ce callId.
+  useEffect(() => {
+    if (callId) {
+      setActiveCallId(callId);
+    }
+    return () => {
+      setActiveCallId(null);
+    };
+  }, [callId]);
+
+  // Supprime la notification full-screen intent native quand l'interface
+  // React Native prend le relais (app ouverte par tap sur notification ou
+  // retour au premier plan). Cela évite une double sonnerie.
+  useEffect(() => {
+    dismissFullScreenIncomingCall();
+  }, []);
+
   const acceptCall = useCallback(async () => {
     if (!callId || acceptingRef.current || leavingRef.current) {
-      console.log('[call] acceptCall ignored:', {
-        callId,
-        accepting: acceptingRef.current,
-        leaving: leavingRef.current,
-      });
       return;
     }
 
-    console.log('[call] acceptCall - envoi accepted pour', callId);
     acceptingRef.current = true;
 
     try {
       await updateCallStatus(callId, 'accepted');
       setAcceptedLocally(true);
-      console.log('[call] acceptCall - accepted envoyé pour', callId);
+      dismissFullScreenIncomingCall();
+      void dismissNotificationsByCallId(callId);
       await livekitConnect();
-      console.log('[call] acceptCall - LiveKit connecté pour', callId);
     } catch (e) {
       acceptingRef.current = false;
-      console.error('[call] acceptCall failed:', callId, e);
       if (mountedRef.current) {
         setError(
           e instanceof Error
@@ -234,29 +243,20 @@ export default function CallScreen() {
 
   const declineCall = useCallback(async () => {
     if (!callId || leavingRef.current) {
-      console.log('[call] declineCall ignored:', {
-        callId,
-        leaving: leavingRef.current,
-      });
       return;
     }
 
     if (hasAcceptedEffective || livekitConnected) {
-      console.log('[call] declineCall ignored: call already accepted', {
-        callId,
-        hasAcceptedEffective,
-        livekitConnected,
-      });
       return;
     }
 
-    console.log('[call] declineCall - envoi declined pour', callId);
     leavingRef.current = true;
     ringtone.stop();
+    dismissFullScreenIncomingCall();
+    void dismissNotificationsByCallId(callId);
 
     try {
       await endCall(callId, 'declined', 'declined');
-      console.log('[call] declineCall - declined envoyé pour', callId);
       await livekitDisconnect();
       exitScreen();
     } catch (e) {
@@ -280,18 +280,14 @@ export default function CallScreen() {
 
   const handleEndCall = useCallback(async () => {
     if (!callId || ending || leavingRef.current) {
-      console.log('[call] handleEndCall ignored:', {
-        callId,
-        ending,
-        leaving: leavingRef.current,
-      });
       return;
     }
 
-    console.log('[call] handleEndCall - démarré pour', callId);
     setEnding(true);
     leavingRef.current = true;
     ringtone.stop();
+    dismissFullScreenIncomingCall();
+    void dismissNotificationsByCallId(callId);
 
     let status: CallStatus = 'declined';
     let reason: 'hangup' | 'missed' | 'cancelled' | 'declined' = 'declined';
@@ -307,19 +303,8 @@ export default function CallScreen() {
       reason = 'declined';
     }
 
-    console.log('[call] handleEndCall - résolution:', {
-      callId,
-      status,
-      reason,
-      hasAcceptedEffective,
-      livekitConnected,
-      isCaller,
-      callStatus,
-    });
-
     try {
       await endCall(callId, status, reason);
-      console.log('[call] handleEndCall - terminé:', { callId, status });
       await livekitDisconnect();
       exitScreen();
     } catch (e) {
@@ -356,7 +341,7 @@ export default function CallScreen() {
       const duration = `${minutes}:${seconds.toString().padStart(2, '0')}`;
       return `Appel en cours • ${duration}`;
     }
-    if (isCaller) return 'Sonnerie…';
+    if (isCaller) return 'Appel en attente de réponse…';
     return 'Appel entrant…';
   }, [
     livekitConnecting,
@@ -376,143 +361,42 @@ export default function CallScreen() {
     !livekitConnecting &&
     !livekitConnected;
 
-  const showActiveControls =
-    isCaller === true || hasAcceptedEffective || livekitConnected;
+  const showCallerWaiting =
+    isCaller === true && !hasAcceptedEffective && !livekitConnected;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.center}>
-        <Avatar name={participantName} uri={participantAvatar} size={96} />
-        <Text style={styles.title}>{participantName}</Text>
-
-        {livekitConnecting || livekitReconnecting || loading ? (
-          <>
-            <Text style={styles.subtitle}>{statusText}</Text>
-            <ActivityIndicator color={colors.accent} size="large" />
-          </>
-        ) : error || livekitError ? (
-          <Text style={styles.error}>{error || livekitError}</Text>
-        ) : (
-          <Text style={styles.subtitle}>{statusText}</Text>
-        )}
-
-        <View style={styles.actions}>
-          {showIncomingControls && (
-            <>
-              <Pressable
-                style={styles.declineButton}
-                onPress={declineCall}
-                accessibilityLabel="Refuser"
-                testID="decline-button"
-              >
-                <Ionicons name="close" size={30} color="#FFFFFF" />
-              </Pressable>
-              <Pressable
-                style={styles.acceptButton}
-                onPress={acceptCall}
-                accessibilityLabel="Accepter"
-                testID="accept-button"
-              >
-                <Ionicons name="call" size={30} color="#081426" />
-              </Pressable>
-            </>
-          )}
-
-          {showActiveControls && (
-            <>
-              <Pressable
-                style={[
-                  styles.controlButton,
-                  livekitMuted && styles.controlButtonActive,
-                  (!livekitConnected || ending) && styles.disabledButton,
-                ]}
-                onPress={livekitToggleMute}
-                disabled={!livekitConnected || ending}
-                accessibilityLabel="Microphone"
-                testID="mute-button"
-              >
-                <Ionicons
-                  name={livekitMuted ? 'mic-off' : 'mic'}
-                  size={26}
-                  color="#FFFFFF"
-                />
-              </Pressable>
-
-              <Pressable
-                style={styles.endButton}
-                onPress={handleEndCall}
-                disabled={ending}
-                accessibilityLabel="Raccrocher"
-                testID="end-button"
-              >
-                {ending ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="close" size={30} color="#FFFFFF" />
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
-      </View>
+    <View style={{ flex: 1 }}>
+      {showIncomingControls ? (
+        <IncomingCallUI
+          callerName={participantName}
+          callerAvatar={participantAvatar}
+          onAccept={acceptCall}
+          onDecline={declineCall}
+          disabled={ending}
+        />
+      ) : showCallerWaiting ? (
+        <CallerWaitingUI
+          calleeName={participantName}
+          calleeAvatar={participantAvatar}
+          statusText={statusText}
+          onCancel={handleEndCall}
+          disabled={ending}
+          loading={ending}
+        />
+      ) : (
+        <OngoingCallUI
+          callerName={participantName}
+          callerAvatar={participantAvatar}
+          statusText={statusText}
+          muted={livekitMuted}
+          speakerOn={livekitSpeakerOn}
+          onToggleMute={livekitToggleMute}
+          onToggleSpeaker={livekitToggleSpeaker}
+          onEndCall={handleEndCall}
+          ending={ending}
+          disabled={ending}
+        />
+      )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#081426' },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 18,
-    paddingHorizontal: 30,
-  },
-  title: { color: '#FFFFFF', fontSize: 24, fontWeight: '700' },
-  subtitle: { color: '#A8B6C8', fontSize: 16, textAlign: 'center' },
-  error: { color: '#FF8A32', fontSize: 14, textAlign: 'center' },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 24,
-    marginTop: 40,
-  },
-  controlButton: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#1E3A5F',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  controlButtonActive: { backgroundColor: '#EF4444' },
-  disabledButton: { opacity: 0.45 },
-  endButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#EF4444',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  declineButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#EF4444',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  acceptButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#4ADE80',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
-
-
-

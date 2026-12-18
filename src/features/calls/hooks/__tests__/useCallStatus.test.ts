@@ -205,4 +205,67 @@ describe('useCallStatus', () => {
     expect(onAccepted).toHaveBeenCalled();
     expect(onTerminal).not.toHaveBeenCalled();
   });
+
+  it('ne marque pas manqué un appel déjà accepté', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+
+    const { result } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: true,
+        initialStatus: 'ringing',
+        onTerminal: jest.fn(),
+        onAccepted: jest.fn(),
+      })
+    );
+
+    // L'appel est accepté avant la fin du timeout.
+    await act(async () => {
+      payloadHandler?.({ new: { status: 'accepted' } });
+    });
+
+    expect(result.current.callStatus).toBe('accepted');
+    expect(result.current.hasAccepted).toBe(true);
+
+    await act(async () => {
+      jest.advanceTimersByTime(46_000);
+    });
+
+    expect(markCallMissed).not.toHaveBeenCalled();
+
+    jest.useRealTimers();
+  });
+
+  it('réinitialise le statut Realtime quand le callId change', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    let currentCallId = 'call-1';
+    let currentInitialStatus: string | null = 'accepted';
+
+    const { result, rerender } = await renderHook(() =>
+      useCallStatus({
+        callId: currentCallId,
+        isCaller: false,
+        initialStatus: currentInitialStatus,
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    expect(result.current.callStatus).toBe('accepted');
+    expect(result.current.hasAccepted).toBe(true);
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+
+    currentCallId = 'call-2';
+    currentInitialStatus = null;
+
+    await act(async () => {
+      rerender(undefined as never);
+    });
+
+    expect(result.current.callStatus).toBeNull();
+    expect(result.current.hasAccepted).toBe(false);
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+  });
 });

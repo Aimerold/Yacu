@@ -16,6 +16,8 @@ jest.mock('@livekit/react-native', () => ({
     startAudioSession: jest.fn().mockResolvedValue(undefined),
     stopAudioSession: jest.fn().mockResolvedValue(undefined),
     configureAudio: jest.fn().mockResolvedValue(undefined),
+    getAudioOutputs: jest.fn().mockResolvedValue(['speaker', 'earpiece', 'headset', 'bluetooth']),
+    selectAudioOutput: jest.fn().mockResolvedValue(undefined),
   },
   registerGlobals: jest.fn(),
 }));
@@ -40,6 +42,22 @@ jest.mock('livekit-client', () => ({
     Disconnected: 'Disconnected',
   },
 }));
+
+jest.mock('expo-task-manager', () => ({
+  defineTask: jest.fn(),
+  isTaskDefined: jest.fn(() => false),
+  registerTaskAsync: jest.fn().mockResolvedValue(undefined),
+  unregisterTaskAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('react-native-safe-area-context', () => {
+  const inset = { top: 0, left: 0, right: 0, bottom: 0 };
+  return {
+    SafeAreaProvider: ({ children }: { children: unknown }) => children,
+    SafeAreaView: ({ children }: { children: unknown }) => children,
+    useSafeAreaInsets: jest.fn(() => inset),
+  };
+});
 
 jest.mock('expo-audio', () => ({
   useAudioPlayer: jest.fn(() => ({

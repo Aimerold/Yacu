@@ -37,18 +37,22 @@ class FullScreenCallModule : Module() {
      * Affiche une notification plein écran pour un appel entrant.
      * Sur Android 10+ avec la permission USE_FULL_SCREEN_INTENT, cette notification
      * déclenche automatiquement l'Activity associée en plein écran.
+     *
+     * Le tap sur la notification ouvre l'application via un deep link
+     * `yacu://call/{callId}?conversationId={conversationId}`, routé par Expo Router
+     * vers l'écran d'appel.
      */
     Function("presentFullScreenIncomingCall") { data: IncomingCallData ->
       ensureIncomingCallChannel()
 
-      val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        ?: throw IllegalStateException("Unable to find launch intent for the app")
+      val deepLinkUri = Uri.parse(
+        "yacu://call/${data.callId}?conversationId=${data.conversationId}"
+      )
 
-      // Identifiants de l'appel passés dans l'intent pour le routage côté JS.
-      launchIntent.putExtra("type", "incoming_call")
-      launchIntent.putExtra("callId", data.callId)
-      launchIntent.putExtra("conversationId", data.conversationId)
-      launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+      val launchIntent = Intent(Intent.ACTION_VIEW, deepLinkUri).apply {
+        `package` = context.packageName
+        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
 
       val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -80,6 +84,17 @@ class FullScreenCallModule : Module() {
         INCOMING_CALL_NOTIFICATION_ID,
         notificationBuilder.build()
       )
+    }
+
+    /**
+     * Supprime la notification plein écran d'appel entrant.
+     * Utilisé quand l'utilisateur accepte, refuse ou que l'appel est terminé,
+     * pour éviter une double sonnerie avec l'interface React Native.
+     */
+    Function("dismissFullScreenIncomingCall") {
+      val notificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      notificationManager.cancel(INCOMING_CALL_NOTIFICATION_ID)
     }
 
     /**

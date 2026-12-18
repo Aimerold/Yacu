@@ -169,16 +169,19 @@ export async function sendAudioMessage(params: {
   replyToId?: string;
 }): Promise<Message> {
 
-  console.log('[audio] sendAudioMessage - row:', {
-    conversation_id: params.conversationId,
-    type: 'audio',
-    media_path: params.mediaPath,
-    audio_duration_ms: params.audioDurationMs,
-    audio_duration_ms_type: typeof params.audioDurationMs,
-    content: null,
-    file_name: null,
-    file_size: null,
-  });
+  if (__DEV__) {
+     
+    console.log('[audio] sendAudioMessage - row:', {
+      conversation_id: params.conversationId,
+      type: 'audio',
+      media_path: params.mediaPath,
+      audio_duration_ms: params.audioDurationMs,
+      audio_duration_ms_type: typeof params.audioDurationMs,
+      content: null,
+      file_name: null,
+      file_size: null,
+    });
+  }
 
   // Vérifications avant insertion
   if (
@@ -218,7 +221,10 @@ export async function sendAudioMessage(params: {
   try {
     const result = await insertMessage(params.id, row);
 
-    console.log('[audio] sendAudioMessage - OK:', result.id);
+    if (__DEV__) {
+       
+      console.log('[audio] sendAudioMessage - OK:', result.id);
+    }
 
     return result;
   } catch (e) {

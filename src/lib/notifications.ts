@@ -41,7 +41,11 @@ function getProjectId(): string {
 
 /**
  * Configure le handler global des notifications reçues au premier plan.
- * - Cache la bannière si l'utilisateur est déjà dans la conversation concernée.
+ * - Supprime entièrement l'intrusion des notifications d'appel entrant
+ *   au premier plan (pas de bannière, pas de liste, pas de son) : l'appel
+ *   est déjà signalé par `IncomingCallModal` avec son propre ringtone.
+ * - Cache la bannière des messages si l'utilisateur est déjà dans la
+ *   conversation concernée.
  * - Autorise son, badge et liste pour les autres cas.
  *
  * Cette fonction est purement technique : elle ne démarre aucun listener de
@@ -60,8 +64,19 @@ export async function initializeNotifications(): Promise<void> {
         | null
         | undefined;
 
+      const type = data?.type;
+
+      if (type === 'incoming_call') {
+        return {
+          shouldShowBanner: false,
+          shouldShowList: false,
+          shouldPlaySound: false,
+          shouldSetBadge: true,
+        };
+      }
+
       const inOpenConversation =
-        data?.type === 'message' &&
+        type === 'message' &&
         typeof data?.conversationId === 'string' &&
         data.conversationId === getActiveConversationId();
 
