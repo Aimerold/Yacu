@@ -182,14 +182,16 @@ export function useLiveKitRoom({
       }
 
       const AudioSession = getAudioSession();
-      if (!AudioSession) {
+
+      if (AudioSession) {
+        await AudioSession.startAudioSession();
+        audioSessionStartedRef.current = true;
+        if (!mountedRef.current || fatalRef.current) {
+          await stopAudioSession();
+          return;
+        }
+      } else if (Platform.OS !== 'web') {
         throw new Error("Session audio indisponible.");
-      }
-      await AudioSession.startAudioSession();
-      audioSessionStartedRef.current = true;
-      if (!mountedRef.current || fatalRef.current) {
-        await stopAudioSession();
-        return;
       }
 
       await room.connect(connection.url, connection.token);

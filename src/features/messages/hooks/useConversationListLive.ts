@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   openConversationChannel,
   type HeartbeatPayload,
   type LiveChannel,
+  type RecordingPayload,
+  type TypingPayload,
 } from '@/services/live.service';
 
 const PEER_TYPING_TTL_MS = 5000;
@@ -19,13 +21,13 @@ export type ConversationLiveState = {
  * Abonnement temps réel léger pour la liste des conversations.
  *
  * Pour chaque conversation affichée, on ouvre un canal privé
- * `conversation:<id>` et on écoute les événements `heartbeat`.
- * L'état (typing/recording) est maintenu avec un TTL : si le battement
- * cesse, l'indicateur s'efface de lui-même.
+ * `conversation:<id>` et on écoute les événements `heartbeat`, `typing` et
+ * `recording`. L'état (typing/recording) est maintenu avec un TTL : si le
+ * battement cesse, l'indicateur s'efface de lui-même.
  *
  * Limites :
  * - Au maximum MAX_CHANNELS (20) canaux ouverts simultanément.
- * - On ignore les battements émis par l'utilisateur courant.
+ * - On ignore les événements émis par l'utilisateur courant.
  */
 export function useConversationListLive(
   conversationIds: string[],
@@ -43,6 +45,15 @@ export function useConversationListLive(
   useEffect(() => {
     myIdRef.current = myId;
   }, [myId]);
+
+  // Stabilise le tableau reçu : évite de ré-ouvrir tous les canaux quand le
+  // parent recrée le tableau à chaque render avec les mêmes ids.
+  const conversationIdsKey = conversationIds.join(',');
+  const stableConversationIds = useMemo(
+    () => conversationIds,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conversationIdsKey]
+  );
 
   const clearState = useCallback((conversationId: string) => {
     setStates((previous) => {
@@ -68,12 +79,123 @@ export function useConversationListLive(
           return previous;
         }
 
+        // Si aucun indicateur n'est actif, on efface l'état au lieu de le garder vide.
+        if (!state.typing && !state.recording) {
+          if (!previous.has(conversationId)) return previous;
+          const next = new Map(previous);
+          next.delete(conversationId);
+          return next;
+        }
+
         const next = new Map(previous);
         next.set(conversationId, state);
         return next;
       });
     },
     []
+  );
+
+  const resetTimer = useCallback(
+    (conversationId: string) => {
+      const existing = timersRef.current.get(conversationId);
+      if (existing) clearTimeout(existing);
+
+      timersRef.current.set(
+        conversationId,
+        setTimeout(() => {
+          clearState(conversationId);
+        }, PEER_TYPING_TTL_MS)
+      );
+    },
+    [clearState]
+  );
+
+  const handleTyping = useCallback(
+    (conversationId: string, payload: TypingPayload) => {
+      if (payload.senderId === myIdRef.current) return;
+
+      setStates((previous) => {
+        const current = previous.get(conversationId);
+        const nextState: ConversationLiveState = {
+          typing: payload.typing,
+          recording: current?.recording ?? false,
+          senderId: payload.typing
+            ? payload.senderId
+            : (current?.senderId ?? null),
+          name: payload.typing
+            ? (payload.name ?? null)
+            : (current?.name ?? null),
+        };
+
+        if (!nextState.typing && !nextState.recording) {
+          if (!previous.has(conversationId)) return previous;
+          const next = new Map(previous);
+          next.delete(conversationId);
+          return next;
+        }
+
+        if (
+          current &&
+          current.typing === nextState.typing &&
+          current.recording === nextState.recording &&
+          current.senderId === nextState.senderId &&
+          current.name === nextState.name
+        ) {
+          return previous;
+        }
+
+        const next = new Map(previous);
+        next.set(conversationId, nextState);
+        return next;
+      });
+
+      resetTimer(conversationId);
+    },
+    [resetTimer]
+  );
+
+  const handleRecording = useCallback(
+    (conversationId: string, payload: RecordingPayload) => {
+      if (payload.senderId === myIdRef.current) return;
+
+      setStates((previous) => {
+        const current = previous.get(conversationId);
+        const nextState: ConversationLiveState = {
+          typing: current?.typing ?? false,
+          recording: payload.recording,
+          senderId: payload.recording
+            ? payload.senderId
+            : (current?.senderId ?? null),
+          name: payload.recording
+            ? (payload.name ?? null)
+            : (current?.name ?? null),
+        };
+
+        if (!nextState.typing && !nextState.recording) {
+          if (!previous.has(conversationId)) return previous;
+          const next = new Map(previous);
+          next.delete(conversationId);
+          return next;
+        }
+
+        if (
+          current &&
+          current.typing === nextState.typing &&
+          current.recording === nextState.recording &&
+          current.senderId === nextState.senderId &&
+          current.name === nextState.name
+        ) {
+          return previous;
+        }
+
+        const next = new Map(previous);
+        next.set(conversationId, nextState);
+        return next;
+      });
+
+      resetTimer(conversationId);
+    },
+    [resetTimer]
   );
 
   const handleHeartbeat = useCallback(
@@ -87,21 +209,13 @@ export function useConversationListLive(
         name: payload.name,
       });
 
-      const existing = timersRef.current.get(conversationId);
-      if (existing) clearTimeout(existing);
-
-      timersRef.current.set(
-        conversationId,
-        setTimeout(() => {
-          clearState(conversationId);
-        }, PEER_TYPING_TTL_MS)
-      );
+      resetTimer(conversationId);
     },
-    [clearState, setLiveState]
+    [setLiveState, resetTimer]
   );
 
   useEffect(() => {
-    const visibleIds = conversationIds.slice(0, MAX_CHANNELS);
+    const visibleIds = stableConversationIds.slice(0, MAX_CHANNELS);
     const currentChannels = channelsRef.current;
     const currentTimers = timersRef.current;
 
@@ -110,8 +224,8 @@ export function useConversationListLive(
       if (currentChannels.has(id)) return;
 
       const channel = openConversationChannel(id, {
-        onTyping: () => {},
-        onRecording: () => {},
+        onTyping: (payload) => handleTyping(id, payload),
+        onRecording: (payload) => handleRecording(id, payload),
         onReceipt: () => {},
         onPresence: () => {},
         onHeartbeat: (payload) => handleHeartbeat(id, payload),
@@ -141,7 +255,7 @@ export function useConversationListLive(
       currentTimers.clear();
       setStates(new Map());
     };
-  }, [conversationIds, handleHeartbeat, clearState]);
+  }, [stableConversationIds, handleTyping, handleRecording, handleHeartbeat, clearState]);
 
   return states;
 }

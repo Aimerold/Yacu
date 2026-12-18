@@ -1,4 +1,9 @@
-import type { LiveChannel, PresencePayload } from '@/services/live.service';
+import type {
+  LiveChannel,
+  PresencePayload,
+  RecordingPayload,
+  TypingPayload,
+} from '@/services/live.service';
 import { openConversationChannel } from '@/services/live.service';
 import type { PresenceInfo } from '@/services/presence.service';
 import type { PeerReceipts } from '@/services/receipt.service';
@@ -11,8 +16,9 @@ const TYPING_SEND_INTERVAL_MS = 3000;
 const TYPING_IDLE_MS = 4000;
 const PEER_PRESENCE_TTL_MS = 65000;
 const RECEIPTS_POLL_MS = 30000;
+const HEARTBEAT_INTERVAL_MS = 3000;
 
-type Timer = ReturnType<typeof setTimeout>;
+type Timer = ReturnType<typeof setTimeout> | ReturnType<typeof setInterval>;
 
 type Params = {
   conversationId: string | undefined;
@@ -40,6 +46,9 @@ export function useConversationLive({
   const peerRecordingTimerRef = useRef<Timer | null>(null);
   const peerPresenceTimerRef = useRef<Timer | null>(null);
   const stopTimerRef = useRef<Timer | null>(null);
+  const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(
+    null
+  );
   const lastTypingSentRef = useRef(0);
   const typingEnabledRef = useRef(typingEnabled);
   const myIdRef = useRef(myId);
@@ -96,25 +105,30 @@ export function useConversationLive({
     if (!conversationId) return;
 
     const channel = openConversationChannel(conversationId, {
-      onTyping: (typing) => {
+      onTyping: (payload: TypingPayload) => {
+        if (payload.senderId === myIdRef.current) return;
+
         if (peerTimerRef.current) clearTimeout(peerTimerRef.current);
 
-        setPeerTyping(typing);
+        setPeerTyping(payload.typing);
 
         // Sécurité : si « a arrêté d'écrire » se perd, l'indicateur expire seul.
-        if (typing) {
+        if (payload.typing) {
           peerTimerRef.current = setTimeout(
             () => setPeerTyping(false),
             PEER_TYPING_TTL_MS
           );
         }
       },
-      onRecording: (recording) => {
-        if (peerRecordingTimerRef.current) clearTimeout(peerRecordingTimerRef.current);
+      onRecording: (payload: RecordingPayload) => {
+        if (payload.senderId === myIdRef.current) return;
 
-        setPeerRecording(recording);
+        if (peerRecordingTimerRef.current)
+          clearTimeout(peerRecordingTimerRef.current);
 
-        if (recording) {
+        setPeerRecording(payload.recording);
+
+        if (payload.recording) {
           peerRecordingTimerRef.current = setTimeout(
             () => setPeerRecording(false),
             PEER_TYPING_TTL_MS
@@ -122,7 +136,10 @@ export function useConversationLive({
         }
       },
       onPresence: (payload: PresencePayload) => {
-        if (peerPresenceTimerRef.current) clearTimeout(peerPresenceTimerRef.current);
+        if (payload.userId === myIdRef.current) return;
+
+        if (peerPresenceTimerRef.current)
+          clearTimeout(peerPresenceTimerRef.current);
 
         setPeerPresence({
           isOnline: true,
@@ -149,6 +166,14 @@ export function useConversationLive({
 
     channelRef.current = channel;
 
+    // Heartbeat périodique pendant l'activité pour maintenir l'indicateur
+    // dans la liste des conversations et rattraper les événements perdus.
+    heartbeatTimerRef.current = setInterval(() => {
+      if (isTypingRef.current || isRecordingRef.current) {
+        sendHeartbeat();
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+
     // CORRECTION : Promise.resolve().then() repousse l'exécution au microtask
     // suivant, donc le setReceipts interne n'est plus "synchrone dans l'effet"
     // du point de vue du linter. Comportement identique.
@@ -163,16 +188,35 @@ export function useConversationLive({
       clearInterval(poll);
       appState.remove();
 
+      if (heartbeatTimerRef.current) {
+        clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
+
       if (peerTimerRef.current) clearTimeout(peerTimerRef.current);
       if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
-      if (peerRecordingTimerRef.current) clearTimeout(peerRecordingTimerRef.current);
-      if (peerPresenceTimerRef.current) clearTimeout(peerPresenceTimerRef.current);
+      if (peerRecordingTimerRef.current)
+        clearTimeout(peerRecordingTimerRef.current);
+      if (peerPresenceTimerRef.current)
+        clearTimeout(peerPresenceTimerRef.current);
 
-      if (lastTypingSentRef.current !== 0 || isTypingRef.current || isRecordingRef.current) {
+      if (
+        lastTypingSentRef.current !== 0 ||
+        isTypingRef.current ||
+        isRecordingRef.current
+      ) {
         lastTypingSentRef.current = 0;
         isTypingRef.current = false;
         isRecordingRef.current = false;
-        channel.sendTyping(false);
+
+        const id = myIdRef.current;
+        if (id) {
+          channel.sendTyping({
+            typing: false,
+            senderId: id,
+            name: myNameRef.current,
+          });
+        }
         sendHeartbeat();
       } else {
         lastTypingSentRef.current = 0;
@@ -188,8 +232,9 @@ export function useConversationLive({
     if (!typingEnabledRef.current) return;
 
     const channel = channelRef.current;
+    const id = myIdRef.current;
 
-    if (!channel) return;
+    if (!channel || !id) return;
 
     const now = Date.now();
 
@@ -197,7 +242,11 @@ export function useConversationLive({
 
     if (now - lastTypingSentRef.current > TYPING_SEND_INTERVAL_MS) {
       lastTypingSentRef.current = now;
-      channel.sendTyping(true);
+      channel.sendTyping({
+        typing: true,
+        senderId: id,
+        name: myNameRef.current,
+      });
       sendHeartbeat();
     }
 
@@ -206,7 +255,11 @@ export function useConversationLive({
     stopTimerRef.current = setTimeout(() => {
       lastTypingSentRef.current = 0;
       isTypingRef.current = false;
-      channelRef.current?.sendTyping(false);
+      channelRef.current?.sendTyping({
+        typing: false,
+        senderId: id,
+        name: myNameRef.current,
+      });
       sendHeartbeat();
     }, TYPING_IDLE_MS);
   }, [sendHeartbeat]);
@@ -215,10 +268,17 @@ export function useConversationLive({
   const stopTyping = useCallback(() => {
     if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
 
+    const id = myIdRef.current;
+    if (!id) return;
+
     if (lastTypingSentRef.current !== 0 || isTypingRef.current) {
       lastTypingSentRef.current = 0;
       isTypingRef.current = false;
-      channelRef.current?.sendTyping(false);
+      channelRef.current?.sendTyping({
+        typing: false,
+        senderId: id,
+        name: myNameRef.current,
+      });
       sendHeartbeat();
     }
   }, [sendHeartbeat]);
@@ -230,10 +290,17 @@ export function useConversationLive({
 
   const notifyRecording = useCallback(
     (recording: boolean) => {
-      if (!typingEnabledRef.current) return;
+      // L'indicateur d'enregistrement vocal est indépendant de l'indicateur
+      // de saisie. Il n'est pas soumis au réglage typing_indicator_enabled.
+      const id = myIdRef.current;
+      if (!id) return;
 
       isRecordingRef.current = recording;
-      channelRef.current?.sendRecording(recording);
+      channelRef.current?.sendRecording({
+        recording,
+        senderId: id,
+        name: myNameRef.current,
+      });
       sendHeartbeat();
     },
     [sendHeartbeat]

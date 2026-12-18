@@ -7,6 +7,8 @@ import {
 import { Room, RoomEvent } from 'livekit-client';
 import { Platform } from 'react-native';
 
+const originalPlatformOs = Platform.OS;
+
 jest.mock('@/services/livekit.service', () => ({
   getLiveKitConnection: jest.fn().mockResolvedValue({
     url: 'wss://example.com',
@@ -35,6 +37,11 @@ describe('useLiveKitRoom', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     eventHandlers = new Map();
+
+    Object.defineProperty(Platform, 'OS', {
+      value: 'android',
+      configurable: true,
+    });
 
     mockRoom = {
       state: 'disconnected',
@@ -349,5 +356,48 @@ describe('useLiveKitRoom', () => {
     // L'état connecté est réinitialisé pour le nouvel appel.
     expect(result.current.connected).toBe(false);
     expect(result.current.error).toBe('');
+  });
+
+  it('se connecte sur Web sans AudioSession ni startAudioSession', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      value: 'web',
+      configurable: true,
+    });
+
+    // Simuler l'absence de module natif AudioSession.
+    jest.mock('@livekit/react-native', () => ({
+      AudioSession: null,
+    }));
+
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-web',
+        conversationId: 'conv-web',
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(AudioSession.startAudioSession).not.toHaveBeenCalled();
+    expect(mockRoom.connect).toHaveBeenCalledWith(
+      'wss://example.com',
+      'token'
+    );
+    expect(
+      mockRoom.localParticipant.setMicrophoneEnabled
+    ).toHaveBeenCalledWith(true);
+    expect(result.current.error).toBe('');
+    expect(result.current.connected).toBe(true);
+  });
+
+  afterAll(() => {
+    Object.defineProperty(Platform, 'OS', {
+      value: originalPlatformOs,
+      configurable: true,
+    });
   });
 });
