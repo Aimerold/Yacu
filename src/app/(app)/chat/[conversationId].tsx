@@ -14,7 +14,13 @@ import {
   useRouter,
 } from 'expo-router';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -196,6 +202,7 @@ export default function ConversationScreen() {
   });
 
   const audioRecorder = useChatAudioRecorder(notifyRecording);
+  const audioRecorderRef = useRef(audioRecorder);
 
   const handleMarkRead = useCallback(() => {
     conversationState.markRead();
@@ -232,6 +239,13 @@ export default function ConversationScreen() {
     actions.cancelReply();
     return metadata;
   }, [conversationId, audioRecorder, actions]);
+  const saveRecordingRef = useRef(saveCurrentRecordingAsPending);
+  const incomingCallsChannelRemovalRef = useRef<Promise<boolean> | null>(null);
+
+  useLayoutEffect(() => {
+    audioRecorderRef.current = audioRecorder;
+    saveRecordingRef.current = saveCurrentRecordingAsPending;
+  }, [audioRecorder, saveCurrentRecordingAsPending]);
 
   const handleSendPendingAudio = useCallback(async () => {
     if (!pendingAudio || pendingAudioLoading) return;
@@ -311,22 +325,22 @@ export default function ConversationScreen() {
     if (!myId) return;
 
     let active = true;
-    let channelRef: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
+    let channel: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
     const channelName = `incoming-calls-recording:${myId}`;
 
     async function subscribe() {
       const { supabase } = await import('@/lib/supabase');
+      const previousRemoval = incomingCallsChannelRemovalRef.current;
+      if (previousRemoval) {
+        const removed = await previousRemoval;
+        if (!removed) return;
+        if (incomingCallsChannelRemovalRef.current === previousRemoval) {
+          incomingCallsChannelRemovalRef.current = null;
+        }
+      }
       if (!active) return;
 
-      // Éviter de recréer un canal si un appel précédent n'a pas encore été
-      // nettoyé (dépendances instables du useEffect).
-      if (channelRef) {
-        await supabase.removeChannel(channelRef);
-        channelRef = null;
-      }
-
-      const channel = supabase.channel(channelName);
-      channelRef = channel;
+      channel = supabase.channel(channelName);
       channel
         .on(
           'postgres_changes',
@@ -338,8 +352,8 @@ export default function ConversationScreen() {
           },
           (payload) => {
             const call = payload.new as import('@/services/call.service').Call;
-            if (call.status === 'ringing' && audioRecorder.isRecording) {
-              void saveCurrentRecordingAsPending();
+            if (call.status === 'ringing' && audioRecorderRef.current.isRecording) {
+              void saveRecordingRef.current();
             }
           }
         )
@@ -350,18 +364,23 @@ export default function ConversationScreen() {
 
     return () => {
       active = false;
-      if (channelRef) {
-        void import('@/lib/supabase').then(({ supabase }) =>
-          supabase.removeChannel(channelRef!)
+      if (channel) {
+        const channelToRemove = channel;
+        channel = null;
+        incomingCallsChannelRemovalRef.current = import('@/lib/supabase').then(
+          async ({ supabase }) => {
+            const status = await supabase.removeChannel(channelToRemove);
+            if (status !== 'ok') {
+              console.error(
+                `Failed to remove Realtime channel ${channelName}: ${status}`
+              );
+              return false;
+            }
+            return true;
+          }
         );
       }
     };
-  // Les dépendances audioRecorder.isRecording et saveCurrentRecordingAsPending
-  // sont intentionnellement exclues : la valeur isRecording est lue au moment
-  // de la réception de l'événement Realtime, et saveCurrentRecordingAsPending
-  // est stable grâce au useCallback qui la déclare. Les inclure recréerait le
-  // canal à chaque changement d'état de l'enregistreur.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myId]);
 
   const bottomPadding = keyboardVisible
