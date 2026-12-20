@@ -1,4 +1,5 @@
 import OngoingCallUI from '@/features/calls/components/OngoingCallUI';
+import VideoCallUI from '@/features/calls/components/VideoCallUI';
 import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
 import {
   useLiveKitRoom,
@@ -28,6 +29,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   const [error, setError] = useState('');
   const [callerName, setCallerName] = useState('Appel entrant');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
+  const [isVideoCall, setIsVideoCall] = useState(false);
   const [acceptedLocally, setAcceptedLocally] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const handledRef = useRef(false);
@@ -61,10 +63,11 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     if (!call) return;
     let active = true;
     void getCallWithParticipant(call.id)
-      .then(({ participant }) => {
+      .then(({ call: currentCall, participant }) => {
         if (!active) return;
         setCallerName(participant.fullName || 'Appel entrant');
         setCallerAvatar(participant.avatarUrl);
+        setIsVideoCall(currentCall.mode === 'video');
       })
       .catch(() => undefined);
     return () => {
@@ -104,20 +107,25 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   const livekit = useLiveKitRoom({
     callId: call?.id,
     conversationId,
+    isVideoCall,
     connect: false,
     onFatalDisconnect: handleFatalDisconnect,
   });
 
   const {
+    room: livekitRoom,
     connect: livekitConnect,
     disconnect: livekitDisconnect,
     toggleMute: livekitToggleMute,
     toggleSpeaker: livekitToggleSpeaker,
+    toggleCamera: livekitToggleCamera,
+    switchCamera: livekitSwitchCamera,
     connected: livekitConnected,
     connecting: livekitConnecting,
     reconnecting: livekitReconnecting,
     muted: livekitMuted,
     speakerOn: livekitSpeakerOn,
+    cameraEnabled: livekitCameraEnabled,
     error: livekitError,
   } = livekit;
 
@@ -173,7 +181,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     return () => clearInterval(timer);
   }, [hasAcceptedEffective]);
 
-  async function accept() {
+  async function accept(camera = true) {
     if (!call || handling || handledRef.current) {
       return;
     }
@@ -190,18 +198,21 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       setAcceptedLocally(true);
       dismissFullScreenIncomingCall();
       void dismissNotificationsByCallId(call.id);
-      await livekitConnect();
+      await livekitConnect({ camera });
     } catch (e) {
       handledRef.current = false;
       const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
       if (__DEV__) {
-         
         console.error('[incoming-call] accept failed:', call.id, e);
       }
       setError(message);
     } finally {
       setHandling(false);
     }
+  }
+
+  async function acceptWithoutCamera() {
+    await accept(false);
   }
 
   async function decline() {
@@ -267,16 +278,18 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   }
 
   const statusText = useMemo(() => {
-    if (livekitConnecting) return "Connexion à l'appel…";
+    if (livekitConnecting) {
+      return isVideoCall ? "Connexion à l'appel vidéo…" : "Connexion à l'appel…";
+    }
     if (livekitReconnecting) return 'Reconnexion…';
     if (error || livekitError) return error || livekitError;
     if (hasAcceptedEffective) {
       const duration = `${Math.floor(callDuration / 60)}:${(callDuration % 60)
         .toString()
         .padStart(2, '0')}`;
-      return `Appel en cours • ${duration}`;
+      return isVideoCall ? `Appel vidéo • ${duration}` : `Appel en cours • ${duration}`;
     }
-    return 'Appel audio entrant';
+    return isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant';
   }, [
     livekitConnecting,
     livekitReconnecting,
@@ -284,31 +297,61 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     livekitError,
     hasAcceptedEffective,
     callDuration,
+    isVideoCall,
   ]);
 
   if (!call) return null;
+
+  const renderAcceptedCall = () => {
+    if (isVideoCall) {
+      return (
+        <VideoCallUI
+          room={livekitRoom}
+          callerName={callerName}
+          callerAvatar={callerAvatar}
+          statusText={statusText}
+          muted={livekitMuted}
+          speakerOn={livekitSpeakerOn}
+          cameraEnabled={livekitCameraEnabled}
+          onToggleMute={livekitToggleMute}
+          onToggleSpeaker={livekitToggleSpeaker}
+          onToggleCamera={livekitToggleCamera}
+          onSwitchCamera={livekitSwitchCamera}
+          onEndCall={handleEndCall}
+          ending={handling}
+          disabled={handling}
+        />
+      );
+    }
+
+    return (
+      <OngoingCallUI
+        callerName={callerName}
+        callerAvatar={callerAvatar}
+        statusText={statusText}
+        muted={livekitMuted}
+        speakerOn={livekitSpeakerOn}
+        onToggleMute={livekitToggleMute}
+        onToggleSpeaker={livekitToggleSpeaker}
+        onEndCall={handleEndCall}
+        ending={handling}
+        disabled={handling}
+      />
+    );
+  };
 
   return (
     <Modal transparent visible animationType="fade" statusBarTranslucent>
       <View style={styles.container}>
         {hasAcceptedEffective ? (
-          <OngoingCallUI
-            callerName={callerName}
-            callerAvatar={callerAvatar}
-            statusText={statusText}
-            muted={livekitMuted}
-            speakerOn={livekitSpeakerOn}
-            onToggleMute={livekitToggleMute}
-            onToggleSpeaker={livekitToggleSpeaker}
-            onEndCall={handleEndCall}
-            ending={handling}
-            disabled={handling}
-          />
+          renderAcceptedCall()
         ) : (
           <IncomingCallUI
             callerName={callerName}
             callerAvatar={callerAvatar}
-            onAccept={accept}
+            subtitle={isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant'}
+            onAccept={() => accept(true)}
+            onAcceptWithCameraOff={isVideoCall ? acceptWithoutCamera : undefined}
             onDecline={decline}
             disabled={handling}
             loading={handling}

@@ -19,6 +19,10 @@ export type CallEndReason =
   | 'network'
   | 'timeout';
 
+export type CallMode = 'audio' | 'video';
+
+export type CallType = 'private' | 'group';
+
 export type Call = {
   id: string;
   conversation_id: string;
@@ -26,6 +30,8 @@ export type Call = {
   callee_id: string;
   status: CallStatus;
   end_reason: CallEndReason | null;
+  type: CallType;
+  mode: CallMode;
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
@@ -41,14 +47,15 @@ async function getCurrentUserId(): Promise<string> {
   return data.session.user.id;
 }
 
-/** Démarre un appel audio dans une conversation privée. */
-export async function startAudioCall(
+async function startPrivateCall(
   conversationId: string,
-  calleeId: string
+  calleeId: string,
+  mode: CallMode
 ): Promise<Call> {
   const { data, error } = await supabase.rpc('start_call', {
     p_conversation_id: conversationId,
     p_callee_id: calleeId,
+    p_mode: mode,
   });
 
   if (error) {
@@ -60,10 +67,30 @@ export async function startAudioCall(
       throw new Error('Un appel est déjà en cours.');
     }
 
+    if (error.message.includes('invalid_call_mode')) {
+      throw new Error("Mode d'appel invalide.");
+    }
+
     throw new Error(error.message);
   }
 
   return data as Call;
+}
+
+/** Démarre un appel audio dans une conversation privée. */
+export async function startAudioCall(
+  conversationId: string,
+  calleeId: string
+): Promise<Call> {
+  return startPrivateCall(conversationId, calleeId, 'audio');
+}
+
+/** Démarre un appel vidéo dans une conversation privée. */
+export async function startVideoCall(
+  conversationId: string,
+  calleeId: string
+): Promise<Call> {
+  return startPrivateCall(conversationId, calleeId, 'video');
 }
 
 /** Met à jour le statut d'un appel : uniquement pour l'acceptation. */
@@ -112,7 +139,7 @@ export async function getCallById(callId: string): Promise<Call | null> {
   const { data, error } = await supabase
     .from('calls')
     .select(
-      'id, conversation_id, caller_id, callee_id, status, end_reason, started_at, ended_at, created_at'
+      'id, conversation_id, caller_id, callee_id, status, end_reason, type, mode, started_at, ended_at, created_at'
     )
     .eq('id', callId)
     .maybeSingle();
@@ -159,6 +186,8 @@ export async function getCallWithParticipant(callId: string) {
       callee_id,
       status,
       end_reason,
+      type,
+      mode,
       created_at,
       started_at,
       ended_at,
@@ -229,6 +258,8 @@ export async function getCallHistory() {
       callee_id,
       status,
       end_reason,
+      type,
+      mode,
       created_at,
       started_at,
       ended_at,
@@ -276,6 +307,8 @@ export async function getCallHistory() {
       calleeId: item.callee_id,
       status: item.status,
       endReason: item.end_reason,
+      type: item.type,
+      mode: item.mode,
       createdAt: item.created_at,
       startedAt: item.started_at,
       endedAt: item.ended_at,

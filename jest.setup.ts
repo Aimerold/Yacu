@@ -41,6 +41,14 @@ jest.mock('livekit-client', () => ({
     Reconnected: 'Reconnected',
     Disconnected: 'Disconnected',
   },
+  Track: {
+    Source: {
+      Camera: 'camera',
+      Microphone: 'microphone',
+    },
+  },
+  LocalVideoTrack: class LocalVideoTrack {},
+  RemoteVideoTrack: class RemoteVideoTrack {},
 }));
 
 jest.mock('expo-task-manager', () => ({

@@ -16,6 +16,8 @@ const mockLivekitConnect = jest.fn().mockResolvedValue(undefined);
 const mockLivekitDisconnect = jest.fn().mockResolvedValue(undefined);
 const mockToggleMute = jest.fn().mockResolvedValue(undefined);
 const mockToggleSpeaker = jest.fn().mockResolvedValue(undefined);
+const mockToggleCamera = jest.fn().mockResolvedValue(undefined);
+const mockSwitchCamera = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('@/services/call.service', () => ({
   getCallWithParticipant: (callId: string) => mockGetCallWithParticipant(callId),
@@ -44,15 +46,22 @@ jest.mock('expo-audio', () => ({
 
 jest.mock('@/features/calls/hooks/useLiveKitRoom', () => ({
   useLiveKitRoom: jest.fn(() => ({
+    room: {
+      remoteParticipants: new Map(),
+      localParticipant: { getTrackPublication: jest.fn() },
+    },
     connect: mockLivekitConnect,
     disconnect: mockLivekitDisconnect,
     toggleMute: mockToggleMute,
     toggleSpeaker: mockToggleSpeaker,
+    toggleCamera: mockToggleCamera,
+    switchCamera: mockSwitchCamera,
     connected: false,
     connecting: false,
     reconnecting: false,
     muted: false,
     speakerOn: false,
+    cameraEnabled: false,
     error: '',
   })),
 }));
@@ -88,6 +97,8 @@ describe('IncomingCallModal', () => {
     caller_id: 'caller-1',
     callee_id: 'user-1',
     status: 'ringing',
+    mode: 'audio',
+    type: 'private',
     created_at: new Date().toISOString(),
   };
 
@@ -98,6 +109,13 @@ describe('IncomingCallModal', () => {
       participant: { fullName: 'Alice', avatarUrl: null },
     });
   });
+
+  function mockVideoCall() {
+    mockGetCallWithParticipant.mockResolvedValue({
+      call: { ...baseCall, mode: 'video' },
+      participant: { fullName: 'Alice', avatarUrl: null },
+    });
+  }
 
   it('ne rend rien sans appel', async () => {
     const { toJSON } = await render(
@@ -138,10 +156,47 @@ describe('IncomingCallModal', () => {
     });
     expect(mockDismissNotificationsByCallId).toHaveBeenCalledWith('call-1');
     expect(mockDismissFullScreenIncomingCall).toHaveBeenCalled();
-    expect(mockLivekitConnect).toHaveBeenCalled();
+    expect(mockLivekitConnect).toHaveBeenCalledWith({ camera: true });
     expect(mockPush).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(queryByTestId('end-button')).toBeTruthy();
+  });
+
+  it('affiche les informations d un appel video entrant', async () => {
+    mockVideoCall();
+
+    const { getByText, getByTestId } = await render(
+      <IncomingCallModal call={baseCall as any} onClose={jest.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Alice')).toBeTruthy();
+    });
+    expect(getByText('Appel vidéo entrant')).toBeTruthy();
+    expect(getByTestId('accept-without-camera-button')).toBeTruthy();
+  });
+
+  it('accepte un appel video sans camera', async () => {
+    const onClose = jest.fn();
+    mockVideoCall();
+    mockUpdateCallStatus.mockResolvedValue(undefined);
+
+    const { getByTestId } = await render(
+      <IncomingCallModal call={baseCall as any} onClose={onClose} />
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('accept-without-camera-button')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(getByTestId('accept-without-camera-button'));
+    });
+
+    await waitFor(() => {
+      expect(mockUpdateCallStatus).toHaveBeenCalledWith('call-1', 'accepted');
+    });
+    expect(mockLivekitConnect).toHaveBeenCalledWith({ camera: false });
   });
 
   it('refuse l appel', async () => {

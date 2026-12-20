@@ -1,10 +1,14 @@
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { AudioSession } from '@livekit/react-native';
 import {
+  getCameraPermissionsAsync,
+  requestCameraPermissionsAsync,
+} from 'expo-image-picker';
+import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
 } from 'expo-audio';
-import { Room, RoomEvent } from 'livekit-client';
+import { LocalVideoTrack, Room, RoomEvent } from 'livekit-client';
 import { Platform } from 'react-native';
 
 const originalPlatformOs = Platform.OS;
@@ -17,6 +21,11 @@ jest.mock('@/services/livekit.service', () => ({
   }),
 }));
 
+jest.mock('expo-image-picker', () => ({
+  getCameraPermissionsAsync: jest.fn(),
+  requestCameraPermissionsAsync: jest.fn(),
+}));
+
 import { getLiveKitConnection } from '@/services/livekit.service';
 import { useLiveKitRoom } from '@/features/calls/hooks/useLiveKitRoom';
 
@@ -24,7 +33,11 @@ type MockRoom = {
   state: string;
   connect: jest.Mock;
   disconnect: jest.Mock;
-  localParticipant: { setMicrophoneEnabled: jest.Mock };
+  localParticipant: {
+    setMicrophoneEnabled: jest.Mock;
+    setCameraEnabled: jest.Mock;
+    getTrackPublication: jest.Mock;
+  };
   remoteParticipants: Map<string, unknown>;
   on: jest.Mock;
   off: jest.Mock;
@@ -49,6 +62,8 @@ describe('useLiveKitRoom', () => {
       disconnect: jest.fn().mockResolvedValue(undefined),
       localParticipant: {
         setMicrophoneEnabled: jest.fn().mockResolvedValue(undefined),
+        setCameraEnabled: jest.fn().mockResolvedValue(undefined),
+        getTrackPublication: jest.fn().mockReturnValue(undefined),
       },
       remoteParticipants: new Map(),
       on: jest.fn((event: string, handler: (...args: unknown[]) => void) => {
@@ -72,6 +87,12 @@ describe('useLiveKitRoom', () => {
     (requestRecordingPermissionsAsync as jest.Mock).mockResolvedValue({
       granted: true,
     });
+    (getCameraPermissionsAsync as jest.Mock).mockResolvedValue({
+      granted: true,
+    });
+    (requestCameraPermissionsAsync as jest.Mock).mockResolvedValue({
+      granted: true,
+    });
     (AudioSession.startAudioSession as jest.Mock).mockResolvedValue(undefined);
     (AudioSession.stopAudioSession as jest.Mock).mockResolvedValue(undefined);
   });
@@ -88,6 +109,7 @@ describe('useLiveKitRoom', () => {
 
     expect(result.current.room).toBeDefined();
     expect(result.current.connecting).toBe(false);
+    expect(result.current.cameraEnabled).toBe(false);
 
     const firstRoom = result.current.room;
     await rerender({});
@@ -138,6 +160,67 @@ describe('useLiveKitRoom', () => {
     });
 
     expect(result.current.error).toBe('Permission microphone refusée.');
+  });
+
+  it('active la caméra pour un appel vidéo', async () => {
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        isVideoCall: true,
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(getCameraPermissionsAsync).toHaveBeenCalled();
+    expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(
+      true,
+      { facingMode: 'user' }
+    );
+    expect(result.current.cameraEnabled).toBe(true);
+  });
+
+  it('ne demande pas la caméra pour un appel audio', async () => {
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(getCameraPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+  });
+
+  it('accepte un appel vidéo avec la caméra éteinte', async () => {
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        isVideoCall: true,
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect({ camera: false });
+    });
+
+    expect(getCameraPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+    expect(result.current.cameraEnabled).toBe(false);
   });
 
   it('déconnecte la room et arrête la session audio', async () => {
@@ -193,7 +276,6 @@ describe('useLiveKitRoom', () => {
   });
 
   it('bascule le haut-parleur', async () => {
-    const originalOs = Platform.OS;
     Object.defineProperty(Platform, 'OS', {
       value: 'android',
       configurable: true,
@@ -223,11 +305,36 @@ describe('useLiveKitRoom', () => {
     expect(AudioSession.getAudioOutputs).toHaveBeenCalled();
     expect(AudioSession.selectAudioOutput).toHaveBeenCalledWith('speaker');
     expect(result.current.speakerOn).toBe(true);
+  });
 
-    Object.defineProperty(Platform, 'OS', {
-      value: originalOs,
-      configurable: true,
+  it('bascule la caméra', async () => {
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        isVideoCall: true,
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
     });
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.toggleCamera();
+    });
+
+    expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenLastCalledWith(
+      false,
+      { facingMode: 'user' }
+    );
+    expect(result.current.cameraEnabled).toBe(false);
   });
 
   it('ne se reconnecte pas si une connexion est déjà en cours', async () => {
@@ -392,6 +499,43 @@ describe('useLiveKitRoom', () => {
     ).toHaveBeenCalledWith(true);
     expect(result.current.error).toBe('');
     expect(result.current.connected).toBe(true);
+  });
+
+  it('change de caméra', async () => {
+    const mockTrack = Object.assign(new (LocalVideoTrack as any)(), {
+      restartTrack: jest.fn().mockResolvedValue(undefined),
+    });
+
+    mockRoom.localParticipant.getTrackPublication = jest.fn().mockReturnValue({
+      track: mockTrack,
+    });
+
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        isVideoCall: true,
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.switchCamera();
+    });
+
+    expect(mockTrack.restartTrack).toHaveBeenCalledWith({
+      facingMode: 'environment',
+    });
+    expect(result.current.facingMode).toBe('environment');
   });
 
   afterAll(() => {

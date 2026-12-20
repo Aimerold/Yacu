@@ -25,6 +25,7 @@ type BackgroundIncomingCallPayload = {
   callId: string;
   conversationId: string;
   callerName: string;
+  callMode: 'audio' | 'video';
   /** Mode d'affichage : 'standard' = notification classique déjà gérée par le
    *  système ; 'full_screen_intent' = le task doit afficher le plein écran. */
   presentationStyle: 'standard' | 'full_screen_intent';
@@ -52,12 +53,14 @@ function parseIncomingCallPayload(
 
   const presentationStyle =
     typed.presentationStyle === 'standard' ? 'standard' : 'full_screen_intent';
+  const callMode = typed.callMode === 'video' ? 'video' : 'audio';
 
   return {
     type: 'incoming_call',
     callId: typed.callId,
     conversationId: typed.conversationId,
     callerName: typeof typed.callerName === 'string' ? typed.callerName : 'Appel entrant',
+    callMode,
     presentationStyle,
   };
 }
@@ -95,7 +98,7 @@ if (Platform.OS !== 'web') {
 
       const notificationData: IncomingCallNotificationData = {
         title: payload.callerName,
-        body: 'Appel audio entrant…',
+        body: payload.callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
         callId: payload.callId,
         conversationId: payload.conversationId,
       };

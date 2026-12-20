@@ -1,5 +1,5 @@
 import Avatar from '@/components/ui/Avatar';
-import { getCallHistory, startAudioCall } from '@/services/call.service';
+import { getCallHistory, startAudioCall, startVideoCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
 import { formatCallDate, formatDuration } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,8 @@ type CallHistoryItem = {
   calleeId: string;
   status: string;
   endReason: string | null;
+  type: string;
+  mode: string;
   createdAt: string;
   startedAt: string | null;
   endedAt: string | null;
@@ -80,15 +82,16 @@ export default function CallsScreen() {
 
   function getLabel(item: CallHistoryItem) {
     const isCancelled = item.status === 'missed' && item.endReason === 'cancelled' && !item.isIncoming;
+    const prefix = item.mode === 'video' ? 'Appel vidéo' : 'Appel';
 
-    if (isCancelled) return 'Appel annulé';
-    if (item.status === 'missed') return 'Appel manqué';
-    if (item.status === 'declined') return 'Appel refusé';
+    if (isCancelled) return `${prefix} annulé`;
+    if (item.status === 'missed') return `${prefix} manqué`;
+    if (item.status === 'declined') return `${prefix} refusé`;
     if (item.status === 'busy') return 'Appel occupé';
-    if (item.status === 'failed') return 'Appel échoué';
-    if (item.status === 'ended') return item.isIncoming ? 'Appel entrant' : 'Appel sortant';
+    if (item.status === 'failed') return `${prefix} échoué`;
+    if (item.status === 'ended') return item.isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
 
-    return item.isIncoming ? 'Appel entrant' : 'Appel sortant';
+    return item.isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
   }
 
   function getIconName(item: CallHistoryItem): keyof typeof Ionicons.glyphMap {
@@ -140,7 +143,8 @@ export default function CallsScreen() {
     try {
       const calleeId = item.isIncoming ? item.callerId : item.calleeId;
 
-      const call = await startAudioCall(item.conversationId, calleeId);
+      const startFn = item.mode === 'video' ? startVideoCall : startAudioCall;
+      const call = await startFn(item.conversationId, calleeId);
 
       router.push({
         pathname: '/call/[callId]',

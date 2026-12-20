@@ -48,7 +48,7 @@ import {
 
 import { unblockUser } from '@/services/block.service';
 
-import { startAudioCall } from '@/services/call.service';
+import { startAudioCall, startVideoCall } from '@/services/call.service';
 import {
   deletePendingAudio,
   getPendingAudio,
@@ -480,7 +480,7 @@ export default function ConversationScreen() {
     }
   }
 
-  async function handleStartAudioCall() {
+  async function handleStartCall(mode: 'audio' | 'video') {
     if (
       !conversationId ||
       !conversationSummary ||
@@ -494,7 +494,8 @@ export default function ConversationScreen() {
     try {
       setStartingCall(true);
 
-      const call = await startAudioCall(
+      const startFn = mode === 'video' ? startVideoCall : startAudioCall;
+      const call = await startFn(
         conversationId,
         conversationSummary.other_user.id
       );
@@ -516,6 +517,14 @@ export default function ConversationScreen() {
     } finally {
       setStartingCall(false);
     }
+  }
+
+  function handleStartAudioCall() {
+    return handleStartCall('audio');
+  }
+
+  function handleStartVideoCall() {
+    return handleStartCall('video');
   }
 
   const name = isGroup
@@ -541,25 +550,46 @@ export default function ConversationScreen() {
         avatarUrl={headerAvatarUrl}
         rightAction={
           !isGroup && conversationSummary?.other_user ? (
-            <Pressable
-              onPress={handleStartAudioCall}
-              disabled={startingCall}
-              hitSlop={8}
-              accessibilityLabel="Démarrer un appel audio"
-            >
-              {startingCall ? (
-                <ActivityIndicator
-                  size="small"
-                  color="#FF8A32"
-                />
-              ) : (
-                <Ionicons
-                  name="call-outline"
-                  size={22}
-                  color="#FFFFFF"
-                />
-              )}
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={handleStartAudioCall}
+                disabled={startingCall}
+                hitSlop={8}
+                accessibilityLabel="Démarrer un appel audio"
+              >
+                {startingCall ? (
+                  <ActivityIndicator
+                    size="small"
+                    color="#FF8A32"
+                  />
+                ) : (
+                  <Ionicons
+                    name="call-outline"
+                    size={22}
+                    color="#FFFFFF"
+                  />
+                )}
+              </Pressable>
+              <Pressable
+                onPress={handleStartVideoCall}
+                disabled={startingCall}
+                hitSlop={8}
+                accessibilityLabel="Démarrer un appel vidéo"
+              >
+                {startingCall ? (
+                  <ActivityIndicator
+                    size="small"
+                    color="#FF8A32"
+                  />
+                ) : (
+                  <Ionicons
+                    name="videocam-outline"
+                    size={22}
+                    color="#FFFFFF"
+                  />
+                )}
+              </Pressable>
+            </View>
           ) : undefined
         }
         showInfo={!!conversationSummary}
@@ -876,6 +906,12 @@ const styles = StyleSheet.create({
   unblock: {
     color: '#FF8A32',
     fontWeight: '700',
+  },
+
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
   },
 
   error: {

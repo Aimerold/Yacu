@@ -1,9 +1,18 @@
 import { getLiveKitConnection } from '@/services/livekit.service';
 import {
+  getCameraPermissionsAsync,
+  requestCameraPermissionsAsync,
+} from 'expo-image-picker';
+import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
 } from 'expo-audio';
-import { Room, RoomEvent } from 'livekit-client';
+import {
+  LocalVideoTrack,
+  Room,
+  RoomEvent,
+  Track,
+} from 'livekit-client';
 import { Platform } from 'react-native';
 
 import {
@@ -16,10 +25,17 @@ import {
 export type UseLiveKitRoomOptions = {
   callId: string | undefined;
   conversationId: string | undefined;
+  /** Mode vidéo : publie et affiche la caméra locale. */
+  isVideoCall?: boolean;
   /** Déclenché quand la connexion doit être tentée. */
   connect: boolean;
   /** Appelé quand une déconnexion fatale est détectée (réseau, permission refusée…). */
   onFatalDisconnect: (error: string) => void;
+};
+
+export type ConnectOptions = {
+  /** Active la caméra dès la connexion. Par défaut true pour les appels vidéo. */
+  camera?: boolean;
 };
 
 type AudioSessionLike = {
@@ -36,18 +52,22 @@ export type UseLiveKitRoomResult = {
   reconnecting: boolean;
   muted: boolean;
   speakerOn: boolean;
+  cameraEnabled: boolean;
+  facingMode: 'user' | 'environment';
   error: string;
-  connect: () => Promise<void>;
+  connect: (opts?: ConnectOptions) => Promise<void>;
   disconnect: () => Promise<void>;
   toggleMute: () => Promise<void>;
   toggleSpeaker: () => Promise<void>;
+  toggleCamera: () => Promise<void>;
+  switchCamera: () => Promise<void>;
 };
 
 const RECONNECTION_TIMEOUT_MS = 25 * 1000;
 
 /**
  * Gère le cycle de vie d'une room LiveKit : création, connexion,
- * audio session, micro, événements et nettoyage.
+ * audio session, micro, caméra, événements et nettoyage.
  *
  * L'instance de Room est reconstruite à chaque changement de `callId` et les
  * états internes sont réinitialisés, afin qu'un nouvel appel ne puisse jamais
@@ -56,6 +76,7 @@ const RECONNECTION_TIMEOUT_MS = 25 * 1000;
 export function useLiveKitRoom({
   callId,
   conversationId,
+  isVideoCall = false,
   connect: shouldConnect,
   onFatalDisconnect,
 }: UseLiveKitRoomOptions): UseLiveKitRoomResult {
@@ -82,6 +103,8 @@ export function useLiveKitRoom({
   const [reconnecting, setReconnecting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [error, setError] = useState('');
 
   const mountedRef = useRef(true);
@@ -108,7 +131,6 @@ export function useLiveKitRoom({
       await AudioSession.stopAudioSession();
     } catch (e) {
       if (__DEV__) {
-         
         console.warn('[Yacu LiveKit] audio session cleanup failed:', e);
       }
     }
@@ -122,7 +144,6 @@ export function useLiveKitRoom({
       }
     } catch (e) {
       if (__DEV__) {
-         
         console.warn('[Yacu LiveKit] disconnect failed:', e);
       }
     } finally {
@@ -130,6 +151,7 @@ export function useLiveKitRoom({
       if (mountedRef.current) {
         setConnected(false);
         setReconnecting(false);
+        setCameraEnabled(false);
       }
     }
   }, [room, stopAudioSession, clearReconnectionTimer]);
@@ -151,87 +173,123 @@ export function useLiveKitRoom({
     [disconnect, clearReconnectionTimer, onFatalDisconnect]
   );
 
-  const connect = useCallback(async () => {
-    if (
-      !callId ||
-      !conversationId ||
-      connectAttemptRef.current ||
-      fatalRef.current ||
-      !mountedRef.current
-    ) {
-      return;
-    }
-
-    connectAttemptRef.current = true;
-    if (mountedRef.current) setConnecting(true);
-
-    try {
-      const connection = await getLiveKitConnection(
-        callId,
-        conversationId
-      );
-      if (!mountedRef.current || fatalRef.current) return;
-
-      let permission = await getRecordingPermissionsAsync();
-      if (!permission.granted) {
-        permission = await requestRecordingPermissionsAsync();
-      }
-      if (!mountedRef.current || fatalRef.current) return;
-      if (!permission.granted) {
-        throw new Error('Permission microphone refusée.');
+  const connect = useCallback(
+    async (opts?: ConnectOptions) => {
+      if (
+        !callId ||
+        !conversationId ||
+        connectAttemptRef.current ||
+        fatalRef.current ||
+        !mountedRef.current
+      ) {
+        return;
       }
 
-      const AudioSession = getAudioSession();
+      const enableCameraOnConnect =
+        isVideoCall && opts?.camera !== false;
 
-      if (AudioSession) {
-        await AudioSession.startAudioSession();
-        audioSessionStartedRef.current = true;
+      connectAttemptRef.current = true;
+      if (mountedRef.current) setConnecting(true);
+
+      try {
+        const connection = await getLiveKitConnection(
+          callId,
+          conversationId
+        );
+        if (!mountedRef.current || fatalRef.current) return;
+
+        let microphonePermission = await getRecordingPermissionsAsync();
+        if (!microphonePermission.granted) {
+          microphonePermission = await requestRecordingPermissionsAsync();
+        }
+        if (!mountedRef.current || fatalRef.current) return;
+        if (!microphonePermission.granted) {
+          throw new Error('Permission microphone refusée.');
+        }
+
+        let cameraPermissionGranted = false;
+        if (enableCameraOnConnect) {
+          let cameraPermission = await getCameraPermissionsAsync();
+          if (!cameraPermission.granted) {
+            cameraPermission = await requestCameraPermissionsAsync();
+          }
+          cameraPermissionGranted = cameraPermission.granted;
+        }
+
+        const AudioSession = getAudioSession();
+
+        if (AudioSession) {
+          await AudioSession.startAudioSession();
+          audioSessionStartedRef.current = true;
+          if (!mountedRef.current || fatalRef.current) {
+            await stopAudioSession();
+            return;
+          }
+        } else if (Platform.OS !== 'web') {
+          throw new Error('Session audio indisponible.');
+        }
+
+        await room.connect(connection.url, connection.token);
         if (!mountedRef.current || fatalRef.current) {
-          await stopAudioSession();
+          await disconnect();
           return;
         }
-      } else if (Platform.OS !== 'web') {
-        throw new Error("Session audio indisponible.");
-      }
 
-      await room.connect(connection.url, connection.token);
-      if (!mountedRef.current || fatalRef.current) {
-        await disconnect();
-        return;
-      }
+        await room.localParticipant.setMicrophoneEnabled(true);
+        if (!mountedRef.current || fatalRef.current) {
+          await disconnect();
+          return;
+        }
 
-      await room.localParticipant.setMicrophoneEnabled(true);
-      if (!mountedRef.current || fatalRef.current) {
-        await disconnect();
-        return;
-      }
+        if (isVideoCall) {
+          if (enableCameraOnConnect && cameraPermissionGranted) {
+            await room.localParticipant.setCameraEnabled(true, {
+              facingMode,
+            });
+            if (!mountedRef.current || fatalRef.current) {
+              await disconnect();
+              return;
+            }
+            if (mountedRef.current) setCameraEnabled(true);
+          } else if (enableCameraOnConnect && !cameraPermissionGranted) {
+            if (mountedRef.current) {
+              setError(
+                'Caméra non autorisée. Appel audio uniquement.'
+              );
+            }
+          }
+        }
 
-      if (mountedRef.current) {
-        setConnected(true);
-        setMuted(false);
-        setError('');
+        if (mountedRef.current) {
+          setConnected(true);
+          setMuted(false);
+          setError('');
+        }
+      } catch (e) {
+        const message =
+          e instanceof Error
+            ? e.message
+            : "Impossible de rejoindre l'appel.";
+        if (mountedRef.current) {
+          setError(message);
+          await disconnect();
+        }
+      } finally {
+        if (mountedRef.current) setConnecting(false);
+        connectAttemptRef.current = false;
       }
-    } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : "Impossible de rejoindre l'appel.";
-      if (mountedRef.current) {
-        setError(message);
-        await disconnect();
-      }
-    } finally {
-      if (mountedRef.current) setConnecting(false);
-      connectAttemptRef.current = false;
-    }
-  }, [
-    callId,
-    conversationId,
-    room,
-    disconnect,
-    stopAudioSession,
-    getAudioSession,
-  ]);
+    },
+    [
+      callId,
+      conversationId,
+      isVideoCall,
+      facingMode,
+      room,
+      disconnect,
+      stopAudioSession,
+      getAudioSession,
+    ]
+  );
 
   // Réinitialisation complète à chaque nouvel appel. Le cleanup déconnecte la
   // room de l'appel précédent, puis le corps de l'effet remet à zéro les flags
@@ -246,6 +304,8 @@ export function useLiveKitRoom({
       setReconnecting(false);
       setMuted(false);
       setSpeakerOn(false);
+      setCameraEnabled(false);
+      setFacingMode('user');
       setError('');
     }
 
@@ -296,6 +356,7 @@ export function useLiveKitRoom({
     const handleDisconnected = () => {
       if (mountedRef.current && !fatalRef.current) {
         setConnected(false);
+        setCameraEnabled(false);
         if (reconnecting) {
           void handleFatalDisconnect('Connexion perdue.');
         }
@@ -360,6 +421,66 @@ export function useLiveKitRoom({
     }
   }, [connected, speakerOn, getAudioSession]);
 
+  const toggleCamera = useCallback(async () => {
+    if (!isVideoCall || !connected || !mountedRef.current || fatalRef.current) {
+      return;
+    }
+
+    const nextEnabled = !cameraEnabled;
+    try {
+      if (nextEnabled) {
+        let permission = await getCameraPermissionsAsync();
+        if (!permission.granted) {
+          permission = await requestCameraPermissionsAsync();
+        }
+        if (!permission.granted) {
+          if (mountedRef.current) {
+            setError('Permission caméra refusée.');
+          }
+          return;
+        }
+      }
+
+      await room.localParticipant.setCameraEnabled(nextEnabled, {
+        facingMode,
+      });
+      if (mountedRef.current) setCameraEnabled(nextEnabled);
+    } catch {
+      if (mountedRef.current) setError('Impossible de modifier la caméra.');
+    }
+  }, [isVideoCall, connected, cameraEnabled, facingMode, room]);
+
+  const switchCamera = useCallback(async () => {
+    if (!isVideoCall || !connected || !mountedRef.current || fatalRef.current) {
+      return;
+    }
+
+    const nextFacingMode = facingMode === 'user' ? 'environment' : 'user';
+
+    try {
+      const publication = room.localParticipant.getTrackPublication(
+        Track.Source.Camera
+      );
+      const track = publication?.track;
+
+      if (track instanceof LocalVideoTrack) {
+        await track.restartTrack({ facingMode: nextFacingMode });
+      } else {
+        await room.localParticipant.setCameraEnabled(false);
+        await room.localParticipant.setCameraEnabled(true, {
+          facingMode: nextFacingMode,
+        });
+      }
+
+      if (mountedRef.current) {
+        setFacingMode(nextFacingMode);
+        setCameraEnabled(true);
+      }
+    } catch {
+      if (mountedRef.current) setError('Impossible de changer de caméra.');
+    }
+  }, [isVideoCall, connected, facingMode, room]);
+
   return {
     room,
     connecting,
@@ -367,10 +488,14 @@ export function useLiveKitRoom({
     reconnecting,
     muted,
     speakerOn,
+    cameraEnabled,
+    facingMode,
     error,
     connect,
     disconnect,
     toggleMute,
     toggleSpeaker,
+    toggleCamera,
+    switchCamera,
   };
 }

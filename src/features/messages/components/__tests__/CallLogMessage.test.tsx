@@ -8,9 +8,10 @@ const CREATED_AT = '2026-12-10T14:05:00.000Z';
 
 jest.mock('@/services/call.service', () => ({
   startAudioCall: jest.fn(),
+  startVideoCall: jest.fn(),
 }));
 
-import { startAudioCall } from '@/services/call.service';
+import { startAudioCall, startVideoCall } from '@/services/call.service';
 
 function makePayload(overrides: Partial<Record<string, unknown>> = {}) {
   return JSON.stringify({
@@ -153,6 +154,30 @@ describe('CallLogMessage', () => {
       expect(mockPush).toHaveBeenCalledWith({
         pathname: '/call/[callId]',
         params: { callId: 'call-2', conversationId: CONVERSATION_ID },
+      });
+    });
+  });
+
+  it('relance un appel vidéo au clic', async () => {
+    (startVideoCall as jest.Mock).mockResolvedValue({ id: 'call-3', conversation_id: CONVERSATION_ID });
+
+    const { getByText } = await render(
+      <CallLogMessage
+        myId={CALLER_ID}
+        content={makePayload({ mode: 'video' })}
+        conversationId={CONVERSATION_ID}
+        createdAt={CREATED_AT}
+        mine
+      />
+    );
+
+    fireEvent.press(getByText('Appel vidéo sortant'));
+
+    await waitFor(() => {
+      expect(startVideoCall).toHaveBeenCalledWith(CONVERSATION_ID, CALLEE_ID);
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/call/[callId]',
+        params: { callId: 'call-3', conversationId: CONVERSATION_ID },
       });
     });
   });

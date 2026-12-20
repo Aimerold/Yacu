@@ -23,17 +23,23 @@ const mockConnect = jest.fn().mockResolvedValue(undefined);
 const mockDisconnect = jest.fn().mockResolvedValue(undefined);
 const mockToggleMute = jest.fn();
 const mockToggleSpeaker = jest.fn();
+const mockToggleCamera = jest.fn();
+const mockSwitchCamera = jest.fn();
 
 let mockLiveKitReturn = {
+  room: {},
   connect: mockConnect,
   disconnect: mockDisconnect,
   toggleMute: mockToggleMute,
   toggleSpeaker: mockToggleSpeaker,
+  toggleCamera: mockToggleCamera,
+  switchCamera: mockSwitchCamera,
   connected: false,
   connecting: false,
   reconnecting: false,
   muted: false,
   speakerOn: false,
+  cameraEnabled: false,
   error: '',
 };
 
@@ -102,20 +108,24 @@ describe('CallScreen', () => {
     jest.clearAllMocks();
     mockCallStatusReturn = { callStatus: 'ringing', hasAccepted: false, error: '' };
     mockLiveKitReturn = {
+      room: {},
       connect: mockConnect,
       disconnect: mockDisconnect,
       toggleMute: mockToggleMute,
       toggleSpeaker: mockToggleSpeaker,
+      toggleCamera: mockToggleCamera,
+      switchCamera: mockSwitchCamera,
       connected: false,
       connecting: false,
       reconnecting: false,
       muted: false,
       speakerOn: false,
+      cameraEnabled: false,
       error: '',
     };
   });
 
-  function mockCaller() {
+  function mockCaller(mode = 'audio') {
     mockGetCallWithParticipant.mockResolvedValue({
       call: {
         id: mockCallId,
@@ -123,12 +133,14 @@ describe('CallScreen', () => {
         caller_id: 'user-caller',
         callee_id: 'user-callee',
         status: 'ringing',
+        mode,
+        type: 'private',
       },
       participant: { fullName: 'Alice', avatarUrl: null },
     });
   }
 
-  function mockCallee() {
+  function mockCallee(mode = 'audio') {
     mockGetCallWithParticipant.mockResolvedValue({
       call: {
         id: mockCallId,
@@ -136,6 +148,8 @@ describe('CallScreen', () => {
         caller_id: 'user-caller',
         callee_id: 'user-callee',
         status: 'ringing',
+        mode,
+        type: 'private',
       },
       participant: { fullName: 'Bob', avatarUrl: null },
     });
@@ -153,6 +167,21 @@ describe('CallScreen', () => {
     });
 
     expect(getByText('Appel en attente de réponse…')).toBeTruthy();
+    expect(getByTestId('cancel-button')).toBeTruthy();
+  });
+
+  it('affiche l interface d attente video pour l appelant', async () => {
+    mockCaller('video');
+
+    const { getByText, getByTestId } = await render(
+      <CallScreen />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Alice')).toBeTruthy();
+    });
+
+    expect(getByText('Appel vidéo en attente de réponse…')).toBeTruthy();
     expect(getByTestId('cancel-button')).toBeTruthy();
   });
 
@@ -176,6 +205,27 @@ describe('CallScreen', () => {
     expect(getByTestId('decline-button')).toBeTruthy();
   });
 
+  it('affiche l interface entrante video pour le destinataire', async () => {
+    jest.mocked(require('@/lib/supabase').supabase.auth.getSession).mockResolvedValue({
+      data: { session: { user: { id: 'user-callee' } } },
+      error: null,
+    });
+    mockCallee('video');
+
+    const { getByText, getByTestId } = await render(
+      <CallScreen />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Bob')).toBeTruthy();
+    });
+
+    expect(getByText('Appel vidéo entrant')).toBeTruthy();
+    expect(getByTestId('accept-button')).toBeTruthy();
+    expect(getByTestId('decline-button')).toBeTruthy();
+    expect(getByTestId('accept-without-camera-button')).toBeTruthy();
+  });
+
   it('passe a l interface connectée quand l appel est accepté', async () => {
     jest.mocked(require('@/lib/supabase').supabase.auth.getSession).mockResolvedValue({
       data: { session: { user: { id: 'user-callee' } } },
@@ -196,6 +246,7 @@ describe('CallScreen', () => {
     });
 
     expect(mockUpdateCallStatus).toHaveBeenCalledWith(mockCallId, 'accepted');
+    expect(mockConnect).toHaveBeenCalledWith({ camera: true });
   });
 
   it('raccroche et termine l appel', async () => {

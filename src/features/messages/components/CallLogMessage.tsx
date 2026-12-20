@@ -1,4 +1,4 @@
-import { startAudioCall } from '@/services/call.service';
+import { startAudioCall, startVideoCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
 import { formatDuration, formatMessageTime } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ type CallLogPayload = {
   status: string;
   endReason: string | null;
   durationSeconds: number;
+  mode?: string;
 };
 
 type Props = {
@@ -78,13 +79,15 @@ export default function CallLogMessage({
       };
     }
 
-    const { status, endReason, durationSeconds } = payload;
+    const { status, endReason, durationSeconds, mode } = payload;
     const time = formatMessageTime(createdAt);
+    const isVideo = mode === 'video';
+    const callPrefix = isVideo ? 'Appel vidéo' : 'Appel';
 
     if (status === 'ended') {
       const duration = formatDuration(durationSeconds);
       return {
-        label: direction === 'outgoing' ? 'Appel sortant' : 'Appel entrant',
+        label: direction === 'outgoing' ? `${callPrefix} sortant` : `${callPrefix} entrant`,
         sublabel: `${duration} · ${time}`,
         icon:
           direction === 'outgoing'
@@ -98,7 +101,7 @@ export default function CallLogMessage({
     if (status === 'missed') {
       if (endReason === 'cancelled' && direction === 'outgoing') {
         return {
-          label: 'Appel annulé',
+          label: `${callPrefix} annulé`,
           sublabel: time,
           icon: 'close-outline' as IconName,
           iconColor: '#EF4444',
@@ -106,7 +109,7 @@ export default function CallLogMessage({
         };
       }
       return {
-        label: 'Appel manqué',
+        label: `${callPrefix} manqué`,
         sublabel: time,
         icon: 'call' as IconName,
         iconColor: '#EF4444',
@@ -162,7 +165,8 @@ export default function CallLogMessage({
     const calleeId = myId === payload.callerId ? payload.calleeId : payload.callerId;
 
     try {
-      const call = await startAudioCall(conversationId, calleeId);
+      const startFn = payload.mode === 'video' ? startVideoCall : startAudioCall;
+      const call = await startFn(conversationId, calleeId);
 
       router.push({
         pathname: '/call/[callId]',

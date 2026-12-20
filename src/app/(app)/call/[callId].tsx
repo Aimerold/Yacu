@@ -1,6 +1,7 @@
 import CallerWaitingUI from '@/features/calls/components/CallerWaitingUI';
 import IncomingCallUI from '@/features/calls/components/IncomingCallUI';
 import OngoingCallUI from '@/features/calls/components/OngoingCallUI';
+import VideoCallUI from '@/features/calls/components/VideoCallUI';
 import { useCallRingtone } from '@/features/calls/hooks/useCallRingtone';
 import { useCallStatus } from '@/features/calls/hooks/useCallStatus';
 import {
@@ -40,6 +41,7 @@ export default function CallScreen() {
   const [acceptedLocally, setAcceptedLocally] = useState(false);
 
   const [isCaller, setIsCaller] = useState<boolean | null>(null);
+  const [isVideoCall, setIsVideoCall] = useState(false);
   const [participantName, setParticipantName] = useState('Appel');
   const [participantAvatar, setParticipantAvatar] = useState<string | null>(null);
   const [initialStatus, setInitialStatus] = useState<string | null>(null);
@@ -80,20 +82,25 @@ export default function CallScreen() {
   const livekit = useLiveKitRoom({
     callId,
     conversationId,
+    isVideoCall,
     connect: false,
     onFatalDisconnect: handleFatalDisconnect,
   });
 
   const {
+    room: livekitRoom,
     connect: livekitConnect,
     disconnect: livekitDisconnect,
     toggleMute: livekitToggleMute,
     toggleSpeaker: livekitToggleSpeaker,
+    toggleCamera: livekitToggleCamera,
+    switchCamera: livekitSwitchCamera,
     connected: livekitConnected,
     connecting: livekitConnecting,
     reconnecting: livekitReconnecting,
     muted: livekitMuted,
     speakerOn: livekitSpeakerOn,
+    cameraEnabled: livekitCameraEnabled,
     error: livekitError,
   } = livekit;
 
@@ -158,6 +165,7 @@ export default function CallScreen() {
 
         const caller = call.caller_id === currentUserId;
         setIsCaller(caller);
+        setIsVideoCall(call.mode === 'video');
         setParticipantName(participant.fullName || 'Appel');
         setParticipantAvatar(participant.avatarUrl);
         setInitialStatus(call.status);
@@ -216,30 +224,33 @@ export default function CallScreen() {
     dismissFullScreenIncomingCall();
   }, []);
 
-  const acceptCall = useCallback(async () => {
-    if (!callId || acceptingRef.current || leavingRef.current) {
-      return;
-    }
-
-    acceptingRef.current = true;
-
-    try {
-      await updateCallStatus(callId, 'accepted');
-      setAcceptedLocally(true);
-      dismissFullScreenIncomingCall();
-      void dismissNotificationsByCallId(callId);
-      await livekitConnect();
-    } catch (e) {
-      acceptingRef.current = false;
-      if (mountedRef.current) {
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Impossible d'accepter l'appel."
-        );
+  const acceptCall = useCallback(
+    async (camera = true) => {
+      if (!callId || acceptingRef.current || leavingRef.current) {
+        return;
       }
-    }
-  }, [callId, livekitConnect]);
+
+      acceptingRef.current = true;
+
+      try {
+        await updateCallStatus(callId, 'accepted');
+        setAcceptedLocally(true);
+        dismissFullScreenIncomingCall();
+        void dismissNotificationsByCallId(callId);
+        await livekitConnect({ camera });
+      } catch (e) {
+        acceptingRef.current = false;
+        if (mountedRef.current) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Impossible d'accepter l'appel."
+          );
+        }
+      }
+    },
+    [callId, livekitConnect]
+  );
 
   const declineCall = useCallback(async () => {
     if (!callId || leavingRef.current) {
@@ -332,17 +343,23 @@ export default function CallScreen() {
   ]);
 
   const statusText = useMemo(() => {
-    if (livekitConnecting || loading) return "Connexion à l'appel…";
+    if (livekitConnecting || loading) {
+      return isVideoCall ? "Connexion à l'appel vidéo…" : "Connexion à l'appel…";
+    }
     if (error || livekitError) return error || livekitError;
     if (livekitReconnecting) return 'Reconnexion…';
     if (hasAcceptedEffective) {
       const minutes = Math.floor(callDuration / 60);
       const seconds = callDuration % 60;
       const duration = `${minutes}:${seconds.toString().padStart(2, '0')}`;
-      return `Appel en cours • ${duration}`;
+      return isVideoCall ? `Appel vidéo • ${duration}` : `Appel en cours • ${duration}`;
     }
-    if (isCaller) return 'Appel en attente de réponse…';
-    return 'Appel entrant…';
+    if (isCaller) {
+      return isVideoCall
+        ? 'Appel vidéo en attente de réponse…'
+        : 'Appel en attente de réponse…';
+    }
+    return isVideoCall ? 'Appel vidéo entrant…' : 'Appel entrant…';
   }, [
     livekitConnecting,
     livekitReconnecting,
@@ -351,6 +368,7 @@ export default function CallScreen() {
     hasAcceptedEffective,
     callDuration,
     isCaller,
+    isVideoCall,
     loading,
   ]);
 
@@ -364,13 +382,53 @@ export default function CallScreen() {
   const showCallerWaiting =
     isCaller === true && !hasAcceptedEffective && !livekitConnected;
 
+  const renderOngoingCall = () => {
+    if (isVideoCall) {
+      return (
+        <VideoCallUI
+          room={livekitRoom}
+          callerName={participantName}
+          callerAvatar={participantAvatar}
+          statusText={statusText}
+          muted={livekitMuted}
+          speakerOn={livekitSpeakerOn}
+          cameraEnabled={livekitCameraEnabled}
+          onToggleMute={livekitToggleMute}
+          onToggleSpeaker={livekitToggleSpeaker}
+          onToggleCamera={livekitToggleCamera}
+          onSwitchCamera={livekitSwitchCamera}
+          onEndCall={handleEndCall}
+          ending={ending}
+          disabled={ending}
+        />
+      );
+    }
+
+    return (
+      <OngoingCallUI
+        callerName={participantName}
+        callerAvatar={participantAvatar}
+        statusText={statusText}
+        muted={livekitMuted}
+        speakerOn={livekitSpeakerOn}
+        onToggleMute={livekitToggleMute}
+        onToggleSpeaker={livekitToggleSpeaker}
+        onEndCall={handleEndCall}
+        ending={ending}
+        disabled={ending}
+      />
+    );
+  };
+
   return (
     <View style={{ flex: 1 }}>
       {showIncomingControls ? (
         <IncomingCallUI
           callerName={participantName}
           callerAvatar={participantAvatar}
-          onAccept={acceptCall}
+          subtitle={isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant'}
+          onAccept={() => acceptCall(true)}
+          onAcceptWithCameraOff={isVideoCall ? () => acceptCall(false) : undefined}
           onDecline={declineCall}
           disabled={ending}
         />
@@ -384,18 +442,7 @@ export default function CallScreen() {
           loading={ending}
         />
       ) : (
-        <OngoingCallUI
-          callerName={participantName}
-          callerAvatar={participantAvatar}
-          statusText={statusText}
-          muted={livekitMuted}
-          speakerOn={livekitSpeakerOn}
-          onToggleMute={livekitToggleMute}
-          onToggleSpeaker={livekitToggleSpeaker}
-          onEndCall={handleEndCall}
-          ending={ending}
-          disabled={ending}
-        />
+        renderOngoingCall()
       )}
     </View>
   );

@@ -1,7 +1,7 @@
 
 import { supabase } from '@/lib/supabase';
 import type { Call } from '@/services/call.service';
-import { getLatestCall, startAudioCall } from '@/services/call.service';
+import { getLatestCall, startAudioCall, startVideoCall } from '@/services/call.service';
 import { colors } from '@/theme/tokens';
 import { formatCallDate, formatDuration } from '@/utils/format';
 import { Ionicons } from '@expo/vector-icons';
@@ -99,13 +99,14 @@ export default function CallHistory({ conversationId }: Props) {
   const isCancelled = call.status === 'missed' && call.end_reason === 'cancelled' && !isIncoming;
 
   const label = (() => {
-    if (isCancelled) return 'Appel annulé';
-    if (call.status === 'missed') return 'Appel manqué';
-    if (call.status === 'declined') return 'Appel refusé';
+    const prefix = call.mode === 'video' ? 'Appel vidéo' : 'Appel';
+    if (isCancelled) return `${prefix} annulé`;
+    if (call.status === 'missed') return `${prefix} manqué`;
+    if (call.status === 'declined') return `${prefix} refusé`;
     if (call.status === 'busy') return 'Appel occupé';
-    if (call.status === 'failed') return 'Appel échoué';
-    if (call.status === 'ended') return isIncoming ? 'Appel entrant' : 'Appel sortant';
-    return 'Appel';
+    if (call.status === 'failed') return `${prefix} échoué`;
+    if (call.status === 'ended') return isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
+    return prefix;
   })();
 
   const iconColor = (() => {
@@ -151,7 +152,8 @@ export default function CallHistory({ conversationId }: Props) {
         ? currentCall.caller_id
         : currentCall.callee_id;
 
-      const newCall = await startAudioCall(
+      const startFn = currentCall.mode === 'video' ? startVideoCall : startAudioCall;
+      const newCall = await startFn(
         currentCall.conversation_id,
         calleeId
       );

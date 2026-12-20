@@ -7,6 +7,7 @@ type Props = {
   callerAvatar: string | null;
   subtitle?: string;
   onAccept: () => void;
+  onAcceptWithCameraOff?: () => void;
   onDecline: () => void;
   disabled?: boolean;
   loading?: boolean;
@@ -18,6 +19,7 @@ export default function IncomingCallUI({
   callerAvatar,
   subtitle = 'Appel audio entrant',
   onAccept,
+  onAcceptWithCameraOff,
   onDecline,
   disabled = false,
   loading = false,
@@ -32,57 +34,90 @@ export default function IncomingCallUI({
       error={error}
       testID="incoming-call-ui"
       actions={
-        <>
-          <View style={styles.actionColumn}>
-            <Pressable
-              style={styles.declineButton}
-              onPress={onDecline}
-              disabled={disabled}
-              accessibilityLabel="Refuser l'appel"
-              accessibilityRole="button"
-              testID="decline-button"
-            >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Ionicons
-                  name="call"
-                  size={34}
-                  color="#FFFFFF"
-                  style={styles.declineIcon}
-                />
-              )}
-            </Pressable>
-            <Text style={styles.actionLabel}>Refuser</Text>
+        <View style={styles.actionsWrapper}>
+          <View style={styles.mainActions}>
+            <View style={styles.actionColumn}>
+              <Pressable
+                style={styles.declineButton}
+                onPress={onDecline}
+                disabled={disabled}
+                accessibilityLabel="Refuser l'appel"
+                accessibilityRole="button"
+                testID="decline-button"
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Ionicons
+                    name="call"
+                    size={34}
+                    color="#FFFFFF"
+                    style={styles.declineIcon}
+                  />
+                )}
+              </Pressable>
+              <Text style={styles.actionLabel}>Refuser</Text>
+            </View>
+
+            <View style={styles.actionColumn}>
+              <Pressable
+                style={styles.acceptButton}
+                onPress={onAccept}
+                disabled={disabled}
+                accessibilityLabel="Accepter l'appel"
+                accessibilityRole="button"
+                testID="accept-button"
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="call" size={34} color="#FFFFFF" />
+                )}
+              </Pressable>
+              <Text style={styles.actionLabel}>Accepter</Text>
+            </View>
           </View>
 
-          <View style={styles.actionColumn}>
+          {onAcceptWithCameraOff ? (
             <Pressable
-              style={styles.acceptButton}
-              onPress={onAccept}
+              onPress={onAcceptWithCameraOff}
               disabled={disabled}
-              accessibilityLabel="Accepter l'appel"
+              accessibilityLabel="Accepter avec la caméra éteinte"
               accessibilityRole="button"
-              testID="accept-button"
+              testID="accept-without-camera-button"
             >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Ionicons name="call" size={34} color="#FFFFFF" />
-              )}
+              <Text style={styles.cameraOffText}>
+                Accepter sans caméra
+              </Text>
             </Pressable>
-            <Text style={styles.actionLabel}>Accepter</Text>
-          </View>
-        </>
+          ) : null}
+        </View>
       }
     />
   );
 }
 
 const styles = StyleSheet.create({
+  actionsWrapper: {
+    alignItems: 'center',
+    width: '100%',
+    gap: 20,
+  },
+  mainActions: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-evenly',
+    width: '100%',
+  },
   actionColumn: {
     alignItems: 'center',
     gap: 14,
+  },
+  cameraOffText: {
+    color: '#A8B6C8',
+    fontSize: 15,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
   declineButton: {
     width: 84,
