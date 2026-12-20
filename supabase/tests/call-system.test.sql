@@ -9,23 +9,29 @@ insert into auth.users (id, email, encrypted_password, email_confirmed_at, creat
 values
   ('11111111-1111-1111-1111-111111111111', 'caller@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false),
   ('22222222-2222-2222-2222-222222222222', 'callee@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false),
-  ('33333333-3333-3333-3333-333333333333', 'busy@yacu.test',   'disabled', now(), now(), now(), '{}', '{}', false)
+  ('33333333-3333-3333-3333-333333333333', 'busy@yacu.test',   'disabled', now(), now(), now(), '{}', '{}', false),
+  ('44444444-4444-4444-4444-444444444444', 'extra1@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false),
+  ('55555555-5555-5555-5555-555555555555', 'extra2@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false),
+  ('66666666-6666-6666-6666-666666666666', 'extra3@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false)
 on conflict (id) do nothing;
 
 insert into public.profiles (id, username, display_name, created_at, updated_at)
 values
   ('11111111-1111-1111-1111-111111111111', 'caller', 'Caller', now(), now()),
   ('22222222-2222-2222-2222-222222222222', 'callee', 'Callee', now(), now()),
-  ('33333333-3333-3333-3333-333333333333', 'busy',   'Busy',   now(), now())
+  ('33333333-3333-3333-3333-333333333333', 'busy',   'Busy',   now(), now()),
+  ('44444444-4444-4444-4444-444444444444', 'extra1', 'Extra 1', now(), now()),
+  ('55555555-5555-5555-5555-555555555555', 'extra2', 'Extra 2', now(), now()),
+  ('66666666-6666-6666-6666-666666666666', 'extra3', 'Extra 3', now(), now())
 on conflict (id) do nothing;
 
 insert into public.conversations (id, user_a_id, user_b_id, created_by, type, is_active)
 values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'direct', true),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111', 'direct', true),
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'direct', true),
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'direct', true),
-  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'direct', true),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', 'direct', true),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555', '11111111-1111-1111-1111-111111111111', 'direct', true),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', '66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'direct', true),
   ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'direct', true)
 on conflict (id) do nothing;
 
@@ -113,7 +119,7 @@ where id = (select call_id from test_call_ids where label = 'audio3arg');
 -- 2. Appel vidéo privé
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
-     select 'video3arg', id from public.start_call('cccccccc-cccc-cccc-cccc-cccccccccccc'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'video') $$,
+     select 'video3arg', id from public.start_call('cccccccc-cccc-cccc-cccc-cccccccccccc'::uuid, '44444444-4444-4444-4444-444444444444'::uuid, 'video') $$,
   'Démarrer un appel vidéo privé avec la signature à 3 arguments'
 );
 
@@ -132,7 +138,7 @@ where id = (select call_id from test_call_ids where label = 'video3arg');
 
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
-     select 'audio2arg', id from public.start_call('dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid, '22222222-2222-2222-2222-222222222222'::uuid) $$,
+     select 'audio2arg', id from public.start_call('dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid, '55555555-5555-5555-5555-555555555555'::uuid) $$,
   'Démarrer un appel avec l''ancienne signature à 2 arguments'
 );
 
@@ -150,13 +156,13 @@ where id = (select call_id from test_call_ids where label = 'audio2arg');
 -- =============================================================================
 
 select throws_ok(
-  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'screen') $$,
+  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '66666666-6666-6666-6666-666666666666'::uuid, 'screen') $$,
   'invalid_call_mode',
   'Rejeter un mode invalide'
 );
 
 select throws_ok(
-  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, null) $$,
+  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '66666666-6666-6666-6666-666666666666'::uuid, null) $$,
   'invalid_call_mode',
   'Rejeter un mode NULL'
 );
@@ -170,7 +176,7 @@ do $$ begin
 end $$;
 
 select throws_ok(
-  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'audio') $$,
+  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '66666666-6666-6666-6666-666666666666'::uuid, 'audio') $$,
   'not_authenticated',
   'Empêcher un utilisateur non authentifié de démarrer un appel'
 );
@@ -189,12 +195,11 @@ select throws_ok(
 -- F. Appelant déjà occupé
 -- =============================================================================
 
--- Créer un appel en cours pour l'appelant dans une conversation distincte
 insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
 values ('00000000-0000-0000-0000-000000000001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'ringing', 'private', 'audio');
 
 select throws_ok(
-  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'audio') $$,
+  $$ select public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '66666666-6666-6666-6666-666666666666'::uuid, 'audio') $$,
   'user_already_in_call',
   'Refuser un appel si l''appelant est déjà occupé'
 );
@@ -205,13 +210,12 @@ update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now(
 -- G. Destinataire occupé
 -- =============================================================================
 
--- Créer un appel en cours pour le destinataire dans une conversation distincte
 insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
-values ('00000000-0000-0000-0000-000000000002', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', 'ringing', 'private', 'audio');
+values ('00000000-0000-0000-0000-000000000002', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '66666666-6666-6666-6666-666666666666', 'ringing', 'private', 'audio');
 
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
-     select 'videoBusy', id from public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'video') $$,
+     select 'videoBusy', id from public.start_call('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid, '66666666-6666-6666-6666-666666666666'::uuid, 'video') $$,
   'Accepter un nouvel appel alors que le destinataire est occupé'
 );
 
@@ -227,7 +231,6 @@ update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now(
 -- H. Journal d'appel
 -- =============================================================================
 
--- Terminer l'appel busy pour générer un call_log
 update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now(), started_at = now()
 where id = (select call_id from test_call_ids where label = 'videoBusy');
 
@@ -243,7 +246,6 @@ select results_eq(
   'Le journal conserve le mode video de l''appel'
 );
 
--- Idempotence : réexécuter create_call_log_message ne crée pas de doublon
 select lives_ok(
   $$ select public.create_call_log_message((select call_id from test_call_ids where label = 'videoBusy')) $$,
   'create_call_log_message est idempotente'
@@ -255,7 +257,6 @@ select results_eq(
   'Aucun doublon de call_log n''est créé'
 );
 
--- Pas de log pour un appel ringing
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
      select 'audioRinging', id from public.start_call('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'audio') $$,
@@ -268,18 +269,15 @@ select results_eq(
   'Aucun call_log n''est créé pour un appel ringing'
 );
 
--- Libérer l'appelant avant de tester le busy audio
 update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now()
 where id = (select call_id from test_call_ids where label = 'audioRinging');
 
--- Journal d'appel pour un appel audio occupé
--- On rend le destinataire occupé dans une autre conversation, puis on démarre un appel audio.
 insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
-values ('00000000-0000-0000-0000-000000000003', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', 'ringing', 'private', 'audio');
+values ('00000000-0000-0000-0000-000000000003', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '55555555-5555-5555-5555-555555555555', 'ringing', 'private', 'audio');
 
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
-     select 'audioBusy', id from public.start_call('dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid, '22222222-2222-2222-2222-222222222222'::uuid, 'audio') $$,
+     select 'audioBusy', id from public.start_call('dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid, '55555555-5555-5555-5555-555555555555'::uuid, 'audio') $$,
   'Démarrer un appel audio dont le destinataire est occupé'
 );
 
@@ -355,3 +353,4 @@ select ok(
 
 select * from finish();
 rollback;
+
