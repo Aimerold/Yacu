@@ -1,3 +1,4 @@
+-- Migration modifiée localement pour corriger db reset. Déjà appliquée en prod, ne pas rejouer.
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -53,6 +54,9 @@ ALTER TABLE public.messages
 
 ALTER TABLE public.messages
   DROP CONSTRAINT IF EXISTS messages_type_check;
+
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS audio_duration_ms integer;
 
 ALTER TABLE public.messages
   ADD CONSTRAINT messages_type_check
