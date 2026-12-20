@@ -56,3 +56,5 @@ google-services.json
 call-log.txt
 *.log
 adb-log*.txt
+modules/*/android/.gradle/
+backup_supabase_y.sql
