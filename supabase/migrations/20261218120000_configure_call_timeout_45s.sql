@@ -38,10 +38,12 @@ end;
 $$;
 
 -- Droit d'exécution uniquement pour les rôles authentifiés et service_role.
-revoke all on function public.expire_stale_calls() from public;
-grant execute on function public.expire_stale_calls() to authenticated;
-grant execute on function public.expire_stale_calls() to service_role;
+-- Exécution réservée au propriétaire et au service_role.
+revoke all on function public.expire_stale_calls()
+from public, anon, authenticated;
 
+grant execute on function public.expire_stale_calls()
+to service_role;
 -- Planification automatique toutes les 15 secondes avec pg_cron/Supabase Cron,
 -- si l'extension est disponible. Cela garantit un délai maximal proche de 45 s.
 DO $$

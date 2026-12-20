@@ -75,6 +75,8 @@ Deno.serve(async (req) => {
       return json({ error: 'bad_request' }, 400);
     }
 
+    const callMode = call.mode === 'video' ? 'video' : 'audio';
+
     // Récupérer les tokens du destinataire (le callee)
     const { data: tokens } = await supabase
       .from('push_tokens')
@@ -126,6 +128,7 @@ Deno.serve(async (req) => {
           callId: call.id,
           conversationId: call.conversation_id,
           callerName,
+          callMode,
           presentationStyle: useDataOnly ? 'full_screen_intent' : 'standard',
         },
       };
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
       return {
         ...base,
         title: callerName,
-        body: 'Appel audio entrant…',
+        body: callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
         sound: 'ringtone',
         channelId: 'calls',
       };

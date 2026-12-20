@@ -1,4 +1,6 @@
-﻿[functions.delete-account]
+﻿project_id = "y"
+
+[functions.delete-account]
 verify_jwt = true
 
 [functions.generate-call-token]
