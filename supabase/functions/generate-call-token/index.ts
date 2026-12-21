@@ -70,34 +70,48 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   );
 
+  const deny = (error: string, status: number) =>
+    new Response(JSON.stringify({ error }), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+
   const { data: call, error: callError } = await serviceClient
     .from('calls')
-    .select('id, conversation_id, caller_id, callee_id, status')
+    .select('id, conversation_id, caller_id, callee_id, status, type')
     .eq('id', callId)
     .eq('conversation_id', conversationId)
     .maybeSingle();
 
-  if (callError || !call) {
-    return new Response(
-      JSON.stringify({ error: 'Call not found.' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+  if (callError || !call) return deny('Call not found.', 404);
+
+  const activeStatuses = ['ringing', 'accepted'];
+
+  if (call.type === 'group') {
+    const { data: participant } = await serviceClient
+      .from('call_participants')
+      .select('status')
+      .eq('call_id', callId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    const { data: member } = await serviceClient
+      .from('conversation_members')
+      .select('user_id')
+      .eq('conversation_id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    // Un invité doit avoir accepté et être toujours membre du groupe
+    if (!member || !['accepted', 'joining', 'joined'].includes(participant?.status)) {
+      return deny('Forbidden.', 403);
+    }
+    activeStatuses.push('ongoing');
+  } else if (call.caller_id !== user.id && call.callee_id !== user.id) {
+    return deny('Forbidden.', 403);
   }
 
-  // 4. Vérification que l'utilisateur fait bien partie de l'appel
-  if (call.caller_id !== user.id && call.callee_id !== user.id) {
-    return new Response(
-      JSON.stringify({ error: 'Forbidden.' }),
-      { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
-
-  if (call.status !== 'ringing' && call.status !== 'accepted') {
-    return new Response(
-      JSON.stringify({ error: 'Call is not active.' }),
-      { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  }
+  if (!activeStatuses.includes(call.status)) return deny('Call is not active.', 409);
 
   // 5. Configuration LiveKit
   const liveKitUrl = Deno.env.get('LIVEKIT_URL');
