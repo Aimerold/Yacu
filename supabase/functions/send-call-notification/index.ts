@@ -16,6 +16,24 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+interface PushMessage {
+  to: string;
+  priority: 'high';
+  contentAvailable: boolean;
+  data: Record<string, string | null | undefined>;
+  title?: string;
+  body?: string;
+  sound?: string;
+  channelId?: string;
+}
+
+interface ExpoTicket {
+  status: 'ok' | 'error';
+  id?: string;
+  message?: string;
+  details?: { error?: string };
+}
+
 Deno.serve(async (req) => {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -70,35 +88,96 @@ Deno.serve(async (req) => {
       return json({ skipped: call?.status ?? 'no_record' });
     }
 
-    const calleeId = call.callee_id;
-    if (typeof calleeId !== 'string') {
-      return json({ error: 'bad_request' }, 400);
-    }
-
     const callMode = call.mode === 'video' ? 'video' : 'audio';
+    const isGroupCall = call.type === 'group';
 
-    // Récupérer les tokens du destinataire (le callee)
-    const { data: tokens } = await supabase
-      .from('push_tokens')
-      .select('token')
-      .eq('user_id', calleeId);
+    // -------------------------------------------------------------------------
+    // Appel privé : comportement inchangé.
+    // -------------------------------------------------------------------------
+    if (!isGroupCall) {
+      const calleeId = call.callee_id;
+      if (typeof calleeId !== 'string') {
+        return json({ error: 'bad_request' }, 400);
+      }
 
-    if (!tokens || tokens.length === 0) {
-      return json({ skipped: 'no_tokens' });
+      // Récupérer les tokens du destinataire (le callee)
+      const { data: tokens } = await supabase
+        .from('push_tokens')
+        .select('token')
+        .eq('user_id', calleeId);
+
+      if (!tokens || tokens.length === 0) {
+        return json({ skipped: 'no_tokens' });
+      }
+
+      // Respecter les préférences utilisateur : par défaut activées.
+      const { data: settings } = await supabase
+        .from('user_settings')
+        .select('push_notifications_enabled')
+        .eq('user_id', calleeId)
+        .maybeSingle();
+
+      if (settings?.push_notifications_enabled === false) {
+        return json({ skipped: 'notifications_disabled' });
+      }
+
+      // Récupérer le nom de l'appelant (avec fallback)
+      const { data: caller } = await supabase
+        .from('profiles')
+        .select('full_name, display_name, username')
+        .eq('id', call.caller_id)
+        .single();
+      const callerName =
+        caller?.full_name || caller?.display_name || caller?.username || 'Quelqu’un';
+
+      const messages: PushMessage[] = tokens.map((item) => {
+        const base = {
+          to: item.token,
+          priority: 'high' as const,
+          contentAvailable: true,
+          data: {
+            type: 'incoming_call',
+            callId: call.id,
+            conversationId: call.conversation_id,
+            callerName,
+            callMode,
+            presentationStyle: useDataOnly ? 'full_screen_intent' : 'standard',
+          },
+        };
+
+        if (useDataOnly) {
+          return base;
+        }
+
+        return {
+          ...base,
+          title: callerName,
+          body: callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
+          sound: 'ringtone',
+          channelId: 'calls',
+        };
+      });
+
+      await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(messages),
+      });
+
+      return json({ sent: messages.length });
     }
 
-    // Respecter les préférences utilisateur : par défaut activées.
-    const { data: settings } = await supabase
-      .from('user_settings')
-      .select('push_notifications_enabled')
-      .eq('user_id', calleeId)
+    // -------------------------------------------------------------------------
+    // Appel de groupe : notifier les membres invités.
+    // -------------------------------------------------------------------------
+    const { data: conversation } = await supabase
+      .from('conversations')
+      .select('name')
+      .eq('id', call.conversation_id)
       .maybeSingle();
 
-    if (settings?.push_notifications_enabled === false) {
-      return json({ skipped: 'notifications_disabled' });
-    }
+    const groupName = conversation?.name || 'Groupe';
 
-    // Récupérer le nom de l'appelant (avec fallback)
     const { data: caller } = await supabase
       .from('profiles')
       .select('full_name, display_name, username')
@@ -107,21 +186,54 @@ Deno.serve(async (req) => {
     const callerName =
       caller?.full_name || caller?.display_name || caller?.username || 'Quelqu’un';
 
-    // Préparer les notifications.
-    //
-    // Par défaut, on conserve l'ancien mécanisme de notification classique
-    // (title/body/channelId/sound). Cela garantit que les appels ne sont pas
-    // perdus si le background task data-only ne fonctionne pas encore.
-    //
-    // En mode data-only (USE_DATA_ONLY_CALL_NOTIFICATIONS=true), seul le
-    // payload `data` est envoyé. Le background task JS affiche alors la
-    // notification full-screen intent via le module natif `FullScreenCall`.
-    // Le champ `presentationStyle` permet au client de distinguer les deux
-    // modes et d'éviter un double affichage/double sonnerie.
-    const messages = tokens.map((item) => {
+    const { data: invitees } = await supabase
+      .from('call_participants')
+      .select('user_id')
+      .eq('call_id', call.id)
+      .eq('status', 'invited');
+
+    if (!invitees || invitees.length === 0) {
+      return json({ skipped: 'no_invitees' });
+    }
+
+    const userIds = [...new Set(invitees.map((row) => row.user_id as string))];
+
+    // Filtrer par push_notifications_enabled
+    const { data: settings } = await supabase
+      .from('user_settings')
+      .select('user_id, push_notifications_enabled')
+      .in('user_id', userIds);
+
+    const enabledUserIds = new Set(
+      (settings ?? [])
+        .filter((s) => s.push_notifications_enabled !== false)
+        .map((s) => s.user_id as string)
+    );
+
+    const targetUserIds = userIds.filter((id) => enabledUserIds.has(id));
+
+    if (targetUserIds.length === 0) {
+      return json({ skipped: 'notifications_disabled' });
+    }
+
+    const { data: tokens } = await supabase
+      .from('push_tokens')
+      .select('token, user_id')
+      .in('user_id', targetUserIds);
+
+    if (!tokens || tokens.length === 0) {
+      return json({ skipped: 'no_tokens' });
+    }
+
+    const body =
+      callMode === 'video'
+        ? `${callerName} lance un appel vidéo de groupe.`
+        : `${callerName} lance un appel audio de groupe.`;
+
+    const messages: PushMessage[] = tokens.map((item) => {
       const base = {
         to: item.token,
-        priority: 'high',
+        priority: 'high' as const,
         contentAvailable: true,
         data: {
           type: 'incoming_call',
@@ -129,6 +241,7 @@ Deno.serve(async (req) => {
           conversationId: call.conversation_id,
           callerName,
           callMode,
+          callType: 'group',
           presentationStyle: useDataOnly ? 'full_screen_intent' : 'standard',
         },
       };
@@ -139,21 +252,55 @@ Deno.serve(async (req) => {
 
       return {
         ...base,
-        title: callerName,
-        body: callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
+        title: groupName,
+        body,
         sound: 'ringtone',
         channelId: 'calls',
       };
     });
 
-    // Envoyer à Expo
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(messages),
-    });
+    // Envoi par lots de 100 maximum.
+    const batchSize = 100;
+    const errors: string[] = [];
+    let sent = 0;
 
-    return json({ sent: messages.length });
+    for (let i = 0; i < messages.length; i += batchSize) {
+      const batch = messages.slice(i, i + batchSize);
+
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(batch),
+      });
+
+      if (!response.ok) {
+        errors.push(`HTTP ${response.status}`);
+        continue;
+      }
+
+      const result = (await response.json()) as { data?: ExpoTicket[]; errors?: { message: string }[] };
+      const tickets = result.data ?? [];
+
+      for (const ticket of tickets) {
+        if (ticket.status === 'error') {
+          errors.push(ticket.message ?? ticket.details?.error ?? 'unknown');
+        } else {
+          sent += 1;
+        }
+      }
+
+      if (result.errors && result.errors.length > 0) {
+        for (const err of result.errors) {
+          errors.push(err.message);
+        }
+      }
+    }
+
+    if (errors.length > 0) {
+      return json({ sent, errors }, 500);
+    }
+
+    return json({ sent });
   } catch (error) {
     console.error('send-call-notification failed:', error);
     return json({ error: 'push_failed' }, 500);
