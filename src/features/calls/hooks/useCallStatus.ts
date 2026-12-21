@@ -34,6 +34,9 @@ const TERMINAL_STATUSES = [
   'busy',
 ];
 
+// `ongoing` est un statut actif (non terminal) au même titre que `ringing`
+// et `accepted`. Il n'apparaît donc pas dans TERMINAL_STATUSES.
+
 /**
  * Suit le statut d'un appel via Supabase Realtime, déclenche les actions
  * associées aux transitions (accepté, terminal) et gère le timeout de sonnerie.

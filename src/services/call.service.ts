@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 export type CallStatus =
   | 'ringing'
   | 'accepted'
+  | 'ongoing'
   | 'declined'
   | 'missed'
   | 'ended'
@@ -27,7 +28,8 @@ export type Call = {
   id: string;
   conversation_id: string;
   caller_id: string;
-  callee_id: string;
+  /** `null` pour les appels de groupe. */
+  callee_id: string | null;
   status: CallStatus;
   end_reason: CallEndReason | null;
   type: CallType;
@@ -93,6 +95,82 @@ export async function startVideoCall(
   return startPrivateCall(conversationId, calleeId, 'video');
 }
 
+/** Démarre un appel de groupe. */
+export async function startGroupCall(
+  conversationId: string,
+  mode: CallMode,
+  inviteeIds: string[]
+): Promise<Call> {
+  const { data, error } = await supabase.rpc('start_group_call', {
+    p_conversation_id: conversationId,
+    p_mode: mode,
+    p_invitee_ids: inviteeIds,
+  });
+
+  if (error) {
+    if (error.message.includes('call_already_ringing')) {
+      throw new Error('Un appel est déjà en cours dans cette conversation.');
+    }
+
+    if (error.message.includes('user_already_in_call')) {
+      throw new Error('Un appel est déjà en cours.');
+    }
+
+    if (error.message.includes('invalid_call_mode')) {
+      throw new Error("Mode d'appel invalide.");
+    }
+
+    throw new Error(error.message);
+  }
+
+  return data as Call;
+}
+
+/** Accepte une invitation à un appel de groupe. */
+export async function acceptGroupCallInvitation(callId: string): Promise<void> {
+  const { error } = await supabase.rpc('accept_call_invitation', {
+    p_call_id: callId,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Refuse une invitation à un appel de groupe. */
+export async function declineGroupCallInvitation(callId: string): Promise<void> {
+  const { error } = await supabase.rpc('decline_call_invitation', {
+    p_call_id: callId,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Rejoint un appel de groupe en cours. */
+export async function joinGroupCall(callId: string): Promise<void> {
+  const { error } = await supabase.rpc('join_call', { p_call_id: callId });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Quitte un appel de groupe en cours. */
+export async function leaveGroupCall(callId: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_call', { p_call_id: callId });
+
+  if (error) throw new Error(error.message);
+}
+
+/** Termine un appel de groupe. */
+export async function endGroupCall(
+  callId: string,
+  endReason: CallEndReason = 'hangup'
+): Promise<void> {
+  const { error } = await supabase.rpc('end_call_group', {
+    p_call_id: callId,
+    p_end_reason: endReason,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
 /** Met à jour le statut d'un appel : uniquement pour l'acceptation. */
 export async function updateCallStatus(
   callId: string,
@@ -109,7 +187,7 @@ export async function updateCallStatus(
 /** Termine un appel avec un statut terminal et une raison de fin. */
 export async function endCall(
   callId: string,
-  status: Exclude<CallStatus, 'ringing' | 'accepted'>,
+  status: Exclude<CallStatus, 'ringing' | 'accepted' | 'ongoing'>,
   endReason?: CallEndReason
 ): Promise<void> {
   const { error } = await supabase.rpc('end_call', {

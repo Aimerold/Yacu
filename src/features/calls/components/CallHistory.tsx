@@ -148,6 +148,11 @@ export default function CallHistory({ conversationId }: Props) {
     }
 
     try {
+      if (currentCall.callee_id === null) {
+        // Les appels de groupe ne supportent pas encore le rappel.
+        return;
+      }
+
       const calleeId = isIncoming
         ? currentCall.caller_id
         : currentCall.callee_id;

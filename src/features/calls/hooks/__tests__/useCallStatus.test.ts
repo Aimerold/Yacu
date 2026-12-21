@@ -126,6 +126,31 @@ describe('useCallStatus', () => {
     expect(onAccepted).not.toHaveBeenCalled();
   });
 
+  it('traite ongoing comme un statut actif, ni terminal ni accepté', async () => {
+    const onTerminal = jest.fn();
+    const onAccepted = jest.fn();
+
+    const { result } = await renderHook(() =>
+      useCallStatus({
+        callId: 'call-1',
+        isCaller: false,
+        initialStatus: 'ringing',
+        onTerminal,
+        onAccepted,
+      })
+    );
+
+    await act(async () => {
+      payloadHandler?.({ new: { status: 'ongoing' } });
+    });
+
+    expect(result.current.callStatus).toBe('ongoing');
+    expect(result.current.hasAccepted).toBe(false);
+    expect(onTerminal).not.toHaveBeenCalled();
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(mockDismissNotificationsByCallId).not.toHaveBeenCalled();
+  });
+
   it("marque l'appel manqué après le timeout pour l'appelant", async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });
 
