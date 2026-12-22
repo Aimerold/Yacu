@@ -54,7 +54,9 @@ import {
 
 import { unblockUser } from '@/services/block.service';
 
-import { startAudioCall, startVideoCall } from '@/services/call.service';
+import { GROUP_CALLS_ENABLED } from '@/features/calls/config';
+import { startAudioCall, startGroupCall, startVideoCall } from '@/services/call.service';
+import { getGroupMembers } from '@/services/group.service';
 import {
   deletePendingAudio,
   getPendingAudio,
@@ -74,6 +76,7 @@ import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { useUserSettings } from '@/hooks/useUserSettings';
 import { dismissNotificationsByConversationId } from '@/lib/notifications';
+import { supabase } from '@/lib/supabase';
 
 const KEYBOARD_BEHAVIOR: 'padding' | undefined = 'padding';
 
@@ -329,7 +332,6 @@ export default function ConversationScreen() {
     const channelName = `incoming-calls-recording:${myId}`;
 
     async function subscribe() {
-      const { supabase } = await import('@/lib/supabase');
       const previousRemoval = incomingCallsChannelRemovalRef.current;
       if (previousRemoval) {
         const removed = await previousRemoval;
@@ -367,18 +369,16 @@ export default function ConversationScreen() {
       if (channel) {
         const channelToRemove = channel;
         channel = null;
-        incomingCallsChannelRemovalRef.current = import('@/lib/supabase').then(
-          async ({ supabase }) => {
-            const status = await supabase.removeChannel(channelToRemove);
-            if (status !== 'ok') {
-              console.error(
-                `Failed to remove Realtime channel ${channelName}: ${status}`
-              );
-              return false;
-            }
-            return true;
+        incomingCallsChannelRemovalRef.current = (async () => {
+          const status = await supabase.removeChannel(channelToRemove);
+          if (status !== 'ok') {
+            console.error(
+              `Failed to remove Realtime channel ${channelName}: ${status}`
+            );
+            return false;
           }
-        );
+          return true;
+        })();
       }
     };
   }, [myId]);
@@ -499,25 +499,77 @@ export default function ConversationScreen() {
     }
   }
 
+  function getGroupCallErrorMessage(error: unknown): string {
+    if (!(error instanceof Error)) {
+      return "Impossible de démarrer l'appel.";
+    }
+
+    const code = error.message;
+
+    if (code.includes('call_already_active') || code.includes('call_already_ringing')) {
+      return 'Un appel est déjà en cours dans cette conversation.';
+    }
+
+    if (code.includes('user_already_in_call')) {
+      return 'Un appel est déjà en cours.';
+    }
+
+    if (code.includes('no_invitees')) {
+      return 'Aucun membre à appeler dans ce groupe.';
+    }
+
+    if (code.includes('invitee_not_member')) {
+      return "Certains invités ne font plus partie du groupe.";
+    }
+
+    if (code.includes('forbidden')) {
+      return "Tu n'as pas le droit de démarrer cet appel.";
+    }
+
+    return "Impossible de démarrer l'appel.";
+  }
+
   async function handleStartCall(mode: 'audio' | 'video') {
     if (
       !conversationId ||
       !conversationSummary ||
-      isGroup ||
-      !conversationSummary.other_user ||
       startingCall
     ) {
+      return;
+    }
+
+    if (!isGroup && !conversationSummary.other_user) {
       return;
     }
 
     try {
       setStartingCall(true);
 
-      const startFn = mode === 'video' ? startVideoCall : startAudioCall;
-      const call = await startFn(
-        conversationId,
-        conversationSummary.other_user.id
-      );
+      let call: import('@/services/call.service').Call;
+
+      if (isGroup) {
+        const members = await getGroupMembers(conversationId);
+        const inviteeIds = members
+          .map((m) => m.user_id)
+          .filter((id) => id !== myId);
+
+        if (inviteeIds.length === 0) {
+          setNotice('Aucun membre à appeler dans ce groupe.');
+          return;
+        }
+
+        call = await startGroupCall(conversationId, mode, inviteeIds);
+      } else {
+        if (!conversationSummary.other_user) {
+          return;
+        }
+
+        const startFn = mode === 'video' ? startVideoCall : startAudioCall;
+        call = await startFn(
+          conversationId,
+          conversationSummary.other_user.id
+        );
+      }
 
       router.push({
         pathname: '/call/[callId]',
@@ -527,8 +579,9 @@ export default function ConversationScreen() {
         },
       });
     } catch (e) {
-      const message =
-        e instanceof Error
+      const message = isGroup
+        ? getGroupCallErrorMessage(e)
+        : e instanceof Error
           ? e.message
           : "Impossible de démarrer l'appel.";
 
@@ -559,6 +612,55 @@ export default function ConversationScreen() {
   const canSend =
     input.trim().length > 0 && !!myId && !actions.savingEdit;
 
+  const showCallButtons =
+    !!conversationSummary &&
+    (isGroup ? GROUP_CALLS_ENABLED : !!conversationSummary.other_user);
+
+  function renderCallButtons() {
+    return (
+      <View style={styles.headerActions}>
+        <Pressable
+          onPress={handleStartAudioCall}
+          disabled={startingCall}
+          hitSlop={8}
+          accessibilityLabel="Démarrer un appel audio"
+        >
+          {startingCall ? (
+            <ActivityIndicator
+              size="small"
+              color="#FF8A32"
+            />
+          ) : (
+            <Ionicons
+              name="call-outline"
+              size={22}
+              color="#FFFFFF"
+            />
+          )}
+        </Pressable>
+        <Pressable
+          onPress={handleStartVideoCall}
+          disabled={startingCall}
+          hitSlop={8}
+          accessibilityLabel="Démarrer un appel vidéo"
+        >
+          {startingCall ? (
+            <ActivityIndicator
+              size="small"
+              color="#FF8A32"
+            />
+          ) : (
+            <Ionicons
+              name="videocam-outline"
+              size={22}
+              color="#FFFFFF"
+            />
+          )}
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -567,50 +669,7 @@ export default function ConversationScreen() {
         onBack={() => router.back()}
         name={name}
         avatarUrl={headerAvatarUrl}
-        rightAction={
-          !isGroup && conversationSummary?.other_user ? (
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={handleStartAudioCall}
-                disabled={startingCall}
-                hitSlop={8}
-                accessibilityLabel="Démarrer un appel audio"
-              >
-                {startingCall ? (
-                  <ActivityIndicator
-                    size="small"
-                    color="#FF8A32"
-                  />
-                ) : (
-                  <Ionicons
-                    name="call-outline"
-                    size={22}
-                    color="#FFFFFF"
-                  />
-                )}
-              </Pressable>
-              <Pressable
-                onPress={handleStartVideoCall}
-                disabled={startingCall}
-                hitSlop={8}
-                accessibilityLabel="Démarrer un appel vidéo"
-              >
-                {startingCall ? (
-                  <ActivityIndicator
-                    size="small"
-                    color="#FF8A32"
-                  />
-                ) : (
-                  <Ionicons
-                    name="videocam-outline"
-                    size={22}
-                    color="#FFFFFF"
-                  />
-                )}
-              </Pressable>
-            </View>
-          ) : undefined
-        }
+        rightAction={showCallButtons ? renderCallButtons() : undefined}
         showInfo={!!conversationSummary}
         onPressInfo={
           isGroup
