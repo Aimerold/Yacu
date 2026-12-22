@@ -196,21 +196,34 @@ Deno.serve(async (req) => {
       return json({ skipped: 'no_invitees' });
     }
 
-    const userIds = [...new Set(invitees.map((row) => row.user_id as string))];
+    let userIds = [...new Set(invitees.map((row) => row.user_id as string))];
 
-    // Filtrer par push_notifications_enabled
-    const { data: settings } = await supabase
-      .from('user_settings')
-      .select('user_id, push_notifications_enabled')
+    // Ne garder que les invités encore présents dans la conversation.
+    const { data: members } = await supabase
+      .from('conversation_members')
+      .select('user_id')
+      .eq('conversation_id', call.conversation_id)
       .in('user_id', userIds);
 
-    const enabledUserIds = new Set(
-      (settings ?? [])
-        .filter((s) => s.push_notifications_enabled !== false)
-        .map((s) => s.user_id as string)
+    const memberIds = new Set((members ?? []).map((m) => m.user_id as string));
+    userIds = userIds.filter((id) => memberIds.has(id));
+
+    if (userIds.length === 0) {
+      return json({ skipped: 'no_members' });
+    }
+
+    // Exclure uniquement les utilisateurs ayant explicitement désactivé les pushes.
+    const { data: disabledSettings } = await supabase
+      .from('user_settings')
+      .select('user_id')
+      .in('user_id', userIds)
+      .eq('push_notifications_enabled', false);
+
+    const disabledUserIds = new Set(
+      (disabledSettings ?? []).map((s) => s.user_id as string)
     );
 
-    const targetUserIds = userIds.filter((id) => enabledUserIds.has(id));
+    const targetUserIds = userIds.filter((id) => !disabledUserIds.has(id));
 
     if (targetUserIds.length === 0) {
       return json({ skipped: 'notifications_disabled' });
@@ -218,7 +231,7 @@ Deno.serve(async (req) => {
 
     const { data: tokens } = await supabase
       .from('push_tokens')
-      .select('token, user_id')
+      .select('token')
       .in('user_id', targetUserIds);
 
     if (!tokens || tokens.length === 0) {
@@ -261,8 +274,8 @@ Deno.serve(async (req) => {
 
     // Envoi par lots de 100 maximum.
     const batchSize = 100;
-    const errors: string[] = [];
     let sent = 0;
+    let failed = 0;
 
     for (let i = 0; i < messages.length; i += batchSize) {
       const batch = messages.slice(i, i + batchSize);
@@ -274,7 +287,8 @@ Deno.serve(async (req) => {
       });
 
       if (!response.ok) {
-        errors.push(`HTTP ${response.status}`);
+        failed += batch.length;
+        console.error(`send-call-notification group batch failed: HTTP ${response.status}`);
         continue;
       }
 
@@ -283,24 +297,22 @@ Deno.serve(async (req) => {
 
       for (const ticket of tickets) {
         if (ticket.status === 'error') {
-          errors.push(ticket.message ?? ticket.details?.error ?? 'unknown');
+          failed += 1;
         } else {
           sent += 1;
         }
       }
 
       if (result.errors && result.errors.length > 0) {
-        for (const err of result.errors) {
-          errors.push(err.message);
-        }
+        failed += result.errors.length;
       }
     }
 
-    if (errors.length > 0) {
-      return json({ sent, errors }, 500);
+    if (sent === 0) {
+      return json({ sent, failed }, 500);
     }
 
-    return json({ sent });
+    return json({ sent, failed });
   } catch (error) {
     console.error('send-call-notification failed:', error);
     return json({ error: 'push_failed' }, 500);
