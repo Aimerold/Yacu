@@ -2,22 +2,37 @@ import {
   acceptGroupCallInvitation,
   declineGroupCallInvitation,
   endGroupCall,
+  getGroupCallInvitationInfo,
   joinGroupCall,
   leaveGroupCall,
   startGroupCall,
 } from '@/services/call.service';
 
 const mockRpc = jest.fn();
+const mockFromChain = {
+  select: jest.fn().mockReturnThis(),
+  eq: jest.fn().mockReturnThis(),
+  in: jest.fn().mockReturnThis(),
+  maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+};
 
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     rpc: (...args: unknown[]) => mockRpc(...args),
+    from: jest.fn(() => mockFromChain),
   },
 }));
 
 describe('call.service - group calls', () => {
   beforeEach(() => {
     mockRpc.mockReset();
+    mockFromChain.select.mockClear().mockReturnThis();
+    mockFromChain.eq.mockClear().mockReturnThis();
+    mockFromChain.in.mockClear().mockReturnThis();
+    mockFromChain.maybeSingle.mockClear().mockResolvedValue({
+      data: null,
+      error: null,
+    });
   });
 
   const groupCall = {
@@ -181,5 +196,46 @@ describe('call.service - group calls', () => {
     await expect(acceptGroupCallInvitation('call-group-1')).rejects.toThrow(
       'invitation_not_found'
     );
+  });
+
+  it('getGroupCallInvitationInfo retourne les informations de groupe', async () => {
+    mockFromChain.maybeSingle.mockResolvedValue({
+      data: {
+        id: 'call-group-1',
+        mode: 'video',
+        caller: [
+          {
+            full_name: 'Alice',
+            display_name: null,
+            username: 'alice',
+            avatar_url: 'https://avatar',
+          },
+        ],
+        conversation: [
+          {
+            name: 'Les potes',
+            avatar_url: null,
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const result = await getGroupCallInvitationInfo('call-group-1');
+
+    expect(result).toEqual({
+      callerName: 'Alice',
+      callerAvatar: 'https://avatar',
+      groupName: 'Les potes',
+      mode: 'video',
+    });
+  });
+
+  it('getGroupCallInvitationInfo retourne null en l absence de données', async () => {
+    mockFromChain.maybeSingle.mockResolvedValue({ data: null, error: null });
+
+    const result = await getGroupCallInvitationInfo('call-group-1');
+
+    expect(result).toBeNull();
   });
 });

@@ -212,6 +212,86 @@ export async function markCallMissed(
   if (error) throw new Error(error.message);
 }
 
+/** Informations affichées dans le modal d'invitation à un appel de groupe. */
+export type GroupCallInvitationInfo = {
+  callerName: string;
+  callerAvatar: string | null;
+  groupName: string;
+  mode: CallMode;
+};
+
+/** Récupère les informations d'invitation d'un appel de groupe. */
+export async function getGroupCallInvitationInfo(
+  callId: string
+): Promise<GroupCallInvitationInfo | null> {
+  const { data, error } = await supabase
+    .from('calls')
+    .select(
+      `
+      id,
+      mode,
+      caller:profiles!calls_caller_id_fkey(
+        id,
+        full_name,
+        username,
+        display_name,
+        avatar_url
+      ),
+      conversation:conversations!calls_conversation_id_fkey(
+        id,
+        name,
+        avatar_url
+      )
+    `
+    )
+    .eq('id', callId)
+    .eq('type', 'group')
+    .maybeSingle();
+
+  if (error) {
+    if (__DEV__) {
+      console.error('[getGroupCallInvitationInfo]', error.message);
+    }
+    return null;
+  }
+
+  if (!data) return null;
+
+  const typedData = data as unknown as Record<string, unknown>;
+
+  const rawCaller = typedData.caller;
+  const callerRow = Array.isArray(rawCaller) ? rawCaller[0] : rawCaller;
+  const caller = callerRow as
+    | {
+        full_name?: string | null;
+        display_name?: string | null;
+        username?: string | null;
+        avatar_url?: string | null;
+      }
+    | undefined;
+
+  const rawConversation = typedData.conversation;
+  const conversationRow = Array.isArray(rawConversation)
+    ? rawConversation[0]
+    : rawConversation;
+  const conversation = conversationRow as
+    | { name?: string | null; avatar_url?: string | null }
+    | undefined;
+
+  const callerName =
+    caller?.full_name ||
+    caller?.display_name ||
+    caller?.username ||
+    'Appelant';
+
+  return {
+    callerName,
+    callerAvatar: caller?.avatar_url ?? null,
+    groupName: conversation?.name || 'Groupe',
+    mode: (typedData.mode as CallMode) ?? 'audio',
+  };
+}
+
 /** Retourne les informations d'un appel. */
 export async function getCallById(callId: string): Promise<Call | null> {
   const { data, error } = await supabase

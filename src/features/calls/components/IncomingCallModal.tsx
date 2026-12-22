@@ -7,13 +7,17 @@ import {
 } from '@/features/calls/hooks/useLiveKitRoom';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { dismissFullScreenIncomingCall } from '@/lib/full-screen-call';
-import type { Call } from '@/services/call.service';
+import type { Call, GroupCallInvitationInfo } from '@/services/call.service';
 import {
+  acceptGroupCallInvitation,
+  declineGroupCallInvitation,
   endCall,
   getCallWithParticipant,
+  getGroupCallInvitationInfo,
   updateCallStatus,
 } from '@/services/call.service';
 import { useAudioPlayer } from 'expo-audio';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 
@@ -32,10 +36,18 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   const [isVideoCall, setIsVideoCall] = useState(false);
   const [acceptedLocally, setAcceptedLocally] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
+  const [groupInfo, setGroupInfo] = useState<GroupCallInvitationInfo | null>(
+    null
+  );
   const handledRef = useRef(false);
   const leavingRef = useRef(false);
+  const errorCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
+  const router = useRouter();
   const conversationId = call?.conversation_id;
+  const isGroupCall = call?.type === 'group';
 
   // Sonnerie locale du modal (remplacée par useCallRingtone dans CallScreen).
   const player = useAudioPlayer(
@@ -52,6 +64,10 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   useEffect(() => {
     handledRef.current = false;
     leavingRef.current = false;
+    if (errorCloseTimeoutRef.current) {
+      clearTimeout(errorCloseTimeoutRef.current);
+      errorCloseTimeoutRef.current = null;
+    }
     try {
       playerRef.current.pause();
     } catch {
@@ -60,20 +76,42 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   }, [call?.id]);
 
   useEffect(() => {
+    return () => {
+      if (errorCloseTimeoutRef.current) {
+        clearTimeout(errorCloseTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!call) return;
     let active = true;
-    void getCallWithParticipant(call.id)
-      .then(({ call: currentCall, participant }) => {
+
+    if (isGroupCall) {
+      void getGroupCallInvitationInfo(call.id).then((info) => {
         if (!active) return;
-        setCallerName(participant.fullName || 'Appel entrant');
-        setCallerAvatar(participant.avatarUrl);
-        setIsVideoCall(currentCall.mode === 'video');
-      })
-      .catch(() => undefined);
+        if (info) {
+          setCallerName(info.groupName);
+          setCallerAvatar(null);
+          setIsVideoCall(info.mode === 'video');
+          setGroupInfo(info);
+        }
+      });
+    } else {
+      void getCallWithParticipant(call.id)
+        .then(({ call: currentCall, participant }) => {
+          if (!active) return;
+          setCallerName(participant.fullName || 'Appel entrant');
+          setCallerAvatar(participant.avatarUrl);
+          setIsVideoCall(currentCall.mode === 'video');
+        })
+        .catch(() => undefined);
+    }
+
     return () => {
       active = false;
     };
-  }, [call]);
+  }, [call, isGroupCall]);
 
   useEffect(() => {
     if (!call) return;
@@ -152,8 +190,9 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   );
 
   const handleAccepted = useCallback(() => {
+    if (isGroupCall) return;
     void livekitRef.current.connect();
-  }, []);
+  }, [isGroupCall]);
 
   const { hasAccepted } = useCallStatus({
     callId: call?.id,
@@ -163,7 +202,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     onAccepted: handleAccepted,
   });
 
-  const hasAcceptedEffective = hasAccepted || acceptedLocally;
+  const hasAcceptedEffective = !isGroupCall && (hasAccepted || acceptedLocally);
 
   // Arrête la sonnerie dès que l'appel est accepté ou terminal.
   useEffect(() => {
@@ -181,8 +220,53 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     return () => clearInterval(timer);
   }, [hasAcceptedEffective]);
 
+  function isUnavailableGroupError(message: string): boolean {
+    return (
+      message.includes('invitation_already_handled') ||
+      message.includes('call_already_finished') ||
+      message.includes('not_invited') ||
+      message.includes('forbidden')
+    );
+  }
+
+  async function acceptGroup() {
+    if (!call || handling || handledRef.current) return;
+    handledRef.current = true;
+    try {
+      setHandling(true);
+      await acceptGroupCallInvitation(call.id);
+      dismissFullScreenIncomingCall();
+      void dismissNotificationsByCallId(call.id);
+      onClose();
+      router.push({
+        pathname: '/(app)/call/[callId]',
+        params: { callId: call.id, conversationId: call.conversation_id },
+      });
+    } catch (e) {
+      handledRef.current = false;
+      const message = e instanceof Error ? e.message : '';
+      if (__DEV__) {
+        console.error('[incoming-call] accept group failed:', call.id, e);
+      }
+      setError(
+        isUnavailableGroupError(message)
+          ? "Cet appel n'est plus disponible."
+          : "Impossible d'accepter l'appel."
+      );
+      errorCloseTimeoutRef.current = setTimeout(() => {
+        onClose();
+      }, 1500);
+    } finally {
+      setHandling(false);
+    }
+  }
+
   async function accept(camera = true) {
     if (!call || handling || handledRef.current) {
+      return;
+    }
+    if (isGroupCall) {
+      await acceptGroup();
       return;
     }
     handledRef.current = true;
@@ -215,8 +299,43 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     await accept(false);
   }
 
+  async function declineGroup() {
+    if (!call || handling || handledRef.current || leavingRef.current) return;
+    handledRef.current = true;
+    leavingRef.current = true;
+    try {
+      setHandling(true);
+      await declineGroupCallInvitation(call.id);
+      player.pause();
+      void dismissNotificationsByCallId(call.id);
+      dismissFullScreenIncomingCall();
+      onClose();
+    } catch (e) {
+      handledRef.current = false;
+      leavingRef.current = false;
+      const message = e instanceof Error ? e.message : '';
+      if (__DEV__) {
+        console.error('[incoming-call] decline group failed:', call.id, e);
+      }
+      setError(
+        isUnavailableGroupError(message)
+          ? "Cet appel n'est plus disponible."
+          : 'Impossible de refuser l’appel.'
+      );
+      errorCloseTimeoutRef.current = setTimeout(() => {
+        onClose();
+      }, 1500);
+    } finally {
+      setHandling(false);
+    }
+  }
+
   async function decline() {
     if (!call || handling || handledRef.current || leavingRef.current) {
+      return;
+    }
+    if (isGroupCall) {
+      await declineGroup();
       return;
     }
     handledRef.current = true;
@@ -276,6 +395,13 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       setHandling(false);
     }
   }
+
+  const groupSubtitle = useMemo(() => {
+    const caller = groupInfo?.callerName ?? 'Appelant';
+    return isVideoCall
+      ? `Appel vidéo de groupe — ${caller}`
+      : `Appel audio de groupe — ${caller}`;
+  }, [groupInfo, isVideoCall]);
 
   const statusText = useMemo(() => {
     if (livekitConnecting) {
@@ -349,9 +475,17 @@ export default function IncomingCallModal({ call, onClose }: Props) {
           <IncomingCallUI
             callerName={callerName}
             callerAvatar={callerAvatar}
-            subtitle={isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant'}
+            subtitle={
+              isGroupCall
+                ? groupSubtitle
+                : isVideoCall
+                  ? 'Appel vidéo entrant'
+                  : 'Appel audio entrant'
+            }
             onAccept={() => accept(true)}
-            onAcceptWithCameraOff={isVideoCall ? acceptWithoutCamera : undefined}
+            onAcceptWithCameraOff={
+              isVideoCall && !isGroupCall ? acceptWithoutCamera : undefined
+            }
             onDecline={decline}
             disabled={handling}
             loading={handling}

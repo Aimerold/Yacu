@@ -1,8 +1,11 @@
+import { GROUP_CALLS_ENABLED } from '@/features/calls/config';
 import { getActiveCallId } from '@/lib/active-call';
-import { supabase } from '@/lib/supabase';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
+import { supabase } from '@/lib/supabase';
 import type { Call } from '@/services/call.service';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+const CP_TERMINAL_STATUSES = ['missed', 'declined', 'left'];
 
 export function useIncomingCalls() {
   const [incomingCall, setIncomingCall] = useState<Call | null>(null);
@@ -16,6 +19,7 @@ export function useIncomingCalls() {
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let groupChannel: ReturnType<typeof supabase.channel> | null = null;
 
     async function subscribe() {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -81,12 +85,96 @@ export function useIncomingCalls() {
         .subscribe();
     }
 
+    async function subscribeGroup() {
+      if (!GROUP_CALLS_ENABLED) return;
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+
+      if (!userId || !active) return;
+
+      groupChannel = supabase
+        .channel(`incoming-group-invitations:${userId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'call_participants',
+            filter: `user_id=eq.${userId}`,
+          },
+          async (payload) => {
+            const participant = payload.new as {
+              call_id: string;
+              status: string;
+            };
+
+            if (participant.status !== 'invited') return;
+
+            try {
+              const { data: callData, error } = await supabase
+                .from('calls')
+                .select(
+                  'id, conversation_id, caller_id, callee_id, status, end_reason, type, mode, created_at, started_at, ended_at'
+                )
+                .eq('id', participant.call_id)
+                .eq('type', 'group')
+                .in('status', ['ringing', 'accepted', 'ongoing'])
+                .maybeSingle();
+
+              if (error || !callData) return;
+              if (getActiveCallId() === callData.id) return;
+
+              if (active) {
+                incomingCallIdRef.current = callData.id;
+                setIncomingCall(callData as Call);
+              }
+            } catch (e) {
+              if (__DEV__) {
+                console.error(
+                  '[useIncomingCalls] group invite fetch failed:',
+                  e
+                );
+              }
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'call_participants',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            const participant = payload.new as {
+              call_id: string;
+              status: string;
+            };
+
+            if (incomingCallIdRef.current !== participant.call_id) return;
+
+            if (CP_TERMINAL_STATUSES.includes(participant.status)) {
+              incomingCallIdRef.current = null;
+              setIncomingCall(null);
+              void dismissNotificationsByCallId(participant.call_id);
+            }
+          }
+        )
+        .subscribe();
+    }
+
     void subscribe();
+    void subscribeGroup();
 
     return () => {
       active = false;
       if (channel) {
         void supabase.removeChannel(channel);
+      }
+      if (groupChannel) {
+        void supabase.removeChannel(groupChannel);
       }
     };
   }, []); //  Dépendances vides (le canal reste ouvert)
