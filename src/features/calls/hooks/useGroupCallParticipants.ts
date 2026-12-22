@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export function useGroupCallParticipants(callId: string | undefined) {
   const [participants, setParticipants] = useState<GroupCallParticipant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(
     null
@@ -16,6 +17,7 @@ export function useGroupCallParticipants(callId: string | undefined) {
   const load = useCallback(async () => {
     if (!callId) {
       setLoading(false);
+      setLoaded(true);
       return;
     }
 
@@ -27,6 +29,7 @@ export function useGroupCallParticipants(callId: string | undefined) {
       setError(e instanceof Error ? e.message : 'Impossible de charger les participants.');
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [callId]);
 
@@ -69,6 +72,7 @@ export function useGroupCallParticipants(callId: string | undefined) {
   return {
     participants,
     loading,
+    loaded,
     error,
     reload: load,
   };

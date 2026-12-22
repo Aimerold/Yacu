@@ -68,15 +68,21 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
   const joiningRef = useRef(false);
   const livekitConnectedRef = useRef(false);
 
-  const { participants, reload: reloadParticipants } =
-    useGroupCallParticipants(callId);
+  const {
+    participants,
+    loading: participantsLoading,
+    loaded,
+    reload: reloadParticipants,
+  } = useGroupCallParticipants(callId);
+
+  const participantsLoaded = loaded ?? !participantsLoading;
 
   const me = useMemo(() => {
     if (!myUserId) return undefined;
     return participants.find((p) => p.userId === myUserId);
   }, [participants, myUserId]);
 
-  const myStatus = me?.status ?? 'left';
+  const myStatus = me?.status ?? null;
   const myRole = me?.role ?? 'participant';
 
   const exitScreen = useCallback(() => {
@@ -124,6 +130,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     muted: livekitMuted,
     speakerOn: livekitSpeakerOn,
     error: livekitError,
+    room: livekitRoom,
   } = livekit;
 
   const handleTerminalStatus = useCallback(
@@ -135,6 +142,32 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     },
     [exitScreen, livekitDisconnect]
   );
+
+  const connectAndVerify = useCallback(async () => {
+    if (!mountedRef.current || leavingRef.current) return;
+
+    try {
+      await livekitConnect();
+    } catch {
+      // La connexion elle-même a échoué ; on vérifie l’état ci-dessous.
+    }
+
+    if (!mountedRef.current || leavingRef.current) return;
+
+    if (livekitRoom.state !== 'connected') {
+      leavingRef.current = true;
+      livekitConnectedRef.current = false;
+      try {
+        await leaveGroupCall(callId);
+      } catch {
+        // Erreur ignorée.
+      }
+      if (mountedRef.current) {
+        setError("Impossible de rejoindre l'appel.");
+      }
+      exitScreen();
+    }
+  }, [livekitConnect, livekitRoom, callId, exitScreen]);
 
   const { callStatus } = useCallStatus({
     callId,
@@ -220,6 +253,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
   useEffect(() => {
     if (
       !callId ||
+      !participantsLoaded ||
       leavingRef.current ||
       joiningRef.current ||
       livekitConnectedRef.current
@@ -234,7 +268,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
         try {
           await joinGroupCall(callId);
           if (!mountedRef.current || leavingRef.current) return;
-          await livekitConnect();
+          await connectAndVerify();
         } catch (e) {
           joiningRef.current = false;
           if (mountedRef.current) {
@@ -254,9 +288,9 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
 
     if (myStatus === 'joining' || myStatus === 'joined') {
       joiningRef.current = true;
-      void livekitConnect();
+      void connectAndVerify();
     }
-  }, [myStatus, callId, livekitConnect, exitScreen]);
+  }, [myStatus, callId, participantsLoaded, connectAndVerify, exitScreen]);
 
   // Garde une ref à jour de l'état LiveKit pour le cleanup de démontage.
   useEffect(() => {
@@ -387,6 +421,25 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     elapsedSeconds,
   ]);
 
+  // Quand mon statut ou le statut d'appel évolue, relit l'appel pour
+  // récupérer l'heure de démarrage réelle.
+  useEffect(() => {
+    if (!callId || !myUserId || !participantsLoaded) return;
+
+    async function refreshCall() {
+      try {
+        const refreshed = await getCallById(callId);
+        if (mountedRef.current && refreshed?.started_at) {
+          setStartedAt(refreshed.started_at);
+        }
+      } catch {
+        // On conserve l'heure déjà connue en cas d'erreur.
+      }
+    }
+
+    void refreshCall();
+  }, [callId, myUserId, participantsLoaded, myStatus, callStatus]);
+
   // Chrono : rafraîchit l'affichage toutes les secondes quand l'appel a commencé.
   useEffect(() => {
     if (!startedAt) return;
@@ -395,6 +448,22 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     }, 1000);
     return () => clearInterval(timer);
   }, [startedAt]);
+
+  // Si les participants sont chargés, que mon identité est connue et que je
+  // n'en fais pas partie, on affiche un message puis on sort.
+  useEffect(() => {
+    if (
+      !participantsLoaded ||
+      !myUserId ||
+      myStatus !== null ||
+      error ||
+      leavingRef.current ||
+      !mountedRef.current
+    ) {
+      return;
+    }
+    setError("Tu ne participes pas à cet appel.");
+  }, [participantsLoaded, myUserId, myStatus, error]);
 
   // Sort automatiquement quand l'appel ou mon statut devient terminal.
   const terminalParticipant =
@@ -417,10 +486,10 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     };
   }, []);
 
-  if (loading && !error) {
+  if ((loading && !error) || !participantsLoaded) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator />
+        <ActivityIndicator testID="loading-indicator" />
       </View>
     );
   }

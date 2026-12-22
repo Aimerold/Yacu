@@ -75,7 +75,7 @@ describe('useGroupCallParticipants', () => {
     );
 
     await waitFor(() => {
-      expect(result.current.loading).toBe(false);
+      expect(result.current.loaded).toBe(true);
     });
 
     expect(result.current.participants).toHaveLength(1);

@@ -1,5 +1,5 @@
 import GroupCallScreen from '@/features/calls/components/GroupCallScreen';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 const mockBack = jest.fn();
@@ -19,6 +19,13 @@ const mockDisconnect = jest.fn().mockResolvedValue(undefined);
 const mockToggleMute = jest.fn();
 const mockToggleSpeaker = jest.fn();
 
+let mockRoomState = 'connected';
+const mockRoom = {
+  get state() {
+    return mockRoomState;
+  },
+};
+
 let mockLiveKitReturn = {
   connect: mockConnect,
   disconnect: mockDisconnect,
@@ -30,6 +37,7 @@ let mockLiveKitReturn = {
   muted: false,
   speakerOn: false,
   error: '',
+  room: mockRoom,
 };
 
 jest.mock('@/features/calls/hooks/useLiveKitRoom', () => ({
@@ -40,12 +48,19 @@ let mockParticipants: ReturnType<
   typeof import('@/features/calls/hooks/useGroupCallParticipants').useGroupCallParticipants
 >['participants'] = [];
 let mockReloadParticipants = jest.fn().mockResolvedValue(undefined);
+let mockLoaded = true;
+let mockParticipantsLoading = false;
 
 jest.mock('@/features/calls/hooks/useGroupCallParticipants', () => ({
   useGroupCallParticipants: jest.fn(() => ({
     participants: mockParticipants,
     reload: mockReloadParticipants,
-    loading: false,
+    get loading() {
+      return mockParticipantsLoading;
+    },
+    get loaded() {
+      return mockLoaded;
+    },
     error: '',
   })),
 }));
@@ -150,11 +165,19 @@ function participant(
 }
 
 describe('GroupCallScreen', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockJoinGroupCall.mockResolvedValue(undefined);
     mockParticipants = [participant('user-1', 'invited', 'organizer', 'Alice')];
     mockReloadParticipants = jest.fn().mockResolvedValue(undefined);
+    mockLoaded = true;
+    mockParticipantsLoading = false;
     mockCallStatusReturn = { callStatus: 'ringing', hasAccepted: false, error: '' };
+    mockRoomState = 'connected';
     mockLiveKitReturn = {
       connect: mockConnect,
       disconnect: mockDisconnect,
@@ -166,6 +189,7 @@ describe('GroupCallScreen', () => {
       muted: false,
       speakerOn: false,
       error: '',
+      room: mockRoom,
     };
     mockGetCallById.mockResolvedValue(baseCall);
   });
@@ -450,5 +474,133 @@ describe('GroupCallScreen', () => {
     expect(getByText('Bob')).toBeTruthy();
     expect(getByText('Dans l\'appel')).toBeTruthy();
     expect(getByText('Sonne…')).toBeTruthy();
+  });
+
+  it('affiche le chargement tant que les participants ne sont pas chargés', async () => {
+    mockLoaded = false;
+    mockParticipantsLoading = true;
+    mockParticipants = [];
+
+    const { getByTestId } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('loading-indicator')).toBeTruthy();
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockLeaveGroupCall).not.toHaveBeenCalled();
+  });
+
+  it('sort avec un message quand je ne figure pas dans la liste des participants', async () => {
+    mockParticipants = [participant('user-2', 'joined', 'participant', 'Bob')];
+
+    const { getByText } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Tu ne participes pas à cet appel.')).toBeTruthy();
+    });
+
+    await waitFor(
+      () => {
+        expect(mockBack).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('échoue proprement si LiveKit n est pas connecté après joinGroupCall', async () => {
+    mockRoomState = 'disconnected';
+    mockParticipants = [participant('user-1', 'accepted', 'organizer', 'Alice')];
+
+    const { getByText } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(mockJoinGroupCall).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(mockConnect).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(mockLeaveGroupCall).toHaveBeenCalledTimes(1);
+      expect(mockLeaveGroupCall).toHaveBeenCalledWith('call-group-1');
+    });
+    await waitFor(() => {
+      expect(getByText("Impossible de rejoindre l'appel.")).toBeTruthy();
+    });
+    await waitFor(
+      () => {
+        expect(mockBack).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('échoue proprement si LiveKit n est pas connecté en reprise joining', async () => {
+    mockRoomState = 'disconnected';
+    mockParticipants = [participant('user-1', 'joining', 'organizer', 'Alice')];
+
+    await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(mockLeaveGroupCall).toHaveBeenCalledTimes(1);
+      expect(mockLeaveGroupCall).toHaveBeenCalledWith('call-group-1');
+    });
+    expect(mockJoinGroupCall).not.toHaveBeenCalled();
+    await waitFor(
+      () => {
+        expect(mockBack).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('échoue proprement si LiveKit n est pas connecté en reprise joined', async () => {
+    mockRoomState = 'disconnected';
+    mockParticipants = [participant('user-1', 'joined', 'organizer', 'Alice')];
+
+    await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(mockLeaveGroupCall).toHaveBeenCalledTimes(1);
+      expect(mockLeaveGroupCall).toHaveBeenCalledWith('call-group-1');
+    });
+    expect(mockJoinGroupCall).not.toHaveBeenCalled();
+    await waitFor(
+      () => {
+        expect(mockBack).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('met à jour le chrono quand l appel passe en ongoing', async () => {
+    mockParticipants = [participant('user-1', 'joined', 'organizer', 'Alice')];
+    const startedAt = new Date().toISOString();
+    mockGetCallById.mockResolvedValue({
+      ...baseCall,
+      status: 'ongoing',
+      started_at: startedAt,
+    });
+    mockCallStatusReturn = { callStatus: 'ongoing', hasAccepted: true, error: '' };
+
+    const { getByText } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(mockGetCallById).toHaveBeenCalledWith('call-group-1');
+    });
+    await waitFor(() => {
+      expect(getByText(/Appel audio de groupe •/)).toBeTruthy();
+    });
   });
 });
