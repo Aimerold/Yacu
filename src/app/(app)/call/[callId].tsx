@@ -1,3 +1,5 @@
+import GroupCallScreen from '@/features/calls/components/GroupCallScreen';
+import { GROUP_CALLS_ENABLED } from '@/features/calls/config';
 import CallerWaitingUI from '@/features/calls/components/CallerWaitingUI';
 import IncomingCallUI from '@/features/calls/components/IncomingCallUI';
 import OngoingCallUI from '@/features/calls/components/OngoingCallUI';
@@ -14,6 +16,7 @@ import { dismissNotificationsByCallId } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 import {
   endCall,
+  getCallType,
   getCallWithParticipant,
   updateCallStatus,
   type CallStatus,
@@ -26,9 +29,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
-export default function CallScreen() {
+function PrivateCallScreen() {
   const router = useRouter();
   const { callId, conversationId } = useLocalSearchParams<{
     callId: string;
@@ -446,4 +449,63 @@ export default function CallScreen() {
       )}
     </View>
   );
+}
+
+export default function CallScreen() {
+  const { callId, conversationId } = useLocalSearchParams<{
+    callId: string;
+    conversationId: string;
+  }>();
+
+  const [callType, setCallType] = useState<'private' | 'group' | null>(null);
+  const [typeLoading, setTypeLoading] = useState(GROUP_CALLS_ENABLED);
+  const [typeError, setTypeError] = useState(false);
+
+  useEffect(() => {
+    if (!GROUP_CALLS_ENABLED || !callId) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadType() {
+      try {
+        const type = await getCallType(callId);
+        if (!active) return;
+        if (type === 'private' || type === 'group') {
+          setCallType(type);
+        } else {
+          setTypeError(true);
+        }
+      } catch {
+        if (active) setTypeError(true);
+      } finally {
+        if (active) setTypeLoading(false);
+      }
+    }
+
+    void loadType();
+
+    return () => {
+      active = false;
+    };
+  }, [callId]);
+
+  if (!GROUP_CALLS_ENABLED || typeError) {
+    return <PrivateCallScreen />;
+  }
+
+  if (typeLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (callType === 'group' && conversationId) {
+    return <GroupCallScreen callId={callId} conversationId={conversationId} />;
+  }
+
+  return <PrivateCallScreen />;
 }

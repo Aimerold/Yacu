@@ -88,15 +88,17 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     let active = true;
 
     if (isGroupCall) {
-      void getGroupCallInvitationInfo(call.id).then((info) => {
-        if (!active) return;
-        if (info) {
-          setCallerName(info.groupName);
-          setCallerAvatar(null);
-          setIsVideoCall(info.mode === 'video');
-          setGroupInfo(info);
-        }
-      });
+      void getGroupCallInvitationInfo(call.id)
+        .then((info) => {
+          if (!active) return;
+          if (info) {
+            setCallerName(info.groupName);
+            setCallerAvatar(null);
+            setIsVideoCall(info.mode === 'video');
+            setGroupInfo(info);
+          }
+        })
+        .catch(() => undefined);
     } else {
       void getCallWithParticipant(call.id)
         .then(({ call: currentCall, participant }) => {

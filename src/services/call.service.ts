@@ -212,6 +212,99 @@ export async function markCallMissed(
   if (error) throw new Error(error.message);
 }
 
+/** Statuts possibles d'une ligne de call_participants. */
+export type CallParticipantStatus =
+  | 'invited'
+  | 'accepted'
+  | 'joining'
+  | 'joined'
+  | 'declined'
+  | 'missed'
+  | 'left';
+
+/** Participant affiché dans l'écran d'appel de groupe. */
+export type GroupCallParticipant = {
+  userId: string;
+  role: 'organizer' | 'participant';
+  status: CallParticipantStatus;
+  name: string;
+  avatarUrl: string | null;
+};
+
+/** Retourne le type d'un appel ('private' ou 'group'). */
+export async function getCallType(callId: string): Promise<CallType | null> {
+  const { data, error } = await supabase
+    .from('calls')
+    .select('type')
+    .eq('id', callId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+
+  return (data?.type as CallType | undefined) ?? null;
+}
+
+/** Récupère les participants d'un appel de groupe. */
+export async function getGroupCallParticipants(
+  callId: string
+): Promise<GroupCallParticipant[]> {
+  const { data, error } = await supabase
+    .from('call_participants')
+    .select(
+      `
+      user_id,
+      role,
+      status,
+      profile:profiles!call_participants_user_id_fkey(
+        username,
+        display_name,
+        full_name,
+        avatar_url
+      )
+    `
+    )
+    .eq('call_id', callId);
+
+  if (error) throw new Error(error.message);
+
+  return ((data ?? []) as unknown as {
+    user_id: string;
+    role: string;
+    status: string;
+    profile:
+      | {
+          username?: string | null;
+          display_name?: string | null;
+          full_name?: string | null;
+          avatar_url?: string | null;
+        }
+      | {
+          username?: string | null;
+          display_name?: string | null;
+          full_name?: string | null;
+          avatar_url?: string | null;
+        }[];
+  }[]).map((row) => {
+    const rawProfile = Array.isArray(row.profile)
+      ? row.profile[0]
+      : row.profile;
+
+    const name =
+      rawProfile?.full_name ||
+      rawProfile?.display_name ||
+      rawProfile?.username ||
+      'Utilisateur';
+
+    return {
+      userId: row.user_id,
+      role: row.role === 'organizer' ? 'organizer' : 'participant',
+      status: row.status as CallParticipantStatus,
+      name,
+      avatarUrl: rawProfile?.avatar_url ?? null,
+    };
+  });
+}
+
 /** Informations affichées dans le modal d'invitation à un appel de groupe. */
 export type GroupCallInvitationInfo = {
   callerName: string;

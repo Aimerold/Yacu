@@ -638,25 +638,27 @@ export default function ConversationScreen() {
             />
           )}
         </Pressable>
-        <Pressable
-          onPress={handleStartVideoCall}
-          disabled={startingCall}
-          hitSlop={8}
-          accessibilityLabel="Démarrer un appel vidéo"
-        >
-          {startingCall ? (
-            <ActivityIndicator
-              size="small"
-              color="#FF8A32"
-            />
-          ) : (
-            <Ionicons
-              name="videocam-outline"
-              size={22}
-              color="#FFFFFF"
-            />
-          )}
-        </Pressable>
+        {!isGroup && (
+          <Pressable
+            onPress={handleStartVideoCall}
+            disabled={startingCall}
+            hitSlop={8}
+            accessibilityLabel="Démarrer un appel vidéo"
+          >
+            {startingCall ? (
+              <ActivityIndicator
+                size="small"
+                color="#FF8A32"
+              />
+            ) : (
+              <Ionicons
+                name="videocam-outline"
+                size={22}
+                color="#FFFFFF"
+              />
+            )}
+          </Pressable>
+        )}
       </View>
     );
   }

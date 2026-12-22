@@ -2,7 +2,9 @@ import {
   acceptGroupCallInvitation,
   declineGroupCallInvitation,
   endGroupCall,
+  getCallType,
   getGroupCallInvitationInfo,
+  getGroupCallParticipants,
   joinGroupCall,
   leaveGroupCall,
   startGroupCall,
@@ -237,5 +239,79 @@ describe('call.service - group calls', () => {
     const result = await getGroupCallInvitationInfo('call-group-1');
 
     expect(result).toBeNull();
+  });
+
+  it('getCallType retourne le type d appel', async () => {
+    mockFromChain.maybeSingle.mockResolvedValue({
+      data: { type: 'group' },
+      error: null,
+    });
+
+    const result = await getCallType('call-group-1');
+
+    expect(mockFromChain.select).toHaveBeenCalledWith('type');
+    expect(result).toBe('group');
+  });
+
+  it('getCallType retourne null en l absence de données', async () => {
+    mockFromChain.maybeSingle.mockResolvedValue({ data: null, error: null });
+
+    const result = await getCallType('call-unknown');
+
+    expect(result).toBeNull();
+  });
+
+  it('getGroupCallParticipants retourne les participants', async () => {
+    mockFromChain.eq.mockResolvedValueOnce({
+      data: [
+        {
+          user_id: 'user-1',
+          role: 'organizer',
+          status: 'joined',
+          profile: {
+            username: 'alice',
+            display_name: 'Alice',
+            full_name: 'Alice D.',
+            avatar_url: 'https://avatar/alice',
+          },
+        },
+        {
+          user_id: 'user-2',
+          role: 'participant',
+          status: 'invited',
+          profile: [
+            {
+              username: 'bob',
+              display_name: null,
+              full_name: null,
+              avatar_url: null,
+            },
+          ],
+        },
+      ],
+      error: null,
+    });
+
+    const { supabase } = require('@/lib/supabase');
+
+    const result = await getGroupCallParticipants('call-group-1');
+
+    expect(supabase.from).toHaveBeenCalledWith('call_participants');
+    expect(result).toEqual([
+      {
+        userId: 'user-1',
+        role: 'organizer',
+        status: 'joined',
+        name: 'Alice D.',
+        avatarUrl: 'https://avatar/alice',
+      },
+      {
+        userId: 'user-2',
+        role: 'participant',
+        status: 'invited',
+        name: 'bob',
+        avatarUrl: null,
+      },
+    ]);
   });
 });

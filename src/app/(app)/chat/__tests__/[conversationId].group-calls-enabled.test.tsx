@@ -306,15 +306,15 @@ describe('ConversationScreen — appels de groupe activés', () => {
     jest.clearAllMocks();
   });
 
-  it('affiche les boutons d appel', async () => {
+  it('affiche seulement le bouton d appel audio dans un groupe', async () => {
     setupGroup();
 
-    const { getByLabelText } = await render(<ConversationScreen />);
+    const { getByLabelText, queryByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy();
-      expect(getByLabelText('Démarrer un appel vidéo')).toBeTruthy();
     });
+    expect(queryByLabelText('Démarrer un appel vidéo')).toBeNull();
   });
 
   it('affiche un message si le groupe n a aucun autre membre à appeler', async () => {
@@ -364,31 +364,6 @@ describe('ConversationScreen — appels de groupe activés', () => {
 
     expect(startAudioCall).not.toHaveBeenCalled();
     expect(startVideoCall).not.toHaveBeenCalled();
-  });
-
-  it('démarre un appel vidéo de groupe et navigue vers l écran d appel', async () => {
-    setupGroup();
-    (startGroupCall as jest.Mock).mockResolvedValue({ id: 'call-456' });
-
-    const { getByLabelText } = await render(<ConversationScreen />);
-
-    await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel vidéo')).toBeTruthy()
-    );
-
-    fireEvent.press(getByLabelText('Démarrer un appel vidéo'));
-
-    await waitFor(() => {
-      expect(startGroupCall).toHaveBeenCalledWith(
-        CONVERSATION_ID,
-        'video',
-        [MEMBER_ID]
-      );
-      expect(mockPush).toHaveBeenCalledWith({
-        pathname: '/call/[callId]',
-        params: { callId: 'call-456', conversationId: CONVERSATION_ID },
-      });
-    });
   });
 
   it('traduit call_already_active en message français', async () => {

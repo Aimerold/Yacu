@@ -15,6 +15,9 @@ export type UseCallStatusOptions = {
   onTerminal: (status: string) => void;
   /** Appelé quand l'appel est accepté. */
   onAccepted: () => void;
+  /** Mode groupe : pas de timeout de sonnerie, pas d'appel à endCall,
+   *  et onAccepted n'est pas déclenché. */
+  isGroup?: boolean;
 };
 
 export type UseCallStatusResult = {
@@ -56,6 +59,7 @@ export function useCallStatus({
   initialStatus = null,
   onTerminal,
   onAccepted,
+  isGroup = false,
 }: UseCallStatusOptions): UseCallStatusResult {
   const [realtimeStatus, setRealtimeStatus] = useState<{
     callId: string;
@@ -134,7 +138,7 @@ export function useCallStatus({
       return;
     }
 
-    if (callStatus === 'accepted' && !notifiedAcceptedRef.current) {
+    if (callStatus === 'accepted' && !notifiedAcceptedRef.current && !isGroup) {
       notifiedAcceptedRef.current = true;
       clearRingingTimeout();
       if (callId) {
@@ -142,7 +146,16 @@ export function useCallStatus({
       }
       onAccepted();
     }
-  }, [callStatus, callId, isCaller, clearRingingTimeout, removeChannel, onTerminal, onAccepted]);
+  }, [
+    callStatus,
+    callId,
+    isCaller,
+    isGroup,
+    clearRingingTimeout,
+    removeChannel,
+    onTerminal,
+    onAccepted,
+  ]);
 
   useEffect(() => {
     if (!callId) return;
@@ -185,7 +198,8 @@ export function useCallStatus({
       !callId ||
       isCaller !== true ||
       hasAccepted ||
-      callStatus !== 'ringing'
+      callStatus !== 'ringing' ||
+      isGroup
     ) {
       clearRingingTimeout();
       return;
@@ -211,7 +225,7 @@ export function useCallStatus({
     }, CALL_TIMEOUT_MS);
 
     return () => clearRingingTimeout();
-  }, [callId, isCaller, hasAccepted, callStatus, clearRingingTimeout]);
+  }, [callId, isCaller, hasAccepted, callStatus, isGroup, clearRingingTimeout]);
 
   useEffect(() => {
     mountedRef.current = true;
