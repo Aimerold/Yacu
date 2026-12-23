@@ -1,8 +1,10 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { Alert } from 'react-native';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockedAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 
 jest.mock('expo-router', () => {
   const React = require('react');
@@ -304,6 +306,7 @@ function setupGroup() {
 describe('ConversationScreen — appels de groupe activés', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedAlert.mockImplementation(() => undefined);
   });
 
   it('affiche seulement le bouton d appel audio dans un groupe', async () => {
@@ -336,11 +339,29 @@ describe('ConversationScreen — appels de groupe activés', () => {
     );
 
     expect(startGroupCall).not.toHaveBeenCalled();
+    expect(mockedAlert).not.toHaveBeenCalled();
   });
 
-  it('démarre un appel audio de groupe et navigue vers l écran d appel', async () => {
+  function pressAlertButton(buttonText: string) {
+    mockedAlert.mockImplementation(
+      (
+        _title: string | null | undefined,
+        _message: string | null | undefined,
+        buttons
+      ) => {
+        if (!buttons) return;
+        const button = buttons.find(
+          (b: { text?: string }) => b.text === buttonText
+        );
+        if (button?.onPress) {
+          button.onPress();
+        }
+      }
+    );
+  }
+
+  it('demande confirmation avant de démarrer un appel de groupe', async () => {
     setupGroup();
-    (startGroupCall as jest.Mock).mockResolvedValue({ id: 'call-123' });
 
     const { getByLabelText } = await render(<ConversationScreen />);
 
@@ -349,6 +370,77 @@ describe('ConversationScreen — appels de groupe activés', () => {
     );
 
     fireEvent.press(getByLabelText('Démarrer un appel audio'));
+
+    await waitFor(() => {
+      expect(mockedAlert).toHaveBeenCalledWith(
+        'Appeler le groupe ?',
+        'Cela fera sonner 1 membre.',
+        expect.arrayContaining([
+          expect.objectContaining({ text: 'Annuler', style: 'cancel' }),
+          expect.objectContaining({ text: 'Appeler' }),
+        ]),
+        { cancelable: false }
+      );
+    });
+  });
+
+  it('annule l appel de groupe quand l utilisateur refuse la confirmation', async () => {
+    setupGroup();
+    pressAlertButton('Annuler');
+
+    const { getByLabelText } = await render(<ConversationScreen />);
+
+    await waitFor(() =>
+      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+    );
+
+    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+
+    await waitFor(() => {
+      expect(startGroupCall).not.toHaveBeenCalled();
+    });
+  });
+
+  it('utilise le pluriel dans le message de confirmation', async () => {
+    setupGroup();
+    (getGroupMembers as jest.Mock).mockResolvedValue([
+      { user_id: MY_ID, display_name: 'Me', username: 'me' },
+      { user_id: MEMBER_ID, display_name: 'Member', username: 'member' },
+      { user_id: 'user-3', display_name: 'Bob', username: 'bob' },
+    ]);
+
+    const { getByLabelText } = await render(<ConversationScreen />);
+
+    await waitFor(() =>
+      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+    );
+
+    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+
+    await waitFor(() => {
+      expect(mockedAlert).toHaveBeenCalledWith(
+        'Appeler le groupe ?',
+        'Cela fera sonner 2 membres.',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+  });
+
+  it('démarre un appel audio de groupe et navigue vers l écran d appel', async () => {
+    setupGroup();
+    (startGroupCall as jest.Mock).mockResolvedValue({ id: 'call-123' });
+    pressAlertButton('Appeler');
+
+    const { getByLabelText } = await render(<ConversationScreen />);
+
+    await waitFor(() =>
+      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+    );
+
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() => {
       expect(startGroupCall).toHaveBeenCalledWith(
@@ -371,6 +463,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('call_already_active')
     );
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -378,7 +471,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(
@@ -392,6 +487,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('user_already_in_call')
     );
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -399,7 +495,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(getByText('Un appel est déjà en cours.')).toBeTruthy()
@@ -409,6 +507,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
   it('traduit no_invitees en message français', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(new Error('no_invitees'));
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -416,7 +515,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(getByText('Aucun membre à appeler dans ce groupe.')).toBeTruthy()
@@ -428,6 +529,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('invitee_not_member')
     );
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -435,7 +537,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(
@@ -447,6 +551,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
   it('traduit forbidden en message français', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(new Error('forbidden'));
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -454,7 +559,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(getByText("Tu n'as pas le droit de démarrer cet appel.")).toBeTruthy()
@@ -466,6 +573,7 @@ describe('ConversationScreen — appels de groupe activés', () => {
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('some_random_error')
     );
+    pressAlertButton('Appeler');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
@@ -473,7 +581,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
       expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    await act(async () => {
+      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    });
 
     await waitFor(() =>
       expect(getByText("Impossible de démarrer l'appel.")).toBeTruthy()

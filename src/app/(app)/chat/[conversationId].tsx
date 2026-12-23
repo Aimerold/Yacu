@@ -23,6 +23,7 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   StyleSheet,
@@ -244,6 +245,7 @@ export default function ConversationScreen() {
   }, [conversationId, audioRecorder, actions]);
   const saveRecordingRef = useRef(saveCurrentRecordingAsPending);
   const incomingCallsChannelRemovalRef = useRef<Promise<boolean> | null>(null);
+  const groupParticipantsChannelRemovalRef = useRef<Promise<boolean> | null>(null);
 
   useLayoutEffect(() => {
     audioRecorderRef.current = audioRecorder;
@@ -370,6 +372,70 @@ export default function ConversationScreen() {
         const channelToRemove = channel;
         channel = null;
         incomingCallsChannelRemovalRef.current = (async () => {
+          const status = await supabase.removeChannel(channelToRemove);
+          if (status !== 'ok') {
+            console.error(
+              `Failed to remove Realtime channel ${channelName}: ${status}`
+            );
+            return false;
+          }
+          return true;
+        })();
+      }
+    };
+  }, [myId]);
+
+  useEffect(() => {
+    if (!myId || !GROUP_CALLS_ENABLED) return;
+
+    let active = true;
+    let channel: ReturnType<typeof import('@/lib/supabase').supabase.channel> | null = null;
+    const channelName = `incoming-group-calls-recording:${myId}`;
+
+    async function subscribe() {
+      const previousRemoval = groupParticipantsChannelRemovalRef.current;
+      if (previousRemoval) {
+        const removed = await previousRemoval;
+        if (!removed) return;
+        if (groupParticipantsChannelRemovalRef.current === previousRemoval) {
+          groupParticipantsChannelRemovalRef.current = null;
+        }
+      }
+      if (!active) return;
+
+      channel = supabase.channel(channelName);
+      channel
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'call_participants',
+            filter: `user_id=eq.${myId}`,
+          },
+          (payload) => {
+            const participant = payload.new as {
+              status: import('@/services/call.service').CallParticipantStatus;
+            };
+            if (
+              participant.status === 'invited' &&
+              audioRecorderRef.current.isRecording
+            ) {
+              void saveRecordingRef.current();
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    void subscribe();
+
+    return () => {
+      active = false;
+      if (channel) {
+        const channelToRemove = channel;
+        channel = null;
+        groupParticipantsChannelRemovalRef.current = (async () => {
           const status = await supabase.removeChannel(channelToRemove);
           if (status !== 'ok') {
             console.error(
@@ -555,6 +621,34 @@ export default function ConversationScreen() {
 
         if (inviteeIds.length === 0) {
           setNotice('Aucun membre à appeler dans ce groupe.');
+          return;
+        }
+
+        const confirmed = await new Promise<boolean>((resolve) => {
+          const count = inviteeIds.length;
+          const message =
+            count === 1
+              ? 'Cela fera sonner 1 membre.'
+              : `Cela fera sonner ${count} membres.`;
+          Alert.alert(
+            'Appeler le groupe ?',
+            message,
+            [
+              {
+                text: 'Annuler',
+                style: 'cancel',
+                onPress: () => resolve(false),
+              },
+              {
+                text: 'Appeler',
+                onPress: () => resolve(true),
+              },
+            ],
+            { cancelable: false }
+          );
+        });
+
+        if (!confirmed) {
           return;
         }
 
