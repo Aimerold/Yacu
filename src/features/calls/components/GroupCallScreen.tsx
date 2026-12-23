@@ -72,10 +72,14 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     participants,
     loading: participantsLoading,
     loaded,
+    error: participantsError,
     reload: reloadParticipants,
   } = useGroupCallParticipants(callId);
 
   const participantsLoaded = loaded ?? !participantsLoading;
+  const firstLoadParticipantsError =
+    !loaded && participantsError ? "Impossible de charger l'appel." : '';
+  const displayError = error || firstLoadParticipantsError;
 
   const me = useMemo(() => {
     if (!myUserId) return undefined;
@@ -408,7 +412,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     if (livekitConnecting || livekitReconnecting) {
       return 'Connexion à l\'appel…';
     }
-    if (livekitError || error) return livekitError || error;
+    if (livekitError || displayError) return livekitError || displayError;
     if (elapsedSeconds !== null) {
       return `Appel audio de groupe • ${formatDuration(elapsedSeconds)}`;
     }
@@ -417,7 +421,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     livekitConnecting,
     livekitReconnecting,
     livekitError,
-    error,
+    displayError,
     elapsedSeconds,
   ]);
 
@@ -456,14 +460,14 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
       !participantsLoaded ||
       !myUserId ||
       myStatus !== null ||
-      error ||
+      displayError ||
       leavingRef.current ||
       !mountedRef.current
     ) {
       return;
     }
     setError("Tu ne participes pas à cet appel.");
-  }, [participantsLoaded, myUserId, myStatus, error]);
+  }, [participantsLoaded, myUserId, myStatus, displayError]);
 
   // Sort automatiquement quand l'appel ou mon statut devient terminal.
   const terminalParticipant =
@@ -473,11 +477,11 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     ['ended', 'failed', 'cancelled', 'busy'].includes(callStatus);
 
   useEffect(() => {
-    if (!terminalParticipant && !terminalCall && !error) return;
+    if (!terminalParticipant && !terminalCall && !displayError) return;
     if (hasNavigatedRef.current) return;
     const timer = setTimeout(() => exitScreen(), 1500);
     return () => clearTimeout(timer);
-  }, [terminalParticipant, terminalCall, error, exitScreen]);
+  }, [terminalParticipant, terminalCall, displayError, exitScreen]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -486,7 +490,15 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     };
   }, []);
 
-  if ((loading && !error) || !participantsLoaded) {
+  if (firstLoadParticipantsError) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.message}>{firstLoadParticipantsError}</Text>
+      </View>
+    );
+  }
+
+  if (!displayError && (loading || !participantsLoaded)) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator testID="loading-indicator" />
@@ -494,8 +506,8 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     );
   }
 
-  if (terminalParticipant || terminalCall || error) {
-    let message = error;
+  if (terminalParticipant || terminalCall || displayError) {
+    let message = displayError;
     if (!message) {
       if (myStatus === 'declined') {
         message = 'Tu as refusé l\'appel.';

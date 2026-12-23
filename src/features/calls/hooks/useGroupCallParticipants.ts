@@ -17,7 +17,6 @@ export function useGroupCallParticipants(callId: string | undefined) {
   const load = useCallback(async () => {
     if (!callId) {
       setLoading(false);
-      setLoaded(true);
       return;
     }
 
@@ -25,11 +24,15 @@ export function useGroupCallParticipants(callId: string | undefined) {
       const rows = await getGroupCallParticipants(callId);
       setParticipants(rows);
       setError('');
+      setLoaded(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impossible de charger les participants.');
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Impossible de charger les participants.'
+      );
     } finally {
       setLoading(false);
-      setLoaded(true);
     }
   }, [callId]);
 

@@ -50,6 +50,7 @@ let mockParticipants: ReturnType<
 let mockReloadParticipants = jest.fn().mockResolvedValue(undefined);
 let mockLoaded = true;
 let mockParticipantsLoading = false;
+let mockParticipantsError = '';
 
 jest.mock('@/features/calls/hooks/useGroupCallParticipants', () => ({
   useGroupCallParticipants: jest.fn(() => ({
@@ -61,7 +62,9 @@ jest.mock('@/features/calls/hooks/useGroupCallParticipants', () => ({
     get loaded() {
       return mockLoaded;
     },
-    error: '',
+    get error() {
+      return mockParticipantsError;
+    },
   })),
 }));
 
@@ -176,6 +179,7 @@ describe('GroupCallScreen', () => {
     mockReloadParticipants = jest.fn().mockResolvedValue(undefined);
     mockLoaded = true;
     mockParticipantsLoading = false;
+    mockParticipantsError = '';
     mockCallStatusReturn = { callStatus: 'ringing', hasAccepted: false, error: '' };
     mockRoomState = 'connected';
     mockLiveKitReturn = {
@@ -474,6 +478,51 @@ describe('GroupCallScreen', () => {
     expect(getByText('Bob')).toBeTruthy();
     expect(getByText('Dans l\'appel')).toBeTruthy();
     expect(getByText('Sonne…')).toBeTruthy();
+  });
+
+  it('affiche une erreur et sort en cas d\'échec du premier chargement des participants', async () => {
+    mockLoaded = false;
+    mockParticipantsLoading = false;
+    mockParticipantsError = 'network';
+
+    const { getByText, queryByText } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(getByText("Impossible de charger l'appel.")).toBeTruthy();
+    });
+    expect(queryByText("Tu ne participes pas à cet appel.")).toBeNull();
+
+    await waitFor(
+      () => {
+        expect(mockBack).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('n\'affiche rien en cas d\'erreur de rechargement après un premier chargement réussi', async () => {
+    mockParticipants = [participant('user-1', 'joined', 'organizer', 'Alice')];
+    mockLoaded = true;
+    mockParticipantsError = '';
+
+    const { getByText, queryByText, rerender } = await render(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Alice')).toBeTruthy();
+    });
+
+    mockParticipantsError = 'network';
+    rerender(
+      <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
+    );
+
+    expect(queryByText("Impossible de charger l'appel.")).toBeNull();
+    expect(getByText('Alice')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it('affiche le chargement tant que les participants ne sont pas chargés', async () => {

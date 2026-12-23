@@ -33,6 +33,7 @@ jest.mock('@/services/call.service', () => ({
 }));
 
 import { useGroupCallParticipants } from '@/features/calls/hooks/useGroupCallParticipants';
+import { getGroupCallParticipants } from '@/services/call.service';
 
 describe('useGroupCallParticipants', () => {
   let realtimeHandler: ((payload: unknown) => void) | null = null;
@@ -130,6 +131,45 @@ describe('useGroupCallParticipants', () => {
       expect(result.current.error).toBeTruthy();
     });
     expect(result.current.loading).toBe(false);
+    expect(result.current.loaded).toBe(false);
+    expect(result.current.participants).toHaveLength(0);
+  });
+
+  it('conserve la liste précédente en cas d\'erreur de rechargement', async () => {
+    mockSelectData = [
+      {
+        userId: 'user-1',
+        role: 'organizer',
+        status: 'joined',
+        name: 'Alice',
+        avatarUrl: null,
+      },
+    ];
+
+    const { result } = await renderHook(() =>
+      useGroupCallParticipants('call-group-1')
+    );
+
+    await waitFor(() => {
+      expect(result.current.loaded).toBe(true);
+    });
+    expect(result.current.participants).toHaveLength(1);
+
+    (getGroupCallParticipants as jest.Mock).mockRejectedValueOnce(
+      new Error('network')
+    );
+
+    await act(async () => {
+      realtimeHandler?.({ new: { call_id: 'call-group-1', user_id: 'user-2' } });
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBeTruthy();
+    });
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.participants).toHaveLength(1);
+    expect(result.current.participants[0].name).toBe('Alice');
   });
 
   it('supprime le canal au démontage', async () => {
