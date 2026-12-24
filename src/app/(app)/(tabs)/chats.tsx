@@ -193,7 +193,7 @@ export default function ChatsScreen() {
 
   return (
     <View style={styles.container}>
-      <AppHeader />
+      <AppHeader showNewsButton />
 
 
       <View style={styles.body}>

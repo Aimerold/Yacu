@@ -1,4 +1,4 @@
-import { formatDuration } from '@/utils/format';
+import { formatDuration, formatRelativeTime } from '@/utils/format';
 
 describe('formatDuration', () => {
   it('formate 0 seconde', () => {
@@ -31,5 +31,37 @@ describe('formatDuration', () => {
 
   it('arrondit les décimales', () => {
     expect(formatDuration(61.6)).toBe('1:02');
+  });
+});
+
+describe('formatRelativeTime', () => {
+  it("retourne 'a l instant' en dessous d'une minute", () => {
+    const now = new Date('2024-01-15T12:00:00Z');
+    expect(formatRelativeTime('2024-01-15T11:59:30Z', now)).toBe("à l'instant");
+  });
+
+  it('formate les minutes', () => {
+    const now = new Date('2024-01-15T12:00:00Z');
+    expect(formatRelativeTime('2024-01-15T11:55:00Z', now)).toBe('il y a 5 min');
+  });
+
+  it('formate les heures', () => {
+    const now = new Date('2024-01-15T12:00:00Z');
+    expect(formatRelativeTime('2024-01-15T09:00:00Z', now)).toBe('il y a 3 h');
+  });
+
+  it('formate les jours', () => {
+    const now = new Date('2024-01-15T12:00:00Z');
+    expect(formatRelativeTime('2024-01-12T12:00:00Z', now)).toBe('il y a 3 j');
+  });
+
+  it('retombe sur formatCallDate au-dela de 7 jours', () => {
+    const now = new Date('2024-01-15T12:00:00Z');
+    const result = formatRelativeTime('2024-01-05T12:00:00Z', now);
+    expect(result).toMatch(/^le 05\/01 à \d{2}:\d{2}$/);
+  });
+
+  it('retourne une chaine vide pour une date invalide', () => {
+    expect(formatRelativeTime('not-a-date')).toBe('');
   });
 });

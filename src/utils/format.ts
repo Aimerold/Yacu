@@ -109,6 +109,27 @@ export function formatMemberSince(iso: string): string {
   return `Membre depuis ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/** Date relative pour le fil d'actualité : « à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j ». */
+export function formatRelativeTime(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  if (diffSeconds < 60) return "à l'instant";
+
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) return `il y a ${diffMinutes} min`;
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `il y a ${diffHours} h`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `il y a ${diffDays} j`;
+
+  return formatCallDate(iso, now);
+}
+
 /** Durée en secondes formatée : 0:05, 1:23, 10:05 */
 export function formatDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
