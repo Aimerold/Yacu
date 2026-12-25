@@ -86,6 +86,8 @@ const rawComment = {
   author_avatar_url: null,
   content: 'Super !',
   created_at: '2024-01-01T01:00:00Z',
+  parent_id: null,
+  is_deleted: false,
 };
 
 const expectedComment = {
@@ -97,6 +99,8 @@ const expectedComment = {
   authorAvatarUrl: null,
   content: 'Super !',
   createdAt: '2024-01-01T01:00:00Z',
+  parentId: null,
+  isDeleted: false,
 };
 
 describe('news.service', () => {
@@ -321,8 +325,22 @@ describe('news.service', () => {
       expect(mockRpc).toHaveBeenCalledWith('add_comment', {
         p_post_id: 'post-1',
         p_content: 'Génial !',
+        p_parent_id: null,
       });
       expect(result).toBe('comment-new');
+    });
+
+    it('envoie un parentId quand il est fourni', async () => {
+      mockRpc.mockResolvedValue({ data: 'comment-reply', error: null });
+
+      const result = await addComment('post-1', 'Génial !', 'parent-1');
+
+      expect(mockRpc).toHaveBeenCalledWith('add_comment', {
+        p_post_id: 'post-1',
+        p_content: 'Génial !',
+        p_parent_id: 'parent-1',
+      });
+      expect(result).toBe('comment-reply');
     });
 
     it('traduit une erreur serveur', async () => {
@@ -395,6 +413,26 @@ describe('news.service', () => {
       });
     });
 
+    it('mappe parentId et isDeleted', async () => {
+      mockRpc.mockResolvedValue({
+        data: [
+          {
+            ...rawComment,
+            parent_id: 'parent-1',
+            is_deleted: true,
+          },
+        ],
+        error: null,
+      });
+
+      const result = await getPostComments('post-1');
+
+      expect(result[0]).toMatchObject({
+        parentId: 'parent-1',
+        isDeleted: true,
+      });
+    });
+
     it('traduit une erreur serveur', async () => {
       mockRpc.mockResolvedValue({
         data: null,
@@ -455,6 +493,7 @@ describe('news.service', () => {
       ['invalid_visibility', 'Visibilité invalide.'],
       ['invalid_image_path', 'Image invalide.'],
       ['post_not_found', 'Publication introuvable.'],
+      ['comment_not_found', 'Ce commentaire n\'est plus disponible.'],
       ['forbidden', "Tu n'as pas le droit de faire ça."],
       ['invalid_content', 'Contenu invalide.'],
       ['invalid_reason', 'Motif de signalement invalide.'],

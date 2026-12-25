@@ -24,12 +24,14 @@ export type FeedPost = {
 export type PostComment = {
   id: string;
   postId: string;
-  authorId: string;
-  authorUsername: string;
+  authorId: string | null;
+  authorUsername: string | null;
   authorDisplayName: string | null;
   authorAvatarUrl: string | null;
-  content: string;
+  content: string | null;
   createdAt: string;
+  parentId: string | null;
+  isDeleted: boolean;
 };
 
 async function getCurrentUserId(): Promise<string> {
@@ -88,12 +90,14 @@ function mapPostComment(raw: unknown): PostComment {
   return {
     id: String(row.id),
     postId: String(row.post_id),
-    authorId: String(row.author_id),
-    authorUsername: String(row.author_username),
+    authorId: (row.author_id as string | null) ?? null,
+    authorUsername: (row.author_username as string | null) ?? null,
     authorDisplayName: (row.author_display_name as string | null) ?? null,
     authorAvatarUrl: (row.author_avatar_url as string | null) ?? null,
-    content: String(row.content ?? ''),
+    content: (row.content as string | null) ?? null,
     createdAt: String(row.created_at),
+    parentId: (row.parent_id as string | null) ?? null,
+    isDeleted: Boolean(row.is_deleted),
   };
 }
 
@@ -152,6 +156,10 @@ export function getNewsErrorMessage(error: unknown): string {
 
   if (message.includes('rate_limited')) {
     return 'Tu as publié trop de fois. Réessaie dans un moment.';
+  }
+
+  if (message.includes('comment_not_found')) {
+    return 'Ce commentaire n\'est plus disponible.';
   }
 
   return 'Une erreur est survenue. Réessaie.';
@@ -254,11 +262,13 @@ export async function toggleReaction(postId: string): Promise<boolean> {
 /** Ajoute un commentaire à un post. */
 export async function addComment(
   postId: string,
-  content: string
+  content: string,
+  parentId?: string | null
 ): Promise<string> {
   const { data, error } = await supabase.rpc('add_comment', {
     p_post_id: postId,
     p_content: content,
+    p_parent_id: parentId ?? null,
   });
 
   if (error) {
