@@ -13,22 +13,25 @@ jest.mock('@/features/news/hooks/useComments', () => ({
 import NewsCommentsModal from '@/features/news/components/NewsCommentsModal';
 
 function makeComment(overrides: Partial<PostComment> = {}): PostComment {
+  const id = overrides.id ?? 'comment-1';
   return {
-    id: 'comment-1',
+    id,
     postId: 'post-1',
     authorId: 'user-a',
     authorUsername: 'alice',
     authorDisplayName: 'Alice',
     authorAvatarUrl: null,
-    content: 'Super post !',
+    content: `content-${id}`,
     createdAt: '2024-01-01T00:00:00Z',
+    parentId: null,
+    isDeleted: false,
     ...overrides,
   };
 }
 
 function baseResult(overrides: Record<string, unknown> = {}) {
   return {
-    comments: [] as PostComment[],
+    threads: [] as { root: PostComment; replies: PostComment[]; expanded: boolean }[],
     loading: false,
     loadingMore: false,
     hasMore: false,
@@ -37,7 +40,10 @@ function baseResult(overrides: Record<string, unknown> = {}) {
     postGone: false,
     text: '',
     sendError: '',
+    replyingTo: null as PostComment | null,
     setText: jest.fn(),
+    setReplyingTo: jest.fn(),
+    toggleExpanded: jest.fn(),
     load: jest.fn().mockResolvedValue(undefined),
     loadMore: jest.fn().mockResolvedValue(undefined),
     submit: jest.fn().mockResolvedValue(undefined),
@@ -56,7 +62,6 @@ describe('NewsCommentsModal', () => {
     const { getByText } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
@@ -75,7 +80,6 @@ describe('NewsCommentsModal', () => {
     const { getByText } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
@@ -89,64 +93,47 @@ describe('NewsCommentsModal', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it('montre le bouton de suppression pour mes commentaires', async () => {
+  it('montre le bouton Repondre sur tous les commentaires non supprimes', async () => {
     mockUseComments.mockReturnValue(
       baseResult({
-        comments: [makeComment({ authorId: 'user-me' })],
+        threads: [{ root: makeComment({ authorId: 'user-a', id: 'c1' }), replies: [], expanded: false }],
       })
     );
 
-    const { getByLabelText } = await render(
+    const { getByTestId } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
       />
     );
 
-    expect(getByLabelText('Supprimer le commentaire de Alice')).toBeTruthy();
+    expect(getByTestId('reply-button-c1')).toBeTruthy();
   });
 
-  it('montre le bouton de suppression pour les commentaires sur ma publication', async () => {
+  it('montre le bouton de suppression seulement pour mes commentaires', async () => {
     mockUseComments.mockReturnValue(
       baseResult({
-        comments: [makeComment({ authorId: 'user-a' })],
+        threads: [
+          { root: makeComment({ authorId: 'user-me', id: 'mine', authorDisplayName: 'Moi' }), replies: [], expanded: false },
+          { root: makeComment({ authorId: 'user-a', id: 'other' }), replies: [], expanded: false },
+        ],
       })
     );
 
-    const { getByLabelText } = await render(
+    const { getByTestId, queryByTestId } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-me"
         myId="user-me"
         visible
         onClose={jest.fn()}
       />
     );
 
-    expect(getByLabelText('Supprimer le commentaire de Alice')).toBeTruthy();
-  });
-
-  it('cache le bouton de suppression pour les commentaires des autres', async () => {
-    mockUseComments.mockReturnValue(
-      baseResult({
-        comments: [makeComment({ authorId: 'user-a' })],
-      })
-    );
-
-    const { queryByLabelText } = await render(
-      <NewsCommentsModal
-        postId="post-1"
-        postAuthorId="user-author"
-        myId="user-me"
-        visible
-        onClose={jest.fn()}
-      />
-    );
-
-    expect(queryByLabelText('Supprimer le commentaire de Alice')).toBeNull();
+    expect(getByTestId('delete-button-mine')).toBeTruthy();
+    expect(queryByTestId('delete-button-other')).toBeNull();
+    expect(getByTestId('reply-button-other')).toBeTruthy();
   });
 
   it('demande une confirmation avant de supprimer', async () => {
@@ -155,22 +142,23 @@ describe('NewsCommentsModal', () => {
 
     mockUseComments.mockReturnValue(
       baseResult({
-        comments: [makeComment({ authorId: 'user-me' })],
+        threads: [
+          { root: makeComment({ authorId: 'user-me', id: 'comment-1', authorDisplayName: 'Moi' }), replies: [], expanded: false },
+        ],
         remove,
       })
     );
 
-    const { getByLabelText } = await render(
+    const { getByTestId } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
       />
     );
 
-    await fireEvent.press(getByLabelText('Supprimer le commentaire de Alice'));
+    await fireEvent.press(getByTestId('delete-button-comment-1'));
 
     expect(alertSpy).toHaveBeenCalledWith(
       'Supprimer le commentaire',
@@ -188,6 +176,126 @@ describe('NewsCommentsModal', () => {
     alertSpy.mockRestore();
   });
 
+  it('affiche le bandeau de reponse et permet de l annuler', async () => {
+    const setReplyingTo = jest.fn();
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [{ root: makeComment({ authorId: 'user-a', id: 'c1' }), replies: [], expanded: false }],
+        replyingTo: makeComment({ authorId: 'user-a', id: 'reply-target', authorDisplayName: 'Alice' }),
+        setReplyingTo,
+      })
+    );
+
+    const { getByText, getByLabelText } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(getByText('Réponse à Alice')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Annuler la réponse'));
+
+    expect(setReplyingTo).toHaveBeenCalledWith(null);
+  });
+
+  it('affiche un commentaire supprime sans actions mais avec ses reponses', async () => {
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [
+          {
+            root: makeComment({
+              id: 'deleted',
+              authorId: null,
+              authorUsername: null,
+              authorDisplayName: null,
+              authorAvatarUrl: null,
+              content: null,
+              isDeleted: true,
+            }),
+            replies: [makeComment({ id: 'reply', parentId: 'deleted', authorId: 'user-b' })],
+            expanded: true,
+          },
+        ],
+      })
+    );
+
+    const { getByText, queryByTestId } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(getByText('Commentaire supprimé')).toBeTruthy();
+    expect(queryByTestId('reply-button-deleted')).toBeNull();
+    expect(getByText('content-reply')).toBeTruthy();
+  });
+
+  it('replie les reponses par defaut et permet de les deplier', async () => {
+    const toggleExpanded = jest.fn();
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [
+          {
+            root: makeComment({ id: 'root' }),
+            replies: [makeComment({ id: 'r1', parentId: 'root' })],
+            expanded: false,
+          },
+        ],
+        toggleExpanded,
+      })
+    );
+
+    const { getByText, queryByText } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(getByText('Voir 1 réponse')).toBeTruthy();
+    expect(queryByText('content-r1')).toBeNull();
+
+    await fireEvent.press(getByText('Voir 1 réponse'));
+
+    expect(toggleExpanded).toHaveBeenCalledWith('root');
+  });
+
+  it('affiche les reponses depliees quand expanded est true', async () => {
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [
+          {
+            root: makeComment({ id: 'root' }),
+            replies: [makeComment({ id: 'r1', parentId: 'root' })],
+            expanded: true,
+          },
+        ],
+      })
+    );
+
+    const { getByText, queryByText } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(queryByText('Voir 1 réponse')).toBeNull();
+    expect(getByText('content-r1')).toBeTruthy();
+    expect(getByText('Masquer les réponses')).toBeTruthy();
+  });
+
   it('conserve le texte saisi apres un echec d envoi', async () => {
     const setText = jest.fn();
     mockUseComments.mockReturnValue(
@@ -201,7 +309,6 @@ describe('NewsCommentsModal', () => {
     const { getByDisplayValue, getByText } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
@@ -226,7 +333,6 @@ describe('NewsCommentsModal', () => {
     const { getByTestId } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}
@@ -246,7 +352,6 @@ describe('NewsCommentsModal', () => {
     const { getByTestId } = await render(
       <NewsCommentsModal
         postId="post-1"
-        postAuthorId="user-author"
         myId="user-me"
         visible
         onClose={jest.fn()}

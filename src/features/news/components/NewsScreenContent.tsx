@@ -48,10 +48,6 @@ export function NewsScreenContent(): React.JSX.Element {
   const [toast, setToast] = useState('');
   const [activePostId, setActivePostId] = useState<string | null>(null);
 
-  const activePost = activePostId
-    ? posts.find((post) => post.id === activePostId) ?? null
-    : null;
-
   useFocusEffect(
     useCallback(() => {
       if (posts.length === 0) {
@@ -196,7 +192,6 @@ export function NewsScreenContent(): React.JSX.Element {
 
       <NewsCommentsModal
         postId={activePostId ?? undefined}
-        postAuthorId={activePost?.authorId}
         myId={myId}
         visible={activePostId !== null}
         onClose={() => setActivePostId(null)}

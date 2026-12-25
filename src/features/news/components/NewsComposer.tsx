@@ -63,7 +63,7 @@ export default function NewsComposer({
           onChangeText={onChangeText}
           multiline
           maxLength={MAX_LENGTH}
-          textAlignVertical="top"
+          textAlignVertical="center"
           accessibilityLabel="Contenu de la publication"
         />
       </View>
@@ -141,26 +141,26 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.surface,
     borderRadius: 16,
-    padding: 14,
+    padding: 12,
     marginBottom: 12,
   },
   inputRow: {
-    minHeight: 72,
+    minHeight: 40,
   },
   input: {
     color: colors.text,
     fontSize: 15,
-    lineHeight: 21,
-    minHeight: 72,
-    maxHeight: 140,
-    paddingTop: 4,
-    paddingBottom: 4,
+    lineHeight: 20,
+    minHeight: 40,
+    maxHeight: 120,
+    paddingTop: 8,
+    paddingBottom: 8,
   },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 8,
   },
   mediaButtons: {
     flexDirection: 'row',
@@ -185,10 +185,12 @@ const styles = StyleSheet.create({
   submitButton: {
     backgroundColor: colors.accent,
     borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    minWidth: 88,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    minWidth: 80,
+    height: 36,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   submitButtonDisabled: {
     opacity: 0.4,

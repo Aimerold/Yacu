@@ -53,4 +53,39 @@ describe('NewsComposer preview', () => {
 
     expect(queryByLabelText('Aperçu de la photo')).toBeNull();
   });
+
+  it('desactive le bouton Publier sans contenu', async () => {
+    const { getByLabelText } = await render(
+      <NewsComposer
+        content=""
+        image={null}
+        submitting={false}
+        error=""
+        onChangeText={jest.fn()}
+        onPickImage={jest.fn()}
+        onRemoveImage={jest.fn()}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    expect(getByLabelText('Publier').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('presente les icones photo et appareil', async () => {
+    const { getByLabelText } = await render(
+      <NewsComposer
+        content=""
+        image={null}
+        submitting={false}
+        error=""
+        onChangeText={jest.fn()}
+        onPickImage={jest.fn()}
+        onRemoveImage={jest.fn()}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    expect(getByLabelText('Choisir une photo')).toBeTruthy();
+    expect(getByLabelText('Prendre une photo')).toBeTruthy();
+  });
 });

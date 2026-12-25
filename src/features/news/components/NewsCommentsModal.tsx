@@ -12,6 +12,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,13 +22,23 @@ import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useComments, MAX_COMMENT_LENGTH } from '@/features/news/hooks/useComments';
 import { colors } from '@/theme/tokens';
 import { formatRelativeTime } from '@/utils/format';
+import type { Thread } from '@/features/news/hooks/useComments';
 import type { PostComment } from '@/services/news.service';
 
 const COUNTER_THRESHOLD = 200;
 
+const REPLY_INDENT = 36;
+
+function isMyComment(comment: PostComment, myId: string | null): boolean {
+  return !!myId && comment.authorId === myId;
+}
+
+function authorName(comment: PostComment): string {
+  return comment.authorDisplayName || comment.authorUsername || 'Utilisateur';
+}
+
 type Props = {
   postId: string | undefined;
-  postAuthorId: string | undefined;
   myId: string | null;
   visible: boolean;
   onClose: () => void;
@@ -35,14 +47,13 @@ type Props = {
 
 export default function NewsCommentsModal({
   postId,
-  postAuthorId,
   myId,
   visible,
   onClose,
   onCountChange,
 }: Props) {
   const {
-    comments,
+    threads,
     loading,
     loadingMore,
     hasMore,
@@ -51,21 +62,25 @@ export default function NewsCommentsModal({
     postGone,
     text,
     sendError,
+    replyingTo,
     setText,
+    setReplyingTo,
+    toggleExpanded,
     load,
     loadMore,
     submit,
     remove,
-  } = useComments(postId, onCountChange);
+  } = useComments(postId, myId, onCountChange);
 
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
-  const inputRef = useRef<TextInput>(null);
+  const { height: screenHeight } = useWindowDimensions();
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (visible) {
       const timer = setTimeout(() => {
-        (inputRef.current as unknown as { focus?: () => void })?.focus?.();
+        inputRef.current?.focus();
       }, 300);
       return () => clearTimeout(timer);
     }
@@ -105,43 +120,111 @@ export default function NewsCommentsModal({
     [remove]
   );
 
-  const renderItem = useCallback(
-    ({ item }: { item: PostComment }) => {
-      const isMine = item.authorId === myId;
-      const canDelete = isMine || postAuthorId === myId;
-      const displayName = item.authorDisplayName || item.authorUsername;
+  const renderComment = useCallback(
+    (item: PostComment, isReply = false, rootId?: string) => {
+      const mine = isMyComment(item, myId);
+      const displayName = authorName(item);
+      const deleted = item.isDeleted;
 
       return (
-        <View style={styles.comment}>
-          <Avatar
-            name={displayName || 'Utilisateur'}
-            uri={item.authorAvatarUrl}
-            size={36}
-          />
+        <View
+          key={item.id}
+          style={[
+            styles.comment,
+            isReply && { marginLeft: REPLY_INDENT },
+          ]}
+        >
+          {!deleted && (
+            <Avatar
+              name={displayName}
+              uri={item.authorAvatarUrl}
+              size={36}
+            />
+          )}
+          {deleted && <View style={styles.avatarPlaceholder} />}
           <View style={styles.commentBody}>
-            <View style={styles.commentMeta}>
-              <Text style={styles.commentName} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.commentTime}>
-                {formatRelativeTime(item.createdAt)}
-              </Text>
-            </View>
-            <Text style={styles.commentText}>{item.content}</Text>
+            {!deleted && (
+              <View style={styles.commentMeta}>
+                <Text style={styles.commentName} numberOfLines={1}>
+                  {displayName}
+                </Text>
+                <Text style={styles.commentTime}>
+                  {formatRelativeTime(item.createdAt)}
+                </Text>
+              </View>
+            )}
+            {deleted ? (
+              <Text style={styles.deletedText}>Commentaire supprimé</Text>
+            ) : (
+              <Text style={styles.commentText}>{item.content}</Text>
+            )}
+
+            {!deleted && (
+              <View style={styles.commentActions}>
+                <Pressable
+                  style={styles.replyButton}
+                  onPress={() => setReplyingTo(item)}
+                  hitSlop={6}
+                  accessibilityLabel={`Répondre ${displayName}`}
+              testID={`reply-button-${item.id}`}
+                >
+                  <Text style={styles.replyText}>Répondre</Text>
+                </Pressable>
+                {mine && (
+                  <Pressable
+                    style={styles.deleteButton}
+                    onPress={() => handleDelete(item.id)}
+                    hitSlop={6}
+                    accessibilityLabel={`Supprimer le commentaire de ${displayName}`}
+              testID={`delete-button-${item.id}`}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                  </Pressable>
+                )}
+              </View>
+            )}
           </View>
-          {canDelete && (
+        </View>
+      );
+    },
+    [myId, setReplyingTo, handleDelete]
+  );
+
+  const renderThread = useCallback(
+    ({ item }: { item: Thread }) => {
+      const { root, replies, expanded } = item;
+      const replyCount = replies.length;
+
+      return (
+        <View style={styles.thread}>
+          {renderComment(root)}
+          {replyCount > 0 && !expanded && (
             <Pressable
-              style={styles.deleteButton}
-              onPress={() => handleDelete(item.id)}
-              accessibilityLabel={`Supprimer le commentaire de ${displayName}`}
+              style={styles.expandButton}
+              onPress={() => toggleExpanded(root.id)}
+              accessibilityLabel={`Voir ${replyCount} réponse${replyCount > 1 ? 's' : ''}`}
             >
-              <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+              <Text style={styles.expandText}>
+                Voir {replyCount} réponse{replyCount > 1 ? 's' : ''}
+              </Text>
             </Pressable>
+          )}
+          {expanded && (
+            <>
+              {replies.map((reply) => renderComment(reply, true, root.id))}
+              <Pressable
+                style={styles.expandButton}
+                onPress={() => toggleExpanded(root.id)}
+                accessibilityLabel="Masquer les réponses"
+              >
+                <Text style={styles.expandText}>Masquer les réponses</Text>
+              </Pressable>
+            </>
           )}
         </View>
       );
     },
-    [myId, postAuthorId, handleDelete]
+    [renderComment, toggleExpanded]
   );
 
   const remaining = MAX_COMMENT_LENGTH - text.length;
@@ -168,6 +251,7 @@ export default function NewsCommentsModal({
             style={[
               styles.sheet,
               {
+                height: screenHeight * 0.9,
                 paddingBottom:
                   (keyboardVisible ? 8 : Math.max(insets.bottom, 8)) + 8,
               },
@@ -184,89 +268,112 @@ export default function NewsCommentsModal({
               </Pressable>
             </View>
 
-            {loading && comments.length === 0 && (
-              <ActivityIndicator
-                color={colors.accent}
-                size="large"
-                style={styles.loader}
-              />
-            )}
+            <View style={styles.listContainer}>
+              {loading && threads.length === 0 && (
+                <ActivityIndicator
+                  color={colors.accent}
+                  size="large"
+                  style={styles.loader}
+                />
+              )}
 
-            {!loading && error && comments.length === 0 && (
-              <View style={styles.center}>
-                <Text style={styles.errorText}>{error}</Text>
-                <Pressable
-                  style={styles.retryButton}
-                  onPress={() => void load()}
-                >
-                  <Text style={styles.retryText}>Réessayer</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {!loading && !error && comments.length === 0 && (
-              <View style={styles.center}>
-                <Text style={styles.emptyText}>
-                  Aucun commentaire. Sois le premier !
-                </Text>
-              </View>
-            )}
-
-            <FlatList
-              data={comments}
-              keyExtractor={(item) => item.id}
-              renderItem={renderItem}
-              contentContainerStyle={styles.list}
-              onEndReached={() => void loadMore()}
-              onEndReachedThreshold={0.5}
-              ListFooterComponent={
-                loadingMore ? (
-                  <ActivityIndicator
-                    color={colors.accent}
-                    size="small"
-                    style={styles.footerLoader}
-                  />
-                ) : hasMore && comments.length > 0 ? (
+              {!loading && error && threads.length === 0 && (
+                <View style={styles.center}>
+                  <Text style={styles.errorText}>{error}</Text>
                   <Pressable
-                    style={styles.loadMore}
-                    onPress={() => void loadMore()}
+                    style={styles.retryButton}
+                    onPress={() => void load()}
                   >
-                    <Text style={styles.loadMoreText}>Voir plus</Text>
+                    <Text style={styles.retryText}>Réessayer</Text>
                   </Pressable>
-                ) : undefined
-              }
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-            />
+                </View>
+              )}
+
+              {!loading && !error && threads.length === 0 && (
+                <View style={styles.center}>
+                  <Text style={styles.emptyText}>
+                    Aucun commentaire. Sois le premier !
+                  </Text>
+                </View>
+              )}
+
+              <FlatList
+                data={threads}
+                keyExtractor={(item) => item.root.id}
+                renderItem={renderThread}
+                contentContainerStyle={styles.list}
+                onEndReached={() => void loadMore()}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={
+                  loadingMore ? (
+                    <ActivityIndicator
+                      color={colors.accent}
+                      size="small"
+                      style={styles.footerLoader}
+                    />
+                  ) : hasMore && threads.length > 0 ? (
+                    <Pressable
+                      style={styles.loadMore}
+                      onPress={() => void loadMore()}
+                    >
+                      <Text style={styles.loadMoreText}>Voir plus</Text>
+                    </Pressable>
+                  ) : undefined
+                }
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              />
+            </View>
 
             {!!sendError && (
               <Text style={styles.sendError}>{sendError}</Text>
             )}
 
-            <View style={styles.inputRow}>
+            {replyingTo && (
+              <View style={styles.replyBanner}>
+                <Text style={styles.replyBannerText} numberOfLines={1}>
+                  Réponse à {authorName(replyingTo)}
+                </Text>
+                <Pressable
+                  onPress={() => setReplyingTo(null)}
+                  hitSlop={8}
+                  accessibilityLabel="Annuler la réponse"
+                >
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            )}
+
+            {showCounter && (
+              <Text
+                style={[
+                  styles.counter,
+                  remaining <= 50 && styles.counterWarning,
+                ]}
+              >
+                {remaining}
+              </Text>
+            )}
+
+            <View style={styles.inputBar}>
               <TextInput
+                ref={inputRef}
                 style={styles.input}
-                placeholder="Ajouter un commentaire..."
+                placeholder={
+                  replyingTo
+                    ? `Réponse à ${authorName(replyingTo)}...`
+                    : 'Ajouter un commentaire...'
+                }
                 placeholderTextColor={colors.textMuted}
                 value={text}
                 onChangeText={setText}
                 multiline
                 maxLength={MAX_COMMENT_LENGTH}
-                textAlignVertical="top"
+                textAlignVertical="center"
                 editable={!submitting}
                 testID="comment-input"
                 accessibilityLabel="Votre commentaire"
               />
-              {showCounter && (
-                <Text
-                  style={[
-                    styles.counter,
-                    remaining <= 50 && styles.counterWarning,
-                  ]}
-                >
-                  {remaining}
-                </Text>
-              )}
               <Pressable
                 style={[
                   styles.sendButton,
@@ -279,7 +386,7 @@ export default function NewsCommentsModal({
                 {submitting ? (
                   <ActivityIndicator color={colors.onAccent} size="small" />
                 ) : (
-                  <Ionicons name="send" size={20} color={colors.onAccent} />
+                  <Ionicons name="send" size={18} color={colors.onAccent} />
                 )}
               </Pressable>
             </View>
@@ -301,7 +408,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '90%',
     backgroundColor: colors.background,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
@@ -319,6 +425,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 20,
     fontWeight: '700',
+  },
+  listContainer: {
+    flex: 1,
   },
   loader: {
     marginVertical: 40,
@@ -354,10 +463,17 @@ const styles = StyleSheet.create({
   list: {
     paddingBottom: 8,
   },
+  thread: {
+    marginBottom: 8,
+  },
   comment: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 12,
+  },
+  avatarPlaceholder: {
+    width: 36,
+    height: 36,
   },
   commentBody: {
     flex: 1,
@@ -384,9 +500,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  deletedText: {
+    color: colors.textMuted,
+    fontSize: 14,
+    fontStyle: 'italic',
+    lineHeight: 20,
+  },
+  commentActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    gap: 16,
+  },
+  replyButton: {
+    paddingVertical: 2,
+  },
+  replyText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   deleteButton: {
-    padding: 6,
-    marginLeft: 4,
+    padding: 4,
+  },
+  expandButton: {
+    marginLeft: REPLY_INDENT,
+    paddingVertical: 6,
+  },
+  expandText: {
+    color: colors.accent,
+    fontSize: 13,
+    fontWeight: '600',
   },
   footerLoader: {
     marginVertical: 16,
@@ -405,42 +549,61 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 10,
   },
-  inputRow: {
+  replyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
   },
-  input: {
+  replyBannerText: {
+    color: colors.textSecondary,
+    fontSize: 13,
     flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    color: colors.text,
-    fontSize: 15,
-    lineHeight: 21,
-    paddingTop: 8,
-    paddingBottom: 8,
+    marginRight: 8,
   },
   counter: {
     color: colors.textMuted,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
+    alignSelf: 'flex-end',
+    marginBottom: 4,
+    marginRight: 4,
   },
   counterWarning: {
     color: colors.accent,
   },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    maxHeight: 100,
+  },
+  input: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 15,
+    lineHeight: 20,
+    minHeight: 44,
+    maxHeight: 92,
+    paddingVertical: 10,
+  },
   sendButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.accent,
-    borderRadius: 12,
-    width: 44,
-    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 10,
   },
   sendButtonDisabled: {
-    opacity: 0.4,
+    backgroundColor: colors.textMuted,
   },
 });
