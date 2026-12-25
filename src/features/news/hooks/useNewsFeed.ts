@@ -22,6 +22,7 @@ type UseNewsFeedResult = {
   softRefresh: () => Promise<void>;
   optimisticLike: (postId: string) => Promise<void>;
   removePost: (postId: string) => Promise<void>;
+  updateCommentCount: (postId: string, delta: number) => void;
 };
 
 function mergePosts(previous: FeedPost[], next: FeedPost[]): FeedPost[] {
@@ -56,6 +57,7 @@ export function useNewsFeed(): UseNewsFeedResult {
   const busyRef = useRef(false);
   const lastLoadAtRef = useRef<number | null>(null);
   const postsRef = useRef(posts);
+  const togglingRef = useRef(new Set<string>());
 
   useEffect(() => {
     postsRef.current = posts;
@@ -105,6 +107,8 @@ export function useNewsFeed(): UseNewsFeedResult {
   }, []);
 
   const load = useCallback(async () => {
+    if (busyRef.current) return;
+
     setPosts([]);
     setHasMore(true);
     await fetchPage(true);
@@ -132,8 +136,12 @@ export function useNewsFeed(): UseNewsFeedResult {
   }, [fetchPage, hasMore]);
 
   const optimisticLike = useCallback(async (postId: string) => {
+    if (togglingRef.current.has(postId)) return;
+
     const previous = postsRef.current.find((post) => post.id === postId);
     if (!previous) return;
+
+    togglingRef.current.add(postId);
 
     const optimistic: FeedPost = {
       ...previous,
@@ -150,19 +158,21 @@ export function useNewsFeed(): UseNewsFeedResult {
     try {
       const result = await toggleReaction(postId);
 
+      const finalReacted = Boolean(result);
+      const finalCount =
+        previous.reactedByMe === finalReacted
+          ? previous.reactionCount
+          : finalReacted
+            ? previous.reactionCount + 1
+            : Math.max(0, previous.reactionCount - 1);
+
       setPosts((current) =>
         current.map((post) =>
           post.id === postId
             ? {
                 ...post,
-                reactionCount: result
-                  ? previous.reactedByMe
-                    ? previous.reactionCount + 1
-                    : previous.reactionCount
-                  : previous.reactedByMe
-                    ? previous.reactionCount - 1
-                    : previous.reactionCount,
-                reactedByMe: result ? !previous.reactedByMe : previous.reactedByMe,
+                reactionCount: finalCount,
+                reactedByMe: finalReacted,
               }
             : post
         )
@@ -172,11 +182,15 @@ export function useNewsFeed(): UseNewsFeedResult {
         current.map((post) => (post.id === postId ? previous : post))
       );
       throw new Error("Impossible de mettre à jour le J'aime. Réessaie.");
+    } finally {
+      togglingRef.current.delete(postId);
     }
   }, []);
 
   const removePost = useCallback(async (postId: string) => {
-    const removed = postsRef.current.find((post) => post.id === postId);
+    const postsSnapshot = postsRef.current;
+    const removedIndex = postsSnapshot.findIndex((post) => post.id === postId);
+    const removed = postsSnapshot[removedIndex];
 
     setPosts((current) => current.filter((post) => post.id !== postId));
 
@@ -184,10 +198,28 @@ export function useNewsFeed(): UseNewsFeedResult {
       await deletePost(postId);
     } catch {
       if (removed) {
-        setPosts((current) => mergePosts(current, [removed]));
+        setPosts((current) => {
+          const restored = [...current];
+          restored.splice(
+            Math.min(removedIndex, restored.length),
+            0,
+            removed
+          );
+          return restored;
+        });
       }
       throw new Error('Impossible de supprimer la publication. Réessaie.');
     }
+  }, []);
+
+  const updateCommentCount = useCallback((postId: string, delta: number) => {
+    setPosts((current) =>
+      current.map((post) =>
+        post.id === postId
+          ? { ...post, commentCount: Math.max(0, post.commentCount + delta) }
+          : post
+      )
+    );
   }, []);
 
   return useMemo(
@@ -204,7 +236,8 @@ export function useNewsFeed(): UseNewsFeedResult {
       softRefresh,
       optimisticLike,
       removePost,
+      updateCommentCount,
     }),
-    [posts, loading, refreshing, loadingMore, error, hasMore, load, refresh, loadMore, softRefresh, optimisticLike, removePost]
+    [posts, loading, refreshing, loadingMore, error, hasMore, load, refresh, loadMore, softRefresh, optimisticLike, removePost, updateCommentCount]
   );
 }

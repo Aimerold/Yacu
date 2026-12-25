@@ -235,4 +235,113 @@ describe('useNewsFeed', () => {
 
     expect(mockGetFeed).toHaveBeenCalledTimes(1);
   });
+
+  it('ignore un second J aime pendant la bascule', async () => {
+    let resolveToggle = (_value: boolean) => {};
+    let firstLike: Promise<void>;
+    mockGetFeed.mockResolvedValueOnce([
+      makePost({ id: 'post-1', reactionCount: 3, reactedByMe: false }),
+    ]);
+    mockToggleReaction.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => {
+        resolveToggle = resolve;
+      })
+    );
+
+    const { result } = await renderHook(() => useNewsFeed());
+
+    await act(async () => {
+      await result.current.softRefresh();
+    });
+
+    await waitFor(() => expect(result.current.posts).toHaveLength(1));
+
+    await act(() => {
+      firstLike = result.current.optimisticLike('post-1');
+      void result.current.optimisticLike('post-1');
+    });
+
+    expect(mockToggleReaction).toHaveBeenCalledTimes(1);
+    expect(result.current.posts[0]?.reactionCount).toBe(4);
+    expect(result.current.posts[0]?.reactedByMe).toBe(true);
+
+    await act(async () => {
+      resolveToggle(true);
+      await firstLike;
+    });
+
+    expect(result.current.posts[0]?.reactionCount).toBe(4);
+    expect(result.current.posts[0]?.reactedByMe).toBe(true);
+  });
+
+  it('restaure la publication a son index apres echec de suppression', async () => {
+    mockGetFeed.mockResolvedValueOnce([
+      makePost({ id: 'post-1' }),
+      makePost({ id: 'post-2' }),
+      makePost({ id: 'post-3' }),
+    ]);
+    mockDeletePost.mockRejectedValueOnce(new Error('network'));
+
+    const { result } = await renderHook(() => useNewsFeed());
+
+    await act(async () => {
+      await result.current.softRefresh();
+    });
+
+    await waitFor(() => expect(result.current.posts).toHaveLength(3));
+
+    let caught: Error | undefined;
+    await act(async () => {
+      try {
+        await result.current.removePost('post-2');
+      } catch (error) {
+        caught = error as Error;
+      }
+    });
+
+    expect(caught?.message).toBe('Impossible de supprimer la publication. Réessaie.');
+
+    await waitFor(() => {
+      expect(result.current.posts).toHaveLength(3);
+      expect(result.current.posts.map((post) => post.id)).toEqual([
+        'post-1',
+        'post-2',
+        'post-3',
+      ]);
+    });
+  });
+
+  it('ne vide pas la liste si load est appele pendant un chargement', async () => {
+    let resolveFeed = (_value: FeedPost[]) => {};
+    mockGetFeed.mockImplementationOnce(
+      () =>
+        new Promise<FeedPost[]>((resolve) => {
+          resolveFeed = resolve;
+        })
+    );
+
+    const { result } = await renderHook(() => useNewsFeed());
+
+    let firstLoad: Promise<void>;
+    await act(() => {
+      firstLoad = result.current.load();
+    });
+
+    expect(result.current.posts).toEqual([]);
+
+    await act(async () => {
+      await result.current.load();
+    });
+
+    await act(async () => {
+      resolveFeed([makePost({ id: 'post-1' })]);
+      await firstLoad;
+    });
+
+    await waitFor(() => {
+      expect(result.current.posts).toHaveLength(1);
+    });
+
+    expect(mockGetFeed).toHaveBeenCalledTimes(1);
+  });
 });

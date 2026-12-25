@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   MediaError,
   pickImageFromLibrary,
@@ -32,6 +32,7 @@ export function useCreatePost(
   const [image, setImage] = useState<PreparedImage | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
 
   const trimmed = content.trim();
   const canSubmit = (trimmed.length > 0 || image !== null) && !submitting;
@@ -78,8 +79,9 @@ export function useCreatePost(
   }, []);
 
   const submit = useCallback(async () => {
-    if (!canSubmit || submitting) return;
+    if (!canSubmit || submittingRef.current) return;
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError('');
 
@@ -90,12 +92,19 @@ export function useCreatePost(
       });
 
       reset();
-      await onSuccess();
+
+      try {
+        await onSuccess();
+      } catch {
+        // Une erreur de rechargement ne doit pas annuler la publication réussie.
+      }
     } catch (e) {
       setError(getNewsErrorMessage(e));
+    } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
-  }, [canSubmit, image, onSuccess, reset, submitting, trimmed]);
+  }, [canSubmit, image, onSuccess, reset, trimmed]);
 
   return useMemo(
     () => ({

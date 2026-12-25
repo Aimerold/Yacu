@@ -13,6 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import AppHeader from '@/components/layout/AppHeader';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import NewsComposer from '@/features/news/components/NewsComposer';
+import NewsCommentsModal from '@/features/news/components/NewsCommentsModal';
 import NewsPostCard from '@/features/news/components/NewsPostCard';
 import { useCreatePost } from '@/features/news/hooks/useCreatePost';
 import { useNewsFeed } from '@/features/news/hooks/useNewsFeed';
@@ -35,6 +36,7 @@ export function NewsScreenContent(): React.JSX.Element {
     softRefresh,
     optimisticLike,
     removePost,
+    updateCommentCount,
   } = useNewsFeed();
 
   const composer = useCreatePost(
@@ -44,6 +46,11 @@ export function NewsScreenContent(): React.JSX.Element {
   );
 
   const [toast, setToast] = useState('');
+  const [activePostId, setActivePostId] = useState<string | null>(null);
+
+  const activePost = activePostId
+    ? posts.find((post) => post.id === activePostId) ?? null
+    : null;
 
   useFocusEffect(
     useCallback(() => {
@@ -66,7 +73,7 @@ export function NewsScreenContent(): React.JSX.Element {
     try {
       await optimisticLike(postId);
     } catch {
-      setToast("Impossible de mettre à jour le J\u0026apos;aime. Réessaie.");
+      // L'erreur est affichée au niveau de la carte.
     }
   }
 
@@ -74,7 +81,7 @@ export function NewsScreenContent(): React.JSX.Element {
     try {
       await removePost(postId);
     } catch {
-      setToast('Impossible de supprimer la publication. Réessaie.');
+      // L'erreur est affichée au niveau de la carte.
     }
   }
 
@@ -82,6 +89,16 @@ export function NewsScreenContent(): React.JSX.Element {
     void composer
       .pickImage(source, (message) => setToast(message))
       .catch(() => undefined);
+  }
+
+  function handleOpenComments(postId: string) {
+    setActivePostId(postId);
+  }
+
+  function handleCountChange(delta: number) {
+    if (activePostId) {
+      updateCommentCount(activePostId, delta);
+    }
   }
 
   return (
@@ -170,11 +187,21 @@ export function NewsScreenContent(): React.JSX.Element {
               onDelete={async () => {
                 await handleDelete(item.id);
               }}
+              onOpenComments={() => handleOpenComments(item.id)}
               disabled={composer.submitting}
             />
           )}
         />
       )}
+
+      <NewsCommentsModal
+        postId={activePostId ?? undefined}
+        postAuthorId={activePost?.authorId}
+        myId={myId}
+        visible={activePostId !== null}
+        onClose={() => setActivePostId(null)}
+        onCountChange={handleCountChange}
+      />
 
       {!!toast && (
         <View style={styles.toast} pointerEvents="none">

@@ -333,6 +333,17 @@ describe('news.service', () => {
 
       await expect(addComment('post-1', 'x')).rejects.toThrow('Contenu invalide.');
     });
+
+    it('lance un message dédié pour rate_limited', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'rate_limited' },
+      });
+
+      await expect(addComment('post-1', 'x')).rejects.toThrow(
+        'Tu as commenté trop de fois. Réessaie dans un moment.'
+      );
+    });
   });
 
   describe('deleteComment', () => {

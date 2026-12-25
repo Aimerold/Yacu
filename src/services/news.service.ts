@@ -262,6 +262,12 @@ export async function addComment(
   });
 
   if (error) {
+    const rawMessage = error.message ?? '';
+
+    if (typeof rawMessage === 'string' && rawMessage.includes('rate_limited')) {
+      throw new Error('Tu as commenté trop de fois. Réessaie dans un moment.');
+    }
+
     throw new Error(getNewsErrorMessage(error));
   }
 

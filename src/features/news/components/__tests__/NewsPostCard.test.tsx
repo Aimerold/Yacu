@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import NewsPostCard from '@/features/news/components/NewsPostCard';
 import type { FeedPost } from '@/services/news.service';
 
@@ -101,5 +102,82 @@ describe('NewsPostCard image display', () => {
 
     expect(queryByLabelText('Photo de la publication')).toBeNull();
     expect(getByText('Image indisponible')).toBeTruthy();
+  });
+});
+
+describe('NewsPostCard interaction', () => {
+  it('ouvre les commentaires quand on appuie sur le compteur', async () => {
+    const onOpenComments = jest.fn();
+    const post = makePost({ commentCount: 5 });
+
+    const { getByLabelText } = await render(
+      <NewsPostCard
+        post={post}
+        myId={null}
+        onLike={jest.fn()}
+        onDelete={jest.fn()}
+        onOpenComments={onOpenComments}
+      />
+    );
+
+    await fireEvent.press(getByLabelText('Ouvrir les commentaires'));
+
+    expect(onOpenComments).toHaveBeenCalledTimes(1);
+  });
+
+  it('affiche le message d erreur si le J aime echoue', async () => {
+    jest.useFakeTimers();
+    const onLike = jest.fn().mockRejectedValue(new Error("Impossible de mettre à jour le J'aime. Réessaie."));
+    const post = makePost();
+
+    const { getByLabelText, getByText } = await render(
+      <NewsPostCard
+        post={post}
+        myId={null}
+        onLike={onLike}
+        onDelete={jest.fn()}
+      />
+    );
+
+    await fireEvent.press(getByLabelText("J'aime"));
+
+    await waitFor(() => {
+      expect(getByText("Impossible de mettre à jour le J'aime. Réessaie.")).toBeTruthy();
+    });
+
+    jest.useRealTimers();
+  });
+
+  it('affiche le message d erreur si la suppression echoue', async () => {
+    jest.useFakeTimers();
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const onDelete = jest.fn().mockRejectedValue(new Error('Impossible de supprimer la publication. Réessaie.'));
+    const post = makePost({ authorId: 'user-me' });
+
+    const { getByLabelText, getByText } = await render(
+      <NewsPostCard
+        post={post}
+        myId="user-me"
+        onLike={jest.fn()}
+        onDelete={onDelete}
+      />
+    );
+
+    await fireEvent.press(getByLabelText('Supprimer'));
+
+    const buttons = alertSpy.mock.calls[0]?.[2] ?? [];
+    const confirm = buttons.find((button) => button.text === 'Supprimer');
+    expect(confirm).toBeDefined();
+
+    await act(async () => {
+      confirm?.onPress?.();
+    });
+
+    await waitFor(() => {
+      expect(getByText('Impossible de supprimer la publication. Réessaie.')).toBeTruthy();
+    });
+
+    alertSpy.mockRestore();
+    jest.useRealTimers();
   });
 });

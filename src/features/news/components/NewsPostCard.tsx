@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,7 @@ type Props = {
   myId: string | null;
   onLike: () => Promise<void>;
   onDelete: () => Promise<void>;
+  onOpenComments?: () => void;
   disabled?: boolean;
 };
 
@@ -36,12 +37,14 @@ export default function NewsPostCard({
   myId,
   onLike,
   onDelete,
+  onOpenComments,
   disabled = false,
 }: Props) {
   const [reportVisible, setReportVisible] = useState(false);
   const [reportReason, setReportReason] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const [notice, setNotice] = useState('');
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isMine = post.authorId === myId;
   const displayName = post.authorDisplayName || post.authorUsername;
@@ -57,7 +60,14 @@ export default function NewsPostCard({
           {
             text: 'Supprimer',
             style: 'destructive',
-            onPress: () => void onDelete().catch(() => undefined),
+            onPress: () =>
+              void onDelete().catch((error: unknown) => {
+                const message =
+                  error instanceof Error
+                    ? error.message
+                    : 'Impossible de supprimer la publication. Réessaie.';
+                showNotice(message);
+              }),
           },
         ]
       );
@@ -74,12 +84,41 @@ export default function NewsPostCard({
       await reportPost(post.id, reportReason);
       setReportVisible(false);
       setReportReason(null);
-      setNotice('Signalement envoyé.');
+      showNotice('Signalement envoyé.');
     } catch {
-      setNotice('Impossible d\'envoyer le signalement. Réessaie.');
+      showNotice('Impossible d\'envoyer le signalement. Réessaie.');
     } finally {
       setReporting(false);
     }
+  }
+
+  function clearNoticeTimer() {
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+  }
+
+  function showNotice(message: string) {
+    clearNoticeTimer();
+    setNotice(message);
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice((current) => (current === message ? '' : current));
+    }, 3500);
+  }
+
+  useEffect(() => {
+    return () => clearNoticeTimer();
+  }, []);
+
+  function handleLikePress() {
+    void onLike().catch((error: unknown) => {
+      showNotice(
+        error instanceof Error
+          ? error.message
+          : "Impossible de mettre à jour le J'aime. Réessaie."
+      );
+    });
   }
 
   return (
@@ -116,7 +155,7 @@ export default function NewsPostCard({
         <View style={styles.actions}>
           <Pressable
             style={styles.likeButton}
-            onPress={() => void onLike()}
+            onPress={handleLikePress}
             disabled={disabled}
             accessibilityLabel={liked ? "Je n'aime plus" : "J'aime"}
           >
@@ -130,10 +169,15 @@ export default function NewsPostCard({
             </Text>
           </Pressable>
 
-          <View style={styles.commentButton}>
+          <Pressable
+            style={styles.commentButton}
+            onPress={() => onOpenComments?.()}
+            disabled={disabled}
+            accessibilityLabel="Ouvrir les commentaires"
+          >
             <Ionicons name="chatbubble-outline" size={18} color={colors.textMuted} />
             <Text style={styles.commentCount}>{post.commentCount}</Text>
-          </View>
+          </Pressable>
         </View>
 
         {!!notice && <Text style={styles.notice}>{notice}</Text>}
