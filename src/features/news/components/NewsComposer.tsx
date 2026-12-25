@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useMemo } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -39,6 +40,17 @@ export default function NewsComposer({
   const canSubmit = (trimmed.length > 0 || image !== null) && !submitting;
   const remaining = MAX_LENGTH - content.length;
   const approachingLimit = remaining <= 200 && remaining >= 0;
+
+  const previewSize = useMemo(() => {
+    if (!image) return null;
+    const maxHeight = 120;
+    const maxWidth = 160;
+    const aspect = image.width / image.height;
+    if (aspect > maxWidth / maxHeight) {
+      return { width: maxWidth, height: maxWidth / aspect };
+    }
+    return { width: maxHeight * aspect, height: maxHeight };
+  }, [image]);
 
   return (
     <View style={styles.container} testID="news-composer">
@@ -103,7 +115,12 @@ export default function NewsComposer({
 
       {image && (
         <View style={styles.previewRow}>
-          <Image source={{ uri: image.uri }} style={styles.previewImage} />
+          <Image
+            source={{ uri: image.uri }}
+            style={[styles.previewImage, previewSize ?? styles.previewFallback]}
+            resizeMode="contain"
+            accessibilityLabel="Aperçu de la photo"
+          />
           <Pressable
             style={styles.removeButton}
             onPress={onRemoveImage}
@@ -188,10 +205,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   previewImage: {
-    width: 64,
-    height: 64,
     borderRadius: 10,
     backgroundColor: colors.border,
+  },
+  previewFallback: {
+    width: 64,
+    height: 64,
   },
   removeButton: {
     padding: 4,

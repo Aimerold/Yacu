@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -41,7 +41,6 @@ export default function NewsPostCard({
   const [reportVisible, setReportVisible] = useState(false);
   const [reportReason, setReportReason] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
   const [notice, setNotice] = useState('');
 
   const isMine = post.authorId === myId;
@@ -112,20 +111,7 @@ export default function NewsPostCard({
           <Text style={styles.content}>{post.content}</Text>
         )}
 
-        {post.imageUrl && !imageFailed && (
-          <Image
-            source={{ uri: post.imageUrl }}
-            style={styles.image}
-            resizeMode="cover"
-            onError={() => setImageFailed(true)}
-          />
-        )}
-
-        {post.imageUrl && imageFailed && (
-          <View style={styles.imagePlaceholder}>
-            <Text style={styles.imagePlaceholderText}>Image indisponible</Text>
-          </View>
-        )}
+        {post.imageUrl && <PostImage key={post.imageUrl} uri={post.imageUrl} />}
 
         <View style={styles.actions}>
           <Pressable
@@ -221,6 +207,56 @@ export default function NewsPostCard({
   );
 }
 
+type PostImageProps = {
+  uri: string;
+};
+
+function PostImage({ uri }: PostImageProps) {
+  const [dims, setDims] = useState<{ width: number; height: number } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  const height = useMemo(() => {
+    if (!loaded || !dims || containerWidth === 0) return null;
+    const ratio = dims.height / dims.width;
+    return Math.min(containerWidth * ratio, 480);
+  }, [dims, loaded, containerWidth]);
+
+  if (failed) {
+    return (
+      <View style={styles.imagePlaceholder}>
+        <Text style={styles.imagePlaceholderText}>Image indisponible</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={styles.imageContainer}
+      onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
+    >
+      <Image
+        source={{ uri }}
+        style={[
+          styles.image,
+          height == null ? styles.imageLoading : { height },
+        ]}
+        resizeMode="contain"
+        onLoad={(e) => {
+          setDims({
+            width: e.nativeEvent.source.width,
+            height: e.nativeEvent.source.height,
+          });
+          setLoaded(true);
+        }}
+        onError={() => setFailed(true)}
+        accessibilityLabel="Photo de la publication"
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
@@ -257,16 +293,21 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 10,
   },
+  imageContainer: {
+    width: '100%',
+    marginBottom: 10,
+  },
   image: {
     width: '100%',
-    aspectRatio: 4 / 3,
     borderRadius: 12,
     backgroundColor: colors.border,
-    marginBottom: 10,
+  },
+  imageLoading: {
+    aspectRatio: 1,
   },
   imagePlaceholder: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    aspectRatio: 1,
     borderRadius: 12,
     backgroundColor: colors.border,
     alignItems: 'center',
