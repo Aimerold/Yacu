@@ -47,7 +47,7 @@ export default function VerifyEmailScreen() {
     const cleanCode = code.trim();
 
     if (!/^\d{6,10}$/.test(cleanCode)) {
-      setError('Saisis le code reçu par e-mail (chiffres uniquement).');
+      setError('Enter the code received by email (numbers only).');
       return;
     }
 
@@ -60,7 +60,7 @@ export default function VerifyEmailScreen() {
       router.replace('/');
     } catch (e) {
       setError(
-        e instanceof AccountError ? e.message : 'Impossible de confirmer ton e-mail.'
+        e instanceof AccountError ? e.message : 'Unable to verify your email.'
       );
     } finally {
       setLoading(false);
@@ -77,10 +77,10 @@ export default function VerifyEmailScreen() {
     try {
       await resendSignupCode(email);
       setCooldown(RESEND_DELAY_SECONDS);
-      setInfo('Un nouveau code vient d’être envoyé.');
+      setInfo('A new code was sent.');
     } catch (e) {
       setError(
-        e instanceof AccountError ? e.message : "Impossible d'envoyer le code."
+        e instanceof AccountError ? e.message : 'Unable to send the code.'
       );
     } finally {
       setResending(false);
@@ -91,12 +91,12 @@ export default function VerifyEmailScreen() {
     return (
       <View style={styles.flex}>
         <View style={styles.content}>
-          <Text style={styles.title}>Adresse manquante</Text>
+          <Text style={styles.title}>Email missing</Text>
           <Text style={styles.subtitle}>
-            Reviens à l’écran de connexion et recommence.
+            Return to the sign-in screen and try again.
           </Text>
           <Pressable style={styles.button} onPress={() => router.back()}>
-            <Text style={styles.buttonText}>Retour</Text>
+            <Text style={styles.buttonText}>Back</Text>
           </Pressable>
         </View>
       </View>
@@ -114,16 +114,16 @@ export default function VerifyEmailScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Retour à la connexion</Text>
+          <Text style={styles.back}>← Back to sign in</Text>
         </Pressable>
 
-        <Text style={styles.title}>Confirme ton e-mail</Text>
+        <Text style={styles.title}>Verify your email</Text>
         <Text style={styles.subtitle}>
-          Nous avons envoyé un code à {email}. Saisis-le ci-dessous pour activer
-          ton compte.
+          We sent a code to {email}. Enter it below to activate
+          your account.
         </Text>
 
-        <Text style={styles.label}>Code de confirmation</Text>
+        <Text style={styles.label}>Confirmation code</Text>
         <TextInput
           style={styles.input}
           value={code}
@@ -147,7 +147,7 @@ export default function VerifyEmailScreen() {
           {loading ? (
             <ActivityIndicator color="#081426" />
           ) : (
-            <Text style={styles.buttonText}>Confirmer</Text>
+            <Text style={styles.buttonText}>Confirm</Text>
           )}
         </Pressable>
 
@@ -163,8 +163,8 @@ export default function VerifyEmailScreen() {
             ]}
           >
             {cooldown > 0
-              ? `Renvoyer le code dans ${cooldown} s`
-              : 'Renvoyer le code'}
+              ? `Resend code in ${cooldown} s`
+              : 'Resend code'}
           </Text>
         </Pressable>
       </ScrollView>

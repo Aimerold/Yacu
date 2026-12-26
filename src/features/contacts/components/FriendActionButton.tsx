@@ -45,7 +45,7 @@ export default function FriendActionButton({
       setError(
         caught instanceof Error
           ? caught.message
-          : 'Impossible d’effectuer cette action. Réessaie.'
+          : 'Unable to complete this action. Try again.'
       );
     } finally {
       setBusy(false);
@@ -58,7 +58,7 @@ export default function FriendActionButton({
     const requestId = relation.requestId;
 
     if (!requestId) {
-      setError('Cette demande n’existe plus.');
+      setError('This request no longer exists.');
       return;
     }
 
@@ -79,7 +79,7 @@ export default function FriendActionButton({
             onPress={() => withRequestId((id) => onRespond(id, true))}
             disabled={isDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Accepter la demande d’amitié"
+            accessibilityLabel="Accept friend request"
           >
             {busy ? (
               <ActivityIndicator
@@ -87,7 +87,7 @@ export default function FriendActionButton({
                 color={colors.onAccent}
               />
             ) : (
-              <Text style={styles.primaryText}>Accepter</Text>
+              <Text style={styles.primaryText}>Accept</Text>
             )}
           </Pressable>
 
@@ -101,9 +101,9 @@ export default function FriendActionButton({
             onPress={() => withRequestId((id) => onRespond(id, false))}
             disabled={isDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Refuser la demande d’amitié"
+            accessibilityLabel="Decline friend request"
           >
-            <Text style={styles.secondaryText}>Refuser</Text>
+            <Text style={styles.secondaryText}>Decline</Text>
           </Pressable>
         </View>
 
@@ -115,7 +115,7 @@ export default function FriendActionButton({
   if (relation.state === 'friends' && confirmRemove) {
     return (
       <View style={styles.confirmBox}>
-        <Text style={styles.confirmText}>Retirer cet ami ?</Text>
+        <Text style={styles.confirmText}>Remove this friend?</Text>
 
         <View style={styles.actions}>
           <Pressable
@@ -129,7 +129,7 @@ export default function FriendActionButton({
             disabled={isDisabled}
             accessibilityRole="button"
           >
-            <Text style={styles.secondaryText}>Annuler</Text>
+            <Text style={styles.secondaryText}>Cancel</Text>
           </Pressable>
 
           <Pressable
@@ -149,7 +149,7 @@ export default function FriendActionButton({
                 color={colors.onAccent}
               />
             ) : (
-              <Text style={styles.primaryText}>Retirer</Text>
+              <Text style={styles.primaryText}>Remove</Text>
             )}
           </Pressable>
         </View>
@@ -161,10 +161,10 @@ export default function FriendActionButton({
 
   const label =
     relation.state === 'none'
-      ? 'Ajouter'
+      ? 'Add friend'
       : relation.state === 'request_sent'
-        ? 'Demande envoyée'
-        : 'Amis';
+        ? 'Request sent'
+        : 'Friends';
 
   return (
     <View style={styles.wrapper}>
@@ -190,10 +190,10 @@ export default function FriendActionButton({
         accessibilityRole="button"
         accessibilityLabel={
           relation.state === 'none'
-            ? 'Envoyer une demande d’amitié'
+            ? 'Send friend request'
             : relation.state === 'request_sent'
-              ? 'Annuler la demande d’amitié'
-              : 'Gérer cette amitié'
+              ? 'Cancel friend request'
+              : 'Manage friendship'
         }
       >
         {busy ? (

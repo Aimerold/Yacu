@@ -21,7 +21,7 @@ describe('IncomingCallUI', () => {
     );
 
     expect(getByText('Alice')).toBeTruthy();
-    expect(getByText('Appel audio entrant')).toBeTruthy();
+    expect(getByText('Incoming voice call')).toBeTruthy();
     expect(getByTestId('accept-button')).toBeTruthy();
     expect(getByTestId('decline-button')).toBeTruthy();
   });
@@ -41,7 +41,7 @@ describe('IncomingCallUI', () => {
     expect(size).toBeGreaterThan(96);
   });
 
-  it('affiche les libelles Refuser et Accepter', async () => {
+  it('affiche les libelles Decline et Accept', async () => {
     const { getByText } = await render(
       <IncomingCallUI
         callerName="Alice"
@@ -51,8 +51,8 @@ describe('IncomingCallUI', () => {
       />
     );
 
-    expect(getByText('Refuser')).toBeTruthy();
-    expect(getByText('Accepter')).toBeTruthy();
+    expect(getByText('Decline')).toBeTruthy();
+    expect(getByText('Accept')).toBeTruthy();
   });
 
   it('appelle onAccept quand on tape le bouton vert', async () => {
@@ -117,10 +117,10 @@ describe('IncomingCallUI', () => {
         callerAvatar={null}
         onAccept={jest.fn()}
         onDecline={jest.fn()}
-        error="Appel indisponible"
+        error="Call unavailable"
       />
     );
 
-    expect(getByText('Appel indisponible')).toBeTruthy();
+    expect(getByText('Call unavailable')).toBeTruthy();
   });
 });

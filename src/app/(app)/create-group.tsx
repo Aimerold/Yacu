@@ -53,8 +53,8 @@ export default function CreateGroupScreen() {
 
       setFriends(formattedFriends);
     } catch (e) {
-      console.error('[Yacu CreateGroup] Erreur chargement amis :', e);
-      setError("Impossible de récupérer ta liste d'amis.");
+      console.error('[Yacu CreateGroup] Friend loading error:', e);
+      setError('Unable to retrieve your friends list.');
     } finally {
       setLoadingFriends(false);
     }
@@ -89,12 +89,12 @@ export default function CreateGroupScreen() {
     const name = groupName.trim();
 
     if (name.length < 2) {
-      setError('Le nom du groupe doit contenir au moins 2 caractères.');
+      setError('The group name must contain at least 2 characters.');
       return;
     }
 
     if (selectedIds.length === 0) {
-      setError('Sélectionne au moins un ami pour créer ton groupe.');
+      setError('Select at least one friend to create your group.');
       return;
     }
 
@@ -114,10 +114,10 @@ export default function CreateGroupScreen() {
       const message =
         e instanceof Error
           ? e.message
-          : 'Impossible de créer le groupe.';
+          : 'Unable to create the group.';
 
       setError(message);
-      Alert.alert('Erreur', message);
+      Alert.alert('Error', message);
     } finally {
       setCreating(false);
     }
@@ -144,8 +144,8 @@ export default function CreateGroupScreen() {
         onPress={() => toggleFriend(item.id)}
         accessibilityLabel={
           selected
-            ? `Retirer ${name} du groupe`
-            : `Ajouter ${name} au groupe`
+            ? `Remove ${name} from the group`
+            : `Add ${name} to the group`
         }
       >
         {item.avatar_url ? (
@@ -194,12 +194,12 @@ export default function CreateGroupScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>Nouveau groupe</Text>
+          <Text style={styles.title}>New group</Text>
 
-          <Text style={styles.label}>Nom du groupe</Text>
+          <Text style={styles.label}>Group name</Text>
           <TextInput
             style={styles.input}
-            placeholder="Exemple : Mes amis"
+            placeholder="Example: My friends"
             placeholderTextColor={colors.textMuted}
             value={groupName}
             onChangeText={setGroupName}
@@ -207,9 +207,9 @@ export default function CreateGroupScreen() {
           />
 
           <View style={styles.sectionHeader}>
-            <Text style={styles.label}>Ajouter des membres</Text>
+            <Text style={styles.label}>Add members</Text>
             <Text style={styles.selectedCount}>
-              {selectedIds.length} sélectionné(s)
+              {selectedIds.length} selected
             </Text>
           </View>
 
@@ -217,7 +217,7 @@ export default function CreateGroupScreen() {
             <Ionicons name="search" size={18} color={colors.textMuted} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Rechercher un ami..."
+              placeholder="Search for a friend..."
               placeholderTextColor={colors.textMuted}
               value={search}
               onChangeText={setSearch}
@@ -232,19 +232,19 @@ export default function CreateGroupScreen() {
           {loadingFriends ? (
             <View style={styles.center}>
               <ActivityIndicator color={colors.accent} size="large" />
-              <Text style={styles.loadingText}>Chargement des amis...</Text>
+              <Text style={styles.loadingText}>Loading friends...</Text>
             </View>
           ) : friends.length === 0 ? (
             <View style={styles.center}>
-              <Text style={styles.emptyTitle}>Aucun ami disponible</Text>
+              <Text style={styles.emptyTitle}>No friends available</Text>
               <Text style={styles.emptyText}>
-                Ajoute des amis avant de créer un groupe.
+                Add friends before creating a group.
               </Text>
             </View>
           ) : filteredFriends.length === 0 ? (
             <View style={styles.center}>
               <Text style={styles.emptyText}>
-                Aucun résultat pour cette recherche.
+                No results for this search.
               </Text>
             </View>
           ) : (
@@ -267,13 +267,13 @@ export default function CreateGroupScreen() {
             ]}
             onPress={handleCreateGroup}
             disabled={creating || loadingFriends}
-            accessibilityLabel="Créer le groupe"
+            accessibilityLabel="Create group"
           >
             {creating ? (
               <ActivityIndicator color={colors.onAccent} />
             ) : (
               <Text style={styles.createButtonText}>
-                Créer le groupe ({selectedIds.length + 1})
+                Create group ({selectedIds.length + 1})
               </Text>
             )}
           </Pressable>

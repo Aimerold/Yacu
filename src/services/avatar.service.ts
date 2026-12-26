@@ -46,15 +46,15 @@ async function prepareAvatar(
       base64: true,
     });
   } catch {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   if (!result.base64) {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   if (Math.floor((result.base64.length * 3) / 4) > AVATAR_MAX_BYTES) {
-    throw new MediaError('Photo trop volumineuse.');
+    throw new MediaError('Photo is too large.');
   }
 
   return { uri: result.uri, base64: result.base64 };
@@ -69,7 +69,7 @@ export async function pickAvatar(
 
     if (!permission.granted) {
       throw new MediaError(
-        "Autorise l'accès à la caméra dans les réglages de ton téléphone."
+        'Allow camera access in your phone settings.'
       );
     }
   }
@@ -142,7 +142,7 @@ export async function setAvatar(prepared: PreparedAvatar): Promise<string> {
     });
 
   if (uploadError) {
-    throw new MediaError("Impossible d'envoyer la photo. Réessaie.");
+    throw new MediaError('Unable to upload the photo. Try again.');
   }
 
   const url = supabase.storage.from(AVATARS_BUCKET).getPublicUrl(path).data
@@ -156,7 +156,7 @@ export async function setAvatar(prepared: PreparedAvatar): Promise<string> {
   if (updateError) {
     // Le profil n'a pas changé : on retire le fichier qu'on vient d'envoyer.
     await removeStoredAvatar(url);
-    throw new MediaError("Impossible d'enregistrer la photo. Réessaie.");
+    throw new MediaError('Unable to save the photo. Try again.');
   }
 
   await removeStoredAvatar(previousUrl);
@@ -177,7 +177,7 @@ export async function removeAvatar(): Promise<void> {
     .eq('id', userId);
 
   if (error) {
-    throw new MediaError('Impossible de supprimer la photo. Réessaie.');
+    throw new MediaError('Unable to delete the photo. Try again.');
   }
 
   await removeStoredAvatar(previousUrl);

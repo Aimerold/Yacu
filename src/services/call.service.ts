@@ -43,7 +43,7 @@ async function getCurrentUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
 
   if (error || !data.session) {
-    throw new Error('Session invalide. Reconnecte-toi.');
+    throw new Error('Session expired. Sign in again.');
   }
 
   return data.session.user.id;
@@ -62,15 +62,15 @@ async function startPrivateCall(
 
   if (error) {
     if (error.message.includes('call_already_ringing')) {
-      throw new Error('Un appel est déjà en cours dans cette conversation.');
+      throw new Error('A call is already in progress in this conversation.');
     }
 
     if (error.message.includes('user_already_in_call')) {
-      throw new Error('Un appel est déjà en cours.');
+      throw new Error('A call is already in progress.');
     }
 
     if (error.message.includes('invalid_call_mode')) {
-      throw new Error("Mode d'appel invalide.");
+      throw new Error('Invalid call mode.');
     }
 
     throw new Error(error.message);
@@ -109,15 +109,15 @@ export async function startGroupCall(
 
   if (error) {
     if (error.message.includes('call_already_ringing')) {
-      throw new Error('Un appel est déjà en cours dans cette conversation.');
+      throw new Error('A call is already in progress in this conversation.');
     }
 
     if (error.message.includes('user_already_in_call')) {
-      throw new Error('Un appel est déjà en cours.');
+      throw new Error('A call is already in progress.');
     }
 
     if (error.message.includes('invalid_call_mode')) {
-      throw new Error("Mode d'appel invalide.");
+      throw new Error('Invalid call mode.');
     }
 
     throw new Error(error.message);
@@ -293,7 +293,7 @@ export async function getGroupCallParticipants(
       rawProfile?.full_name ||
       rawProfile?.display_name ||
       rawProfile?.username ||
-      'Utilisateur';
+      'User';
 
     return {
       userId: row.user_id,
@@ -375,12 +375,12 @@ export async function getGroupCallInvitationInfo(
     caller?.full_name ||
     caller?.display_name ||
     caller?.username ||
-    'Appelant';
+    'Caller';
 
   return {
     callerName,
     callerAvatar: caller?.avatar_url ?? null,
-    groupName: conversation?.name || 'Groupe',
+    groupName: conversation?.name || 'Group',
     mode: (typedData.mode as CallMode) ?? 'audio',
   };
 }
@@ -424,7 +424,7 @@ export async function getCallWithParticipant(callId: string) {
   const currentUserId = sessionData.session?.user.id;
 
   if (!currentUserId) {
-    throw new Error('Utilisateur non connecté.');
+    throw new Error('Not signed in.');
   }
 
   const { data, error } = await supabase
@@ -464,7 +464,7 @@ export async function getCallWithParticipant(callId: string) {
   if (error) throw new Error(error.message);
 
   if (!data) {
-    throw new Error('Appel introuvable.');
+    throw new Error('Call not found.');
   }
 
   const isCaller = data.caller_id === currentUserId;
@@ -476,14 +476,14 @@ export async function getCallWithParticipant(callId: string) {
     : participantData;
 
   if (!participant) {
-    throw new Error('Correspondant introuvable.');
+    throw new Error('Contact not found.');
   }
 
   const displayName =
     participant.full_name ||
     participant.display_name ||
     participant.username ||
-    'Utilisateur';
+    'User';
 
   return {
     call: data as unknown as Call,
@@ -549,7 +549,7 @@ export async function getCallHistory() {
       participant?.full_name ||
       participant?.display_name ||
       participant?.username ||
-      'Utilisateur';
+      'User';
 
     return {
       id: item.id,

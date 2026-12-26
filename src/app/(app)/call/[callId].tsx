@@ -45,7 +45,7 @@ function PrivateCallScreen() {
 
   const [isCaller, setIsCaller] = useState<boolean | null>(null);
   const [isVideoCall, setIsVideoCall] = useState(false);
-  const [participantName, setParticipantName] = useState('Appel');
+  const [participantName, setParticipantName] = useState('Call');
   const [participantAvatar, setParticipantAvatar] = useState<string | null>(null);
   const [initialStatus, setInitialStatus] = useState<string | null>(null);
 
@@ -169,7 +169,7 @@ function PrivateCallScreen() {
         const caller = call.caller_id === currentUserId;
         setIsCaller(caller);
         setIsVideoCall(call.mode === 'video');
-        setParticipantName(participant.fullName || 'Appel');
+        setParticipantName(participant.fullName || 'Call');
         setParticipantAvatar(participant.avatarUrl);
         setInitialStatus(call.status);
 
@@ -178,7 +178,7 @@ function PrivateCallScreen() {
         }
       } catch {
         if (active) {
-          setError('Impossible de charger l\'appel.');
+          setError('Unable to load the call.');
         }
       } finally {
         if (active) setLoading(false);
@@ -247,7 +247,7 @@ function PrivateCallScreen() {
           setError(
             e instanceof Error
               ? e.message
-              : "Impossible d'accepter l'appel."
+              : 'Unable to accept the call.'
           );
         }
       }
@@ -279,7 +279,7 @@ function PrivateCallScreen() {
         setError(
           e instanceof Error
             ? e.message
-            : "Impossible de refuser l'appel."
+            : 'Unable to decline the call.'
         );
       }
     }
@@ -327,7 +327,7 @@ function PrivateCallScreen() {
         setError(
           e instanceof Error
             ? e.message
-            : "Impossible de terminer l'appel."
+            : 'Unable to end the call.'
         );
       }
     } finally {
@@ -347,22 +347,22 @@ function PrivateCallScreen() {
 
   const statusText = useMemo(() => {
     if (livekitConnecting || loading) {
-      return isVideoCall ? "Connexion à l'appel vidéo…" : "Connexion à l'appel…";
+      return isVideoCall ? 'Connecting to video call…' : 'Connecting to call…';
     }
     if (error || livekitError) return error || livekitError;
-    if (livekitReconnecting) return 'Reconnexion…';
+    if (livekitReconnecting) return 'Reconnecting…';
     if (hasAcceptedEffective) {
       const minutes = Math.floor(callDuration / 60);
       const seconds = callDuration % 60;
       const duration = `${minutes}:${seconds.toString().padStart(2, '0')}`;
-      return isVideoCall ? `Appel vidéo • ${duration}` : `Appel en cours • ${duration}`;
+      return isVideoCall ? `Video call • ${duration}` : `Call in progress • ${duration}`;
     }
     if (isCaller) {
       return isVideoCall
-        ? 'Appel vidéo en attente de réponse…'
-        : 'Appel en attente de réponse…';
+        ? 'Video call waiting for an answer…'
+        : 'Call waiting for an answer…';
     }
-    return isVideoCall ? 'Appel vidéo entrant…' : 'Appel entrant…';
+    return isVideoCall ? 'Incoming video call…' : 'Incoming call…';
   }, [
     livekitConnecting,
     livekitReconnecting,
@@ -429,7 +429,7 @@ function PrivateCallScreen() {
         <IncomingCallUI
           callerName={participantName}
           callerAvatar={participantAvatar}
-          subtitle={isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant'}
+          subtitle={isVideoCall ? 'Incoming video call' : 'Incoming voice call'}
           onAccept={() => acceptCall(true)}
           onAcceptWithCameraOff={isVideoCall ? () => acceptCall(false) : undefined}
           onDecline={declineCall}

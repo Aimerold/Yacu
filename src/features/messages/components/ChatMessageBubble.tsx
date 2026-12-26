@@ -14,6 +14,9 @@ import CallLogMessage from '@/features/messages/components/CallLogMessage';
 import FileMessage from '@/features/messages/components/FileMessage';
 import ImageMessage from '@/features/messages/components/ImageMessage';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
+import MessageTranslation from '@/features/messages/components/MessageTranslation';
+import type { TranslationState } from '@/features/messages/utils/translation.utils';
+import { isTranslationLanguage } from '@/services/translation.service';
 import type { ChatMessage } from '@/features/messages/types/chat-message';
 import {
     canActOnMessage,
@@ -39,6 +42,11 @@ type Props = {
   onReply?: (message: ChatMessage) => void;
   onOpenImage: (target: ViewerTarget) => void;
   onRetry: (message: ChatMessage) => void;
+  translation?: TranslationState | null;
+  targetLanguage?: string | null;
+  onTranslate?: () => void;
+  onToggleTranslation?: () => void;
+  onRetryTranslation?: () => void;
 };
 
 export default function ChatMessageBubble({
@@ -51,6 +59,11 @@ export default function ChatMessageBubble({
   onReply,
   onOpenImage,
   onRetry,
+  translation,
+  targetLanguage,
+  onTranslate,
+  onToggleTranslation,
+  onRetryTranslation,
 }: Props) {
   const mine = message.sender_id === myId;
   const isImage = message.type === 'image';
@@ -105,13 +118,13 @@ export default function ChatMessageBubble({
             numberOfLines={2}
           >
             {repliedMessage.deleted
-              ? 'Message supprimé'
+              ? 'Message deleted'
               : repliedMessage.type === 'image'
                 ? '📷 Photo'
                 : repliedMessage.type === 'file'
-                  ? '📎 Fichier'
+                  ? '📎 File'
                   : repliedMessage.type === 'audio'
-                    ? '🎙️ Message vocal'
+                    ? '🎙️ Voice message'
                     : repliedMessage.content}
           </Text>
         </View>
@@ -149,7 +162,7 @@ export default function ChatMessageBubble({
             onPress={openActions}
             hitSlop={8}
             style={styles.menuButton}
-            accessibilityLabel="Actions du message"
+            accessibilityLabel="Message actions"
           >
             <Ionicons
               name="ellipsis-horizontal"
@@ -201,7 +214,7 @@ export default function ChatMessageBubble({
                     : styles.tombstoneTheirs,
                 ]}
               >
-                Message supprimé
+                Message deleted
               </Text>
             </View>
           ) : isFile ? (
@@ -254,10 +267,10 @@ export default function ChatMessageBubble({
                   : styles.metaTheirsText
               }
             >
-              {message.edited_at && !deleted && !isFile ? 'modifié · ' : ''}
+              {message.edited_at && !deleted && !isFile ? 'edited · ' : ''}
               {formatMessageTime(message.created_at)}
               {mine && message.status === 'pending'
-                ? ' · Envoi…'
+                ? ' · Sending…'
                 : ''}
             </Text>
 
@@ -273,6 +286,17 @@ export default function ChatMessageBubble({
               />
             )}
           </View>
+
+          {!deleted && message.type === 'text' && translation && targetLanguage && isTranslationLanguage(targetLanguage) && (
+            <MessageTranslation
+              state={translation}
+              mine={mine}
+              targetLanguage={targetLanguage}
+              onTranslate={onTranslate ?? (() => undefined)}
+              onToggleVisibility={onToggleTranslation ?? (() => undefined)}
+              onRetry={onRetryTranslation ?? (() => undefined)}
+            />
+          )}
         </Pressable>
       </View>
 
@@ -282,7 +306,7 @@ export default function ChatMessageBubble({
           hitSlop={8}
         >
           <Text style={styles.failed}>
-            Échec de l&apos;envoi · Réessayer
+            Failed to send · Try again
           </Text>
         </Pressable>
       )}

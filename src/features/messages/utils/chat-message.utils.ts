@@ -98,16 +98,16 @@ export function editErrorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : '';
 
   if (text.includes('edit_window_expired')) {
-    return `Le délai de modification (${EDIT_WINDOW_MINUTES} minutes) est dépassé.`;
+    return `The editing window (${EDIT_WINDOW_MINUTES} minutes) has expired.`;
   }
 
   if (text.includes('forbidden')) {
-    return 'Tu ne peux pas modifier ce message.';
+    return "You can't edit this message.";
   }
 
   if (text.includes('not_editable')) {
-    return 'Ce message ne peut plus être modifié.';
+    return 'This message can no longer be edited.';
   }
 
-  return 'Impossible de modifier le message. Réessaie.';
+  return 'Unable to edit the message. Try again.';
 }

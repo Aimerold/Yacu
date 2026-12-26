@@ -149,7 +149,7 @@ describe('news.service', () => {
         error: { message: 'post_not_found' },
       });
 
-      await expect(getFeed()).rejects.toThrow('Publication introuvable.');
+      await expect(getFeed()).rejects.toThrow('Post not found.');
     });
   });
 
@@ -198,10 +198,10 @@ describe('news.service', () => {
     it('transmet une visibilité restreinte à friends', async () => {
       mockRpc.mockResolvedValue({ data: 'post-friends', error: null });
 
-      const result = await createPost({ content: 'Amis', visibility: 'friends' });
+      const result = await createPost({ content: 'Friends', visibility: 'friends' });
 
       expect(mockRpc).toHaveBeenCalledWith('create_post', {
-        p_content: 'Amis',
+        p_content: 'Friends',
         p_image_path: null,
         p_visibility: 'friends',
       });
@@ -216,7 +216,7 @@ describe('news.service', () => {
 
       await expect(
         createPost({ content: 'Trop', image: preparedImage })
-      ).rejects.toThrow('Tu as publié trop de fois. Réessaie dans un moment.');
+      ).rejects.toThrow('You have posted too many times. Try again in a moment.');
 
       expect(mockRpc).toHaveBeenCalledTimes(1);
       expect(mockRemove).toHaveBeenCalledTimes(1);
@@ -232,7 +232,7 @@ describe('news.service', () => {
 
       await expect(
         createPost({ content: 'Trop', image: preparedImage })
-      ).rejects.toThrow('Tu as publié trop de fois. Réessaie dans un moment.');
+      ).rejects.toThrow('You have posted too many times. Try again in a moment.');
 
       expect(mockRemove).toHaveBeenCalledTimes(1);
     });
@@ -242,7 +242,7 @@ describe('news.service', () => {
 
       await expect(
         createPost({ content: 'Avec image', image: preparedImage })
-      ).rejects.toThrow('Impossible de publier la photo.');
+      ).rejects.toThrow('Unable to publish the photo.');
 
       expect(mockRpc).not.toHaveBeenCalled();
       expect(mockRemove).not.toHaveBeenCalled();
@@ -253,7 +253,7 @@ describe('news.service', () => {
 
       await expect(
         createPost({ content: 'Échec silencieux', image: preparedImage })
-      ).rejects.toThrow('Une erreur est survenue. Réessaie.');
+      ).rejects.toThrow('An error occurred. Try again.');
 
       expect(mockRpc).toHaveBeenCalledTimes(1);
       expect(mockRemove).toHaveBeenCalledTimes(1);
@@ -279,7 +279,7 @@ describe('news.service', () => {
       });
 
       await expect(deletePost('post-1')).rejects.toThrow(
-        "Tu n'as pas le droit de faire ça."
+        "You do not have permission to do that."
       );
     });
   });
@@ -311,7 +311,7 @@ describe('news.service', () => {
       });
 
       await expect(toggleReaction('post-1')).rejects.toThrow(
-        'Publication introuvable.'
+        'Post not found.'
       );
     });
   });
@@ -349,7 +349,7 @@ describe('news.service', () => {
         error: { message: 'invalid_content' },
       });
 
-      await expect(addComment('post-1', 'x')).rejects.toThrow('Contenu invalide.');
+      await expect(addComment('post-1', 'x')).rejects.toThrow('Invalid content.');
     });
 
     it('lance un message dédié pour rate_limited', async () => {
@@ -359,7 +359,7 @@ describe('news.service', () => {
       });
 
       await expect(addComment('post-1', 'x')).rejects.toThrow(
-        'Tu as commenté trop de fois. Réessaie dans un moment.'
+        'You have commented too many times. Try again in a moment.'
       );
     });
   });
@@ -382,7 +382,7 @@ describe('news.service', () => {
       });
 
       await expect(deleteComment('comment-1')).rejects.toThrow(
-        "Tu n'as pas le droit de faire ça."
+        "You do not have permission to do that."
       );
     });
   });
@@ -440,7 +440,7 @@ describe('news.service', () => {
       });
 
       await expect(getPostComments('post-1')).rejects.toThrow(
-        'Publication introuvable.'
+        'Post not found.'
       );
     });
   });
@@ -449,11 +449,11 @@ describe('news.service', () => {
     it('appelle report_post avec les bons paramètres', async () => {
       mockRpc.mockResolvedValue({ data: null, error: null });
 
-      await reportPost('post-1', 'Contenu inapproprié');
+      await reportPost('post-1', 'Inappropriate content');
 
       expect(mockRpc).toHaveBeenCalledWith('report_post', {
         p_post_id: 'post-1',
-        p_reason: 'Contenu inapproprié',
+        p_reason: 'Inappropriate content',
       });
     });
 
@@ -464,7 +464,7 @@ describe('news.service', () => {
       });
 
       await expect(reportPost('post-1', '')).rejects.toThrow(
-        'Motif de signalement invalide.'
+        'Invalid report reason.'
       );
     });
   });
@@ -487,19 +487,19 @@ describe('news.service', () => {
 
   describe('getNewsErrorMessage', () => {
     it.each([
-      ['not_authenticated', 'Connecte-toi pour publier ou interagir.'],
-      ['empty_post', 'Le post ne peut pas être vide.'],
-      ['content_too_long', 'Le contenu est trop long.'],
-      ['invalid_visibility', 'Visibilité invalide.'],
-      ['invalid_image_path', 'Image invalide.'],
-      ['post_not_found', 'Publication introuvable.'],
-      ['comment_not_found', 'Ce commentaire n\'est plus disponible.'],
-      ['forbidden', "Tu n'as pas le droit de faire ça."],
-      ['invalid_content', 'Contenu invalide.'],
-      ['invalid_reason', 'Motif de signalement invalide.'],
+      ['not_authenticated', 'Sign in to post or interact.'],
+      ['empty_post', 'The post cannot be empty.'],
+      ['content_too_long', 'The content is too long.'],
+      ['invalid_visibility', 'Invalid visibility.'],
+      ['invalid_image_path', 'Invalid image.'],
+      ['post_not_found', 'Post not found.'],
+      ['comment_not_found', 'This comment is no longer available.'],
+      ['forbidden', "You do not have permission to do that."],
+      ['invalid_content', 'Invalid content.'],
+      ['invalid_reason', 'Invalid report reason.'],
       [
         'rate_limited',
-        'Tu as publié trop de fois. Réessaie dans un moment.',
+        'You have posted too many times. Try again in a moment.',
       ],
     ])(
       'traduit le code %s en message français',
@@ -511,12 +511,12 @@ describe('news.service', () => {
 
     it('retourne un message générique pour les erreurs inconnues', () => {
       expect(getNewsErrorMessage(new Error('unknown_failure'))).toBe(
-        'Une erreur est survenue. Réessaie.'
+        'An error occurred. Try again.'
       );
     });
 
     it('retourne un message générique pour une valeur non erreur', () => {
-      expect(getNewsErrorMessage(null)).toBe('Une erreur est survenue. Réessaie.');
+      expect(getNewsErrorMessage(null)).toBe('An error occurred. Try again.');
     });
   });
 });

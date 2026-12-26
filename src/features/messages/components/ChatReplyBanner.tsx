@@ -27,7 +27,7 @@ export default function ChatReplyBanner({
 
       <View style={styles.replyBannerText}>
         <Text style={styles.replyTitle}>
-          Répondre à {senderName}
+          Replying to {senderName}
         </Text>
 
         <Text
@@ -41,7 +41,7 @@ export default function ChatReplyBanner({
       <Pressable
         onPress={onCancel}
         hitSlop={10}
-        accessibilityLabel="Annuler la réponse"
+        accessibilityLabel="Cancel reply"
       >
         <Ionicons
           name="close"

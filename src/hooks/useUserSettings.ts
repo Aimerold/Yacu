@@ -46,7 +46,7 @@ export function useUserSettings() {
       userIdRef.current = userId;
       apply(settings);
     } catch {
-      if (mountedRef.current) setError('Impossible de charger tes réglages.');
+      if (mountedRef.current) setError('Unable to load your settings.');
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -66,7 +66,7 @@ export function useUserSettings() {
         settingsRef.current = settings;
         setSettings(settings);
       } catch {
-        if (active) setError('Impossible de charger tes réglages.');
+        if (active) setError('Unable to load your settings.');
       } finally {
         if (active) setLoading(false);
       }
@@ -105,7 +105,7 @@ export function useUserSettings() {
         apply({ ...(settingsRef.current ?? previous), ...rollback } as UserSettings);
 
         if (mountedRef.current) {
-          setError('Impossible d’enregistrer ce réglage. Vérifie ta connexion.');
+          setError('Unable to save this setting. Check your connection.');
         }
       }
     },

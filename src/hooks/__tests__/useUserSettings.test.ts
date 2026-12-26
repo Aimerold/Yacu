@@ -101,7 +101,7 @@ describe('useUserSettings — chargement initial', () => {
 
     expect(result.current.settings).toBeNull();
     expect(result.current.error).toBe(
-      'Impossible de charger tes réglages.'
+      'Unable to load your settings.'
     );
   });
 
@@ -117,7 +117,7 @@ describe('useUserSettings — chargement initial', () => {
     });
 
     expect(result.current.error).toBe(
-      'Impossible de charger tes réglages.'
+      'Unable to load your settings.'
     );
   });
 });
@@ -180,7 +180,7 @@ describe('useUserSettings — update', () => {
 
     expect(result.current.settings?.theme_preference).toBe('system');
     expect(result.current.error).toBe(
-      'Impossible d’enregistrer ce réglage. Vérifie ta connexion.'
+      'Unable to save this setting. Check your connection.'
     );
   });
 

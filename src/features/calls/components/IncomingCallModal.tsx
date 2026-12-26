@@ -31,7 +31,7 @@ type Props = {
 export default function IncomingCallModal({ call, onClose }: Props) {
   const [handling, setHandling] = useState(false);
   const [error, setError] = useState('');
-  const [callerName, setCallerName] = useState('Appel entrant');
+  const [callerName, setCallerName] = useState('Incoming call');
   const [callerAvatar, setCallerAvatar] = useState<string | null>(null);
   const [isVideoCall, setIsVideoCall] = useState(false);
   const [acceptedLocally, setAcceptedLocally] = useState(false);
@@ -103,7 +103,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       void getCallWithParticipant(call.id)
         .then(({ call: currentCall, participant }) => {
           if (!active) return;
-          setCallerName(participant.fullName || 'Appel entrant');
+          setCallerName(participant.fullName || 'Incoming call');
           setCallerAvatar(participant.avatarUrl);
           setIsVideoCall(currentCall.mode === 'video');
         })
@@ -252,8 +252,8 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       }
       setError(
         isUnavailableGroupError(message)
-          ? "Cet appel n'est plus disponible."
-          : "Impossible d'accepter l'appel."
+          ? 'This call is no longer available.'
+          : 'Unable to accept the call.'
       );
       errorCloseTimeoutRef.current = setTimeout(() => {
         onClose();
@@ -276,7 +276,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       setHandling(true);
       const { call: currentCall } = await getCallWithParticipant(call.id);
       if (currentCall.status !== 'ringing') {
-        setError('Cet appel n’est plus disponible.');
+        setError('This call is no longer available.');
         onClose();
         return;
       }
@@ -287,7 +287,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       await livekitConnect({ camera });
     } catch (e) {
       handledRef.current = false;
-      const message = e instanceof Error ? e.message : "Impossible d'accepter l'appel.";
+      const message = e instanceof Error ? e.message : 'Unable to accept the call.';
       if (__DEV__) {
         console.error('[incoming-call] accept failed:', call.id, e);
       }
@@ -321,8 +321,8 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       }
       setError(
         isUnavailableGroupError(message)
-          ? "Cet appel n'est plus disponible."
-          : 'Impossible de refuser l’appel.'
+          ? 'This call is no longer available.'
+          : 'Unable to decline the call.'
       );
       errorCloseTimeoutRef.current = setTimeout(() => {
         onClose();
@@ -358,7 +358,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     } catch (e) {
       handledRef.current = false;
       leavingRef.current = false;
-      const message = e instanceof Error ? e.message : 'Impossible de refuser l’appel.';
+      const message = e instanceof Error ? e.message : 'Unable to decline the call.';
       if (__DEV__) {
          
         console.error('[incoming-call] decline failed:', call.id, e);
@@ -387,7 +387,7 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       onClose();
     } catch (e) {
       leavingRef.current = false;
-      const message = e instanceof Error ? e.message : "Impossible de raccrocher l'appel.";
+      const message = e instanceof Error ? e.message : 'Unable to hang up.';
       if (__DEV__) {
          
         console.error('[incoming-call] handleEndCall failed:', call.id, e);
@@ -399,25 +399,25 @@ export default function IncomingCallModal({ call, onClose }: Props) {
   }
 
   const groupSubtitle = useMemo(() => {
-    const caller = groupInfo?.callerName ?? 'Appelant';
+    const caller = groupInfo?.callerName ?? 'Caller';
     return isVideoCall
-      ? `Appel vidéo de groupe — ${caller}`
-      : `Appel audio de groupe — ${caller}`;
+      ? `Group video call — ${caller}`
+      : `Group voice call — ${caller}`;
   }, [groupInfo, isVideoCall]);
 
   const statusText = useMemo(() => {
     if (livekitConnecting) {
-      return isVideoCall ? "Connexion à l'appel vidéo…" : "Connexion à l'appel…";
+      return isVideoCall ? 'Connecting to video call…' : 'Connecting to call…';
     }
-    if (livekitReconnecting) return 'Reconnexion…';
+    if (livekitReconnecting) return 'Reconnecting…';
     if (error || livekitError) return error || livekitError;
     if (hasAcceptedEffective) {
       const duration = `${Math.floor(callDuration / 60)}:${(callDuration % 60)
         .toString()
         .padStart(2, '0')}`;
-      return isVideoCall ? `Appel vidéo • ${duration}` : `Appel en cours • ${duration}`;
+      return isVideoCall ? `Video call • ${duration}` : `Call in progress • ${duration}`;
     }
-    return isVideoCall ? 'Appel vidéo entrant' : 'Appel audio entrant';
+    return isVideoCall ? 'Incoming video call' : 'Incoming voice call';
   }, [
     livekitConnecting,
     livekitReconnecting,
@@ -481,8 +481,8 @@ export default function IncomingCallModal({ call, onClose }: Props) {
               isGroupCall
                 ? groupSubtitle
                 : isVideoCall
-                  ? 'Appel vidéo entrant'
-                  : 'Appel audio entrant'
+                  ? 'Incoming video call'
+                  : 'Incoming voice call'
             }
             onAccept={() => accept(true)}
             onAcceptWithCameraOff={

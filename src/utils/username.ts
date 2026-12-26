@@ -20,15 +20,15 @@ export function normalizeUsername(value: string): string {
 /** Message d'erreur précis, ou null si le nom d'utilisateur est valide. */
 export function usernameError(value: string): string | null {
   if (value.length < USERNAME_MIN_LENGTH) {
-    return `Le nom d'utilisateur doit contenir au moins ${USERNAME_MIN_LENGTH} caractères.`;
+    return `Username must be at least ${USERNAME_MIN_LENGTH} characters.`;
   }
 
   if (value.length > USERNAME_MAX_LENGTH) {
-    return `Le nom d'utilisateur ne peut pas dépasser ${USERNAME_MAX_LENGTH} caractères.`;
+    return `Username must be no more than ${USERNAME_MAX_LENGTH} characters.`;
   }
 
   if (!USERNAME_PATTERN.test(value)) {
-    return "Utilise uniquement des lettres minuscules, des chiffres et _ (sans espace ni accent).";
+    return 'Use only lowercase letters, numbers, and _ (no spaces or accents).';
   }
 
   return null;

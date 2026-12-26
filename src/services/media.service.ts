@@ -11,7 +11,7 @@ const JPEG_QUALITY = 0.7;
 const SIGNED_URL_TTL_SECONDS = 3600;
 const CACHE_TTL_MS = 50 * 60 * 1000;
 
-/** Erreur dont le message est destiné à l'utilisateur. */
+/** Error whose message is intended for the user. */
 export class MediaError extends Error {
   constructor(message: string) {
     super(message);
@@ -48,17 +48,17 @@ async function prepareImage(
       base64: true,
     });
   } catch {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   if (!result.base64) {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   const estimatedBytes = Math.floor((result.base64.length * 3) / 4);
 
   if (estimatedBytes > IMAGE_MAX_BYTES) {
-    throw new MediaError('Photo trop volumineuse (5 Mo maximum).');
+    throw new MediaError('Photo is too large (5 MB maximum).');
   }
 
   return {
@@ -88,7 +88,7 @@ export async function takePhoto(): Promise<PreparedImage | null> {
 
   if (!permission.granted) {
     throw new MediaError(
-      "Autorise l'accès à la caméra dans les réglages de ton téléphone."
+      'Allow camera access in your phone settings.'
     );
   }
 
@@ -148,7 +148,7 @@ export async function getSignedImageUrl(path: string): Promise<string> {
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Image indisponible.');
+    throw new Error(error?.message ?? 'Image unavailable.');
   }
 
   urlCache.set(path, {
@@ -166,7 +166,7 @@ export async function getDownloadUrl(path: string): Promise<string> {
     .createSignedUrl(path, 300, { download: 'yacu-photo.jpg' });
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Téléchargement indisponible.');
+    throw new Error(error?.message ?? 'Download unavailable.');
   }
 
   return data.signedUrl;

@@ -36,6 +36,7 @@ export type UseCommentsResult = {
   loadMore: () => Promise<void>;
   submit: () => Promise<void>;
   remove: (commentId: string) => Promise<void>;
+  reset: () => void;
 };
 
 function buildThreads(comments: PostComment[]): Thread[] {
@@ -55,6 +56,42 @@ function buildThreads(comments: PostComment[]): Thread[] {
     replies: repliesByParent.get(root.id) ?? [],
     expanded: false,
   }));
+}
+
+function computeAfterDelete(
+  comments: PostComment[],
+  commentId: string
+): PostComment[] | null {
+  const target = comments.find((comment) => comment.id === commentId);
+  if (!target) return null;
+
+  if (target.parentId) {
+    return comments.filter((comment) => comment.id !== commentId);
+  }
+
+  const hasActiveReplies = comments.some(
+    (comment) => comment.parentId === commentId && !comment.isDeleted
+  );
+
+  if (hasActiveReplies) {
+    return comments.map((comment) =>
+      comment.id === commentId
+        ? {
+            ...comment,
+            content: null,
+            authorId: null,
+            authorUsername: null,
+            authorDisplayName: null,
+            authorAvatarUrl: null,
+            isDeleted: true,
+          }
+        : comment
+    );
+  }
+
+  return comments.filter(
+    (comment) => comment.id !== commentId && comment.parentId !== commentId
+  );
 }
 
 function mergeComments(previous: PostComment[], next: PostComment[]): PostComment[] {
@@ -98,6 +135,7 @@ export function useComments(
 
   const busyRef = useRef(false);
   const submittingRef = useRef(false);
+  const requestRef = useRef(0);
 
   const threads = useMemo(() => {
     const built = buildThreads(comments);
@@ -109,6 +147,24 @@ export function useComments(
 
   const setReplyingTo = useCallback((comment: PostComment | null) => {
     setReplyingToState((current) => (current?.id === comment?.id ? current : comment));
+  }, []);
+
+  const reset = useCallback(() => {
+    ++requestRef.current;
+    busyRef.current = false;
+    setComments([]);
+    setExpandedIds(new Set());
+    setHasMore(true);
+    setError('');
+    setPostGone(false);
+    setText('');
+    setSendError('');
+    setReplyingToState(null);
+    setLoading(false);
+    setLoadingMore(false);
+
+    submittingRef.current = false;
+    setSubmitting(false);
   }, []);
 
   const toggleExpanded = useCallback((rootId: string) => {
@@ -127,6 +183,7 @@ export function useComments(
     async (after?: string, append = false) => {
       if (!postId || busyRef.current) return;
 
+      const generation = ++requestRef.current;
       busyRef.current = true;
       if (append) {
         setLoadingMore(true);
@@ -137,6 +194,8 @@ export function useComments(
 
       try {
         const page = await getPostComments(postId, PAGE_SIZE, after);
+
+        if (generation !== requestRef.current) return;
 
         if (append) {
           setComments((previous) => mergeComments(previous, page));
@@ -153,17 +212,21 @@ export function useComments(
         }
         setHasMore(page.length === PAGE_SIZE);
       } catch (e) {
+        if (generation !== requestRef.current) return;
+
         const message = getNewsErrorMessage(e);
 
-        if (message === 'Publication introuvable.' || message.includes('post_not_found')) {
+        if (message === 'Post not found.' || message.includes('post_not_found')) {
           setPostGone(true);
         } else {
           setError(message);
         }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
-        busyRef.current = false;
+        if (generation === requestRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          busyRef.current = false;
+        }
       }
     },
     [postId]
@@ -197,10 +260,11 @@ export function useComments(
       setReplyingToState(null);
       onCountChange?.(1);
 
-      if (parentId) {
+      const threadId = replyingTo?.parentId ?? replyingTo?.id ?? null;
+      if (threadId) {
         setExpandedIds((current) => {
           const next = new Set(current);
-          next.add(parentId);
+          next.add(threadId);
           return next;
         });
       }
@@ -209,10 +273,10 @@ export function useComments(
     } catch (e) {
       const message = getNewsErrorMessage(e);
 
-      if (message === 'Publication introuvable.' || message.includes('post_not_found')) {
+      if (message === 'Post not found.' || message.includes('post_not_found')) {
         setPostGone(true);
       } else if (
-        message === 'Ce commentaire n\'est plus disponible.' ||
+        message === 'This comment is no longer available.' ||
         message.includes('comment_not_found')
       ) {
         setSendError(message);
@@ -230,34 +294,19 @@ export function useComments(
 
   const remove = useCallback(
     async (commentId: string) => {
-      const previous = comments.find((comment) => comment.id === commentId);
+      const previous = comments;
+      const next = computeAfterDelete(previous, commentId);
+      if (!next) return;
 
-      setComments((current) =>
-        current.map((comment) =>
-          comment.id === commentId
-            ? {
-                ...comment,
-                content: null,
-                authorId: null,
-                authorUsername: null,
-                authorDisplayName: null,
-                authorAvatarUrl: null,
-                isDeleted: true,
-              }
-            : comment
-        )
-      );
+      setComments(next);
+      setSendError('');
 
       try {
         await deleteComment(commentId);
         onCountChange?.(-1);
       } catch (e) {
-        if (previous) {
-          setComments((current) =>
-            current.map((comment) => (comment.id === commentId ? previous : comment))
-          );
-        }
-        throw new Error(getNewsErrorMessage(e));
+        setComments(previous);
+        setSendError(getNewsErrorMessage(e));
       }
     },
     [comments, onCountChange]
@@ -282,6 +331,7 @@ export function useComments(
       loadMore,
       submit,
       remove,
+      reset,
     }),
     [
       threads,
@@ -301,6 +351,7 @@ export function useComments(
       loadMore,
       submit,
       remove,
+      reset,
     ]
   );
 }

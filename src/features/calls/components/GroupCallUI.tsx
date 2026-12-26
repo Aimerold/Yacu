@@ -27,18 +27,18 @@ type Props = {
 function getStatusLabel(status: string): string {
   switch (status) {
     case 'invited':
-      return 'Sonne…';
+      return 'Ringing…';
     case 'accepted':
-      return 'Connexion…';
+      return 'Connecting…';
     case 'joining':
     case 'joined':
-      return 'Dans l\'appel';
+      return 'In call';
     case 'declined':
-      return 'A refusé';
+      return 'Declined';
     case 'missed':
-      return 'Sans réponse';
+      return 'No answer';
     case 'left':
-      return 'A quitté';
+      return 'Left';
     default:
       return status;
   }
@@ -107,7 +107,7 @@ export default function GroupCallUI({
               color="#FFFFFF"
             />
           </Pressable>
-          <Text style={styles.actionLabel}>{muted ? 'Couper' : 'Micro'}</Text>
+          <Text style={styles.actionLabel}>{muted ? 'Unmute' : 'Mute'}</Text>
         </View>
 
         <View style={styles.actionColumn}>
@@ -119,7 +119,7 @@ export default function GroupCallUI({
             ]}
             onPress={onToggleSpeaker}
             disabled={disabled}
-            accessibilityLabel="Haut-parleur"
+            accessibilityLabel="Speaker"
             accessibilityRole="button"
             testID="speaker-button"
           >
@@ -130,7 +130,7 @@ export default function GroupCallUI({
             />
           </Pressable>
           <Text style={styles.actionLabel}>
-            {speakerOn ? 'Haut-parleur' : 'Écouteur'}
+            {speakerOn ? 'Speaker' : 'Earpiece'}
           </Text>
         </View>
 
@@ -139,7 +139,7 @@ export default function GroupCallUI({
             style={styles.endButton}
             onPress={onEndCall}
             disabled={disabled || ending}
-            accessibilityLabel="Raccrocher"
+            accessibilityLabel="Hang up"
             accessibilityRole="button"
             testID="end-button"
           >
@@ -154,7 +154,7 @@ export default function GroupCallUI({
               />
             )}
           </Pressable>
-          <Text style={[styles.actionLabel, styles.endLabel]}>Raccrocher</Text>
+          <Text style={[styles.actionLabel, styles.endLabel]}>Hang up</Text>
         </View>
       </View>
     </View>

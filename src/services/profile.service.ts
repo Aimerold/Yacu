@@ -21,7 +21,7 @@ export async function getMyProfile(): Promise<Profile> {
   } = await supabase.auth.getUser();
 
   if (authError) throw authError;
-  if (!user) throw new Error('Utilisateur non connecté.');
+  if (!user) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('profiles')
@@ -65,7 +65,7 @@ export async function updateMyProfile(
   } = await supabase.auth.getUser();
 
   if (authError) throw authError;
-  if (!user) throw new Error('Utilisateur non connecté.');
+  if (!user) throw new Error('Not signed in.');
 
   const { data, error } = await supabase
     .from('profiles')

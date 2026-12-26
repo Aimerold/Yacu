@@ -3,18 +3,18 @@ function pad(value: number): string {
 }
 
 const MONTHS = [
-  'janvier',
-  'février',
-  'mars',
-  'avril',
-  'mai',
-  'juin',
-  'juillet',
-  'août',
-  'septembre',
-  'octobre',
-  'novembre',
-  'décembre',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /** Heure d'un message : 14:05 */
@@ -37,7 +37,7 @@ export function formatListTime(iso: string): string {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) {
-    return 'Hier';
+    return 'Yesterday';
   }
 
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
@@ -54,27 +54,27 @@ export function formatCallDate(iso: string, now: Date = new Date()): string {
 
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
 
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
 
   const hours = Math.floor(minutes / 60);
   if (hours < 24 && date.toDateString() === now.toDateString()) {
-    return `il y a ${hours} h`;
+    return `${hours}h ago`;
   }
 
   const time = formatMessageTime(iso);
 
   if (date.toDateString() === now.toDateString()) {
-    return `aujourd'hui à ${time}`;
+    return `today at ${time}`;
   }
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) {
-    return `hier à ${time}`;
+    return `yesterday at ${time}`;
   }
 
-  return `le ${pad(date.getDate())}/${pad(date.getMonth() + 1)} à ${time}`;
+  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} at ${time}`;
 }
 
 /** Dernière activité : « vu à l'instant », « vu il y a 5 min », « vu hier à 18:30 »… */
@@ -84,29 +84,29 @@ export function formatLastSeen(iso: string, now: Date = new Date()): string {
 
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
 
-  if (minutes < 1) return "vu à l'instant";
-  if (minutes < 60) return `vu il y a ${minutes} min`;
+  if (minutes < 1) return 'seen just now';
+  if (minutes < 60) return `seen ${minutes} min ago`;
 
   const time = formatMessageTime(iso);
 
   if (date.toDateString() === now.toDateString()) {
-    return `vu aujourd'hui à ${time}`;
+    return `seen today at ${time}`;
   }
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) {
-    return `vu hier à ${time}`;
+    return `seen yesterday at ${time}`;
   }
 
-  return `vu le ${pad(date.getDate())}/${pad(date.getMonth() + 1)} à ${time}`;
+  return `seen ${pad(date.getMonth() + 1)}/${pad(date.getDate())} at ${time}`;
 }
 
 /** Date d'inscription : « Membre depuis novembre 2026 » */
 export function formatMemberSince(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return `Membre depuis ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  return `Member since ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 /** Date relative pour le fil d'actualité : « à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j ». */
@@ -116,16 +116,16 @@ export function formatRelativeTime(iso: string, now: Date = new Date()): string 
 
   const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
-  if (diffSeconds < 60) return "à l'instant";
+  if (diffSeconds < 60) return 'just now';
 
   const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `il y a ${diffMinutes} min`;
+  if (diffMinutes < 60) return `${diffMinutes} min ago`;
 
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `il y a ${diffHours} h`;
+  if (diffHours < 24) return `${diffHours}h ago`;
 
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `il y a ${diffDays} j`;
+  if (diffDays < 7) return `${diffDays}d ago`;
 
   return formatCallDate(iso, now);
 }

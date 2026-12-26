@@ -83,7 +83,7 @@ export async function stopRecording(recorder: AudioRecorder): Promise<PreparedAu
   }
 
   if (!uri) {
-    throw new AudioError('Aucun enregistrement disponible.');
+    throw new AudioError('No recording available.');
   }
 
   const info = await fetchAudioInfo(uri);
@@ -131,7 +131,7 @@ export async function fetchAudioInfo(uri: string): Promise<PreparedAudio> {
   }
 
   if (!response.ok) {
-    throw new AudioError('Impossible de lire le message vocal.');
+    throw new AudioError('Unable to play the voice message.');
   }
 
   const blob = await response.blob();
@@ -166,7 +166,7 @@ export async function audioToArrayBuffer(uri: string): Promise<ArrayBuffer> {
   }
 
   if (!response.ok) {
-    throw new AudioError('Impossible de lire le message vocal.');
+    throw new AudioError('Unable to play the voice message.');
   }
 
   const buffer = await response.arrayBuffer();
@@ -243,7 +243,7 @@ export async function getSignedAudioUrl(path: string): Promise<string> {
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Message vocal indisponible.');
+    throw new Error(error?.message ?? 'Voice message unavailable.');
   }
 
   urlCache.set(path, {

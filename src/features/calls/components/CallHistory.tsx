@@ -99,13 +99,15 @@ export default function CallHistory({ conversationId }: Props) {
   const isCancelled = call.status === 'missed' && call.end_reason === 'cancelled' && !isIncoming;
 
   const label = (() => {
-    const prefix = call.mode === 'video' ? 'Appel vidéo' : 'Appel';
-    if (isCancelled) return `${prefix} annulé`;
-    if (call.status === 'missed') return `${prefix} manqué`;
-    if (call.status === 'declined') return `${prefix} refusé`;
-    if (call.status === 'busy') return 'Appel occupé';
-    if (call.status === 'failed') return `${prefix} échoué`;
-    if (call.status === 'ended') return isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
+    const prefix = call.mode === 'video' ? 'Video call' : 'Call';
+    if (isCancelled) return `${prefix} cancelled`;
+    if (call.status === 'missed') return `${prefix} missed`;
+    if (call.status === 'declined') return `${prefix} declined`;
+    if (call.status === 'busy') return 'Busy';
+    if (call.status === 'failed') return `${prefix} failed`;
+    if (call.status === 'ended') {
+      return isIncoming ? `Incoming ${prefix.toLowerCase()}` : `Outgoing ${prefix.toLowerCase()}`;
+    }
     return prefix;
   })();
 

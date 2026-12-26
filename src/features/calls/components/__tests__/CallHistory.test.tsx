@@ -74,10 +74,10 @@ describe('CallHistory', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Appel manqué')).toBeTruthy();
+      expect(getByText('Call missed')).toBeTruthy();
     });
 
-    fireEvent.press(getByText('Appel manqué'));
+    fireEvent.press(getByText('Call missed'));
 
     await waitFor(() => {
       expect(mockStartAudioCall).toHaveBeenCalledWith('conv-1', 'user-2');
@@ -102,10 +102,10 @@ describe('CallHistory', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Appel sortant')).toBeTruthy();
+      expect(getByText('Outgoing call')).toBeTruthy();
     });
 
-    fireEvent.press(getByText('Appel sortant'));
+    fireEvent.press(getByText('Outgoing call'));
 
     await waitFor(() => {
       expect(mockStartAudioCall).toHaveBeenCalledWith('conv-1', 'user-2');
@@ -127,10 +127,10 @@ describe('CallHistory', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Appel sortant')).toBeTruthy();
+      expect(getByText('Outgoing call')).toBeTruthy();
     });
 
-    fireEvent.press(getByText('Appel sortant'));
+    fireEvent.press(getByText('Outgoing call'));
 
     await waitFor(() => {
       expect(mockStartAudioCall).not.toHaveBeenCalled();

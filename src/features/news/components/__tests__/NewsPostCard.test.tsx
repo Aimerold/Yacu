@@ -39,7 +39,7 @@ describe('NewsPostCard image display', () => {
       />
     );
 
-    const image = getByLabelText('Photo de la publication');
+    const image = getByLabelText('Post photo');
     expect(image.props.resizeMode).toBe('contain');
 
     expect(image.props.style).toEqual(
@@ -71,7 +71,7 @@ describe('NewsPostCard image display', () => {
       />
     );
 
-    const image = getByLabelText('Photo de la publication');
+    const image = getByLabelText('Post photo');
     const container = image.parent!;
     await fireEvent(container, 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 0 } },
@@ -97,11 +97,11 @@ describe('NewsPostCard image display', () => {
       />
     );
 
-    const image = getByLabelText('Photo de la publication');
+    const image = getByLabelText('Post photo');
     await fireEvent(image, 'error');
 
-    expect(queryByLabelText('Photo de la publication')).toBeNull();
-    expect(getByText('Image indisponible')).toBeTruthy();
+    expect(queryByLabelText('Post photo')).toBeNull();
+    expect(getByText('Image unavailable')).toBeTruthy();
   });
 });
 
@@ -120,14 +120,14 @@ describe('NewsPostCard interaction', () => {
       />
     );
 
-    await fireEvent.press(getByLabelText('Ouvrir les commentaires'));
+    await fireEvent.press(getByLabelText('Open comments'));
 
     expect(onOpenComments).toHaveBeenCalledTimes(1);
   });
 
   it('affiche le message d erreur si le J aime echoue', async () => {
     jest.useFakeTimers();
-    const onLike = jest.fn().mockRejectedValue(new Error("Impossible de mettre à jour le J'aime. Réessaie."));
+    const onLike = jest.fn().mockRejectedValue(new Error('Unable to update the reaction. Try again.'));
     const post = makePost();
 
     const { getByLabelText, getByText } = await render(
@@ -139,10 +139,10 @@ describe('NewsPostCard interaction', () => {
       />
     );
 
-    await fireEvent.press(getByLabelText("J'aime"));
+    await fireEvent.press(getByLabelText('Like'));
 
     await waitFor(() => {
-      expect(getByText("Impossible de mettre à jour le J'aime. Réessaie.")).toBeTruthy();
+      expect(getByText('Unable to update the reaction. Try again.')).toBeTruthy();
     });
 
     jest.useRealTimers();
@@ -151,7 +151,7 @@ describe('NewsPostCard interaction', () => {
   it('affiche le message d erreur si la suppression echoue', async () => {
     jest.useFakeTimers();
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    const onDelete = jest.fn().mockRejectedValue(new Error('Impossible de supprimer la publication. Réessaie.'));
+    const onDelete = jest.fn().mockRejectedValue(new Error('Unable to delete the post. Try again.'));
     const post = makePost({ authorId: 'user-me' });
 
     const { getByLabelText, getByText } = await render(
@@ -163,10 +163,10 @@ describe('NewsPostCard interaction', () => {
       />
     );
 
-    await fireEvent.press(getByLabelText('Supprimer'));
+    await fireEvent.press(getByLabelText('Delete'));
 
     const buttons = alertSpy.mock.calls[0]?.[2] ?? [];
-    const confirm = buttons.find((button) => button.text === 'Supprimer');
+    const confirm = buttons.find((button) => button.text === 'Delete');
     expect(confirm).toBeDefined();
 
     await act(async () => {
@@ -174,7 +174,7 @@ describe('NewsPostCard interaction', () => {
     });
 
     await waitFor(() => {
-      expect(getByText('Impossible de supprimer la publication. Réessaie.')).toBeTruthy();
+      expect(getByText('Unable to delete the post. Try again.')).toBeTruthy();
     });
 
     alertSpy.mockRestore();

@@ -206,7 +206,7 @@ describe('GroupCallScreen', () => {
     await waitFor(() => {
       expect(getByText('Les potes')).toBeTruthy();
     });
-    expect(getByText('Appel audio de groupe')).toBeTruthy();
+    expect(getByText('Group voice call')).toBeTruthy();
     expect(getByTestId('accept-button')).toBeTruthy();
     expect(getByTestId('decline-button')).toBeTruthy();
   });
@@ -296,7 +296,7 @@ describe('GroupCallScreen', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Tu as quitté l\'appel.')).toBeTruthy();
+      expect(getByText('You left the call.')).toBeTruthy();
     });
 
     await waitFor(
@@ -315,7 +315,7 @@ describe('GroupCallScreen', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Tu as refusé l\'appel.')).toBeTruthy();
+      expect(getByText('You declined the call.')).toBeTruthy();
     });
   });
 
@@ -327,7 +327,7 @@ describe('GroupCallScreen', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Appel sans réponse.')).toBeTruthy();
+      expect(getByText('Missed call.')).toBeTruthy();
     });
   });
 
@@ -416,12 +416,12 @@ describe('GroupCallScreen', () => {
     });
 
     expect(mockedAlert).toHaveBeenCalledWith(
-      'Quitter l\'appel',
-      'Que veux-tu faire ?',
+      'Leave call',
+      'What would you like to do?',
       expect.arrayContaining([
-        expect.objectContaining({ text: 'Annuler' }),
-        expect.objectContaining({ text: 'Quitter l\'appel' }),
-        expect.objectContaining({ text: 'Terminer pour tous' }),
+        expect.objectContaining({ text: 'Cancel' }),
+        expect.objectContaining({ text: 'Leave call' }),
+        expect.objectContaining({ text: 'End for everyone' }),
       ]),
       { cancelable: true }
     );
@@ -437,7 +437,7 @@ describe('GroupCallScreen', () => {
       ) => {
         if (!buttons) return;
         const terminateButton = buttons.find(
-          (b: { text?: string }) => b.text === 'Terminer pour tous'
+          (b: { text?: string }) => b.text === 'End for everyone'
         );
         if (terminateButton?.onPress) {
           terminateButton.onPress();
@@ -476,8 +476,8 @@ describe('GroupCallScreen', () => {
       expect(getByText('Alice')).toBeTruthy();
     });
     expect(getByText('Bob')).toBeTruthy();
-    expect(getByText('Dans l\'appel')).toBeTruthy();
-    expect(getByText('Sonne…')).toBeTruthy();
+    expect(getByText('In call')).toBeTruthy();
+    expect(getByText('Ringing…')).toBeTruthy();
   });
 
   it('affiche une erreur et sort en cas d\'échec du premier chargement des participants', async () => {
@@ -490,9 +490,9 @@ describe('GroupCallScreen', () => {
     );
 
     await waitFor(() => {
-      expect(getByText("Impossible de charger l'appel.")).toBeTruthy();
+      expect(getByText('Unable to load call participants.')).toBeTruthy();
     });
-    expect(queryByText("Tu ne participes pas à cet appel.")).toBeNull();
+    expect(queryByText("You aren't a participant in this call.")).toBeNull();
 
     await waitFor(
       () => {
@@ -520,7 +520,7 @@ describe('GroupCallScreen', () => {
       <GroupCallScreen callId="call-group-1" conversationId="conv-group-1" />
     );
 
-    expect(queryByText("Impossible de charger l'appel.")).toBeNull();
+    expect(queryByText('Unable to load call participants.')).toBeNull();
     expect(getByText('Alice')).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
   });
@@ -549,7 +549,7 @@ describe('GroupCallScreen', () => {
     );
 
     await waitFor(() => {
-      expect(getByText('Tu ne participes pas à cet appel.')).toBeTruthy();
+      expect(getByText("You aren't a participant in this call.")).toBeTruthy();
     });
 
     await waitFor(
@@ -579,7 +579,7 @@ describe('GroupCallScreen', () => {
       expect(mockLeaveGroupCall).toHaveBeenCalledWith('call-group-1');
     });
     await waitFor(() => {
-      expect(getByText("Impossible de rejoindre l'appel.")).toBeTruthy();
+      expect(getByText('Unable to join the call.')).toBeTruthy();
     });
     await waitFor(
       () => {
@@ -649,7 +649,7 @@ describe('GroupCallScreen', () => {
       expect(mockGetCallById).toHaveBeenCalledWith('call-group-1');
     });
     await waitFor(() => {
-      expect(getByText(/Appel audio de groupe •/)).toBeTruthy();
+      expect(getByText(/Group voice call •/)).toBeTruthy();
     });
   });
 });

@@ -11,7 +11,7 @@ let client: SupabaseClient | null = null;
 function createSupabaseClient(): SupabaseClient {
   if (!supabaseUrl || !supabaseKey) {
     throw new Error(
-      'Configuration Supabase manquante. Vérifie ton fichier .env.'
+      'Supabase configuration is missing. Check your .env file.'
     );
   }
 

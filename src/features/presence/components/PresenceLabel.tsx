@@ -25,7 +25,7 @@ export default function PresenceLabel({ typing, recording, presence, fallback }:
 
   if (typing) {
     return (
-      <Text style={[styles.text, styles.typing]}>en train d&apos;écrire…</Text>
+      <Text style={[styles.text, styles.typing]}>typing…</Text>
     );
   }
 

@@ -104,7 +104,7 @@ describe('pending-audio.service', () => {
         10_000,
         []
       )
-    ).rejects.toThrow('Fichier audio source introuvable.');
+    ).rejects.toThrow('Source audio file not found.');
   });
 
   it('getPendingAudio retourne null si aucune donnée stockée', async () => {

@@ -55,7 +55,7 @@ export function useChatDrafts(): UseChatDraftsResult {
       onError(
         e instanceof MediaError
           ? e.message
-          : "Impossible d'ajouter la photo."
+          : 'Unable to add the photo.'
       );
     }
   };
@@ -72,7 +72,7 @@ export function useChatDrafts(): UseChatDraftsResult {
       onError(
         e instanceof FileError
           ? e.message
-          : "Impossible d'ajouter le fichier."
+          : 'Unable to add the file.'
       );
     }
   };

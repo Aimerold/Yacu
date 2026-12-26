@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
         .eq('id', call.caller_id)
         .single();
       const callerName =
-        caller?.full_name || caller?.display_name || caller?.username || 'Quelqu’un';
+        caller?.full_name || caller?.display_name || caller?.username || 'Someone';
 
       const messages: PushMessage[] = tokens.map((item) => {
         const base = {
@@ -152,7 +152,7 @@ Deno.serve(async (req) => {
         return {
           ...base,
           title: callerName,
-          body: callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
+          body: callMode === 'video' ? 'Incoming video call…' : 'Incoming voice call…',
           sound: 'ringtone',
           channelId: 'calls',
         };
@@ -176,7 +176,7 @@ Deno.serve(async (req) => {
       .eq('id', call.conversation_id)
       .maybeSingle();
 
-    const groupName = conversation?.name || 'Groupe';
+    const groupName = conversation?.name || 'Group';
 
     const { data: caller } = await supabase
       .from('profiles')
@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
       .eq('id', call.caller_id)
       .single();
     const callerName =
-      caller?.full_name || caller?.display_name || caller?.username || 'Quelqu’un';
+      caller?.full_name || caller?.display_name || caller?.username || 'Someone';
 
     const { data: invitees } = await supabase
       .from('call_participants')
@@ -240,8 +240,8 @@ Deno.serve(async (req) => {
 
     const body =
       callMode === 'video'
-        ? `${callerName} lance un appel vidéo de groupe.`
-        : `${callerName} lance un appel audio de groupe.`;
+        ? `${callerName} started a group video call.`
+        : `${callerName} started a group voice call.`;
 
     const messages: PushMessage[] = tokens.map((item) => {
       const base = {

@@ -79,49 +79,49 @@ function toFriendshipError(error: unknown): FriendshipError {
   switch (code) {
     case 'not_authenticated':
       return new FriendshipError(
-        'Connecte-toi pour gérer tes amitiés.'
+        'Sign in to manage your friends.'
       );
 
     case 'invalid_user':
       return new FriendshipError(
-        'Cet utilisateur ne peut pas être ajouté.'
+        'This user cannot be added.'
       );
 
     case 'user_not_found':
       return new FriendshipError(
-        'Cet utilisateur n’existe plus.'
+        'This user no longer exists.'
       );
 
     case 'blocked':
       return new FriendshipError(
-        'Cette relation est impossible en raison d’un blocage.'
+        'This action is unavailable because one of you has blocked the other.'
       );
 
     case 'too_many_requests':
       return new FriendshipError(
-        'Tu as atteint la limite de 50 demandes en attente.'
+        'You have reached the limit of 50 pending requests.'
       );
 
     case 'request_not_found':
       return new FriendshipError(
-        'Cette demande n’existe plus.'
+        'This request no longer exists.'
       );
 
     case 'not_friends':
       return new FriendshipError(
-        'Cette personne n’est pas dans tes amis.'
+        'This person is not in your friends list.'
       );
 
     case 'forbidden':
       return new FriendshipError(
-        'Tu ne peux pas effectuer cette action.'
+        "You can't perform this action."
       );
 
     default:
       return new FriendshipError(
         isNetworkError(message)
-          ? 'Connexion impossible. Vérifie ton réseau et réessaie.'
-          : 'Une erreur est survenue. Réessaie.'
+          ? 'Unable to connect. Check your network and try again.'
+          : 'An error occurred. Try again.'
       );
   }
 }
@@ -137,7 +137,7 @@ function friendshipFrom(value: unknown): Friendship {
     typeof row.created_at !== 'string' ||
     typeof row.updated_at !== 'string'
   ) {
-    throw new FriendshipError('Réponse serveur invalide. Réessaie.');
+    throw new FriendshipError('Invalid server response. Try again.');
   }
   return row as Friendship;
 }
@@ -147,7 +147,7 @@ async function getCurrentUserId(): Promise<string> {
   try {
     return await getSessionUserId();
   } catch {
-    throw new FriendshipError('Connecte-toi pour gérer tes amitiés.');
+    throw new FriendshipError('Sign in to manage your friends.');
   }
 }
 
@@ -207,7 +207,7 @@ export async function respondToFriendRequest(
 
   if (error) throw toFriendshipError(error);
   if (data !== 'accepted' && data !== 'declined') {
-    throw new FriendshipError('Réponse serveur invalide. Réessaie.');
+    throw new FriendshipError('Invalid server response. Try again.');
   }
   return data;
 }

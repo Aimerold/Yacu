@@ -29,7 +29,7 @@ type UseFriendshipsOptions = {
 function messageFrom(error: unknown): string {
   return error instanceof Error
     ? error.message
-    : 'Une erreur est survenue. Réessaie.';
+    : 'An error occurred. Try again.';
 }
 
 export function useFriendships({

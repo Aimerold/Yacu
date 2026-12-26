@@ -27,10 +27,10 @@ export default function OngoingCallUI({
   ending = false,
   disabled = false,
 }: Props) {
-  // Extraire la durée du statusText si elle est au format "Appel en cours • mm:ss".
+  // Extract the duration from statusText when it is in "Call in progress • mm:ss" format.
   const durationMatch = statusText.match(/(\d+:\d{2})$/);
   const duration = durationMatch ? durationMatch[1] : null;
-  const label = duration ? 'Appel en cours' : statusText;
+  const label = duration ? 'Call in progress' : statusText;
 
   return (
     <CallPresentation
@@ -60,7 +60,7 @@ export default function OngoingCallUI({
                 color="#FFFFFF"
               />
             </Pressable>
-            <Text style={styles.actionLabel}>{muted ? 'Couper' : 'Micro'}</Text>
+            <Text style={styles.actionLabel}>{muted ? 'Mute' : 'Mic'}</Text>
           </View>
 
           <View style={styles.actionColumn}>
@@ -72,7 +72,7 @@ export default function OngoingCallUI({
               ]}
               onPress={onToggleSpeaker}
               disabled={disabled}
-              accessibilityLabel="Haut-parleur"
+              accessibilityLabel="Speaker"
               accessibilityRole="button"
               testID="speaker-button"
             >
@@ -82,7 +82,7 @@ export default function OngoingCallUI({
                 color="#FFFFFF"
               />
             </Pressable>
-            <Text style={styles.actionLabel}>{speakerOn ? 'Haut-parleur' : 'Écouteur'}</Text>
+            <Text style={styles.actionLabel}>{speakerOn ? 'Speaker' : 'Earpiece'}</Text>
           </View>
 
           <View style={styles.actionColumn}>
@@ -90,7 +90,7 @@ export default function OngoingCallUI({
               style={styles.endButton}
               onPress={onEndCall}
               disabled={disabled || ending}
-              accessibilityLabel="Raccrocher"
+              accessibilityLabel="Hang up"
               accessibilityRole="button"
               testID="end-button"
             >
@@ -100,7 +100,7 @@ export default function OngoingCallUI({
                 <Ionicons name="call" size={30} color="#FFFFFF" style={styles.endIcon} />
               )}
             </Pressable>
-            <Text style={[styles.actionLabel, styles.endLabel]}>Raccrocher</Text>
+            <Text style={[styles.actionLabel, styles.endLabel]}>Hang up</Text>
           </View>
         </>
       }

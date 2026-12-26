@@ -3,7 +3,8 @@ import ChatMessageBubble from '@/features/messages/components/ChatMessageBubble'
 import type { ChatMessage } from '@/features/messages/types/chat-message';
 import type { PeerReceipts } from '@/services/receipt.service';
 import type { ViewerTarget } from '@/features/messages/components/ImageViewerModal';
-import React from 'react';
+import type { TranslationState } from '@/features/messages/utils/translation.utils';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -24,6 +25,11 @@ export type ConversationMessageListProps = {
   onActions: (message: ChatMessage) => void;
   onReply?: (message: ChatMessage) => void;
   onOpenImage: (target: ViewerTarget) => void;
+  translations?: Map<string, TranslationState>;
+  targetLanguage?: string | null;
+  onTranslate?: (messageId: string) => void;
+  onToggleTranslation?: (messageId: string) => void;
+  onRetryTranslation?: (messageId: string) => void;
 };
 
 export default function ConversationMessageList({
@@ -39,7 +45,17 @@ export default function ConversationMessageList({
   onActions,
   onReply,
   onOpenImage,
+  translations,
+  targetLanguage,
+  onTranslate,
+  onToggleTranslation,
+  onRetryTranslation,
 }: ConversationMessageListProps) {
+  const extraData = useMemo(
+    () => ({ receipts, translations }),
+    [receipts, translations]
+  );
+
   const renderMessage = React.useCallback(
     ({ item }: { item: ChatMessage }) => {
       const isGroupMessage = isGroup && !item.deleted_at;
@@ -75,6 +91,8 @@ export default function ConversationMessageList({
         }
       }
 
+      const translation = translations?.get(item.id) ?? null;
+
       return (
         <ChatMessageBubble
           message={item}
@@ -86,6 +104,11 @@ export default function ConversationMessageList({
           onReply={onReply}
           onOpenImage={onOpenImage}
           onRetry={onRetry}
+          translation={translation}
+          targetLanguage={targetLanguage}
+          onTranslate={() => onTranslate?.(item.id)}
+          onToggleTranslation={() => onToggleTranslation?.(item.id)}
+          onRetryTranslation={() => onRetryTranslation?.(item.id)}
         />
       );
     },
@@ -99,6 +122,11 @@ export default function ConversationMessageList({
       onReply,
       onOpenImage,
       onRetry,
+      translations,
+      targetLanguage,
+      onTranslate,
+      onToggleTranslation,
+      onRetryTranslation,
     ]
   );
 
@@ -106,7 +134,7 @@ export default function ConversationMessageList({
     <FlatList
       style={styles.flex}
       data={messages}
-      extraData={receipts}
+      extraData={extraData}
       inverted
       keyExtractor={(item) => item.id}
       renderItem={renderMessage}

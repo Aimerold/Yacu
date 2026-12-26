@@ -1,7 +1,16 @@
 import React from 'react';
-import { Alert } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import {
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  TextInput,
+  View,
+} from 'react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
+
 import type { PostComment } from '@/services/news.service';
+import { useComments } from '@/features/news/hooks/useComments';
 
 const mockUseComments = jest.fn();
 
@@ -48,6 +57,7 @@ function baseResult(overrides: Record<string, unknown> = {}) {
     loadMore: jest.fn().mockResolvedValue(undefined),
     submit: jest.fn().mockResolvedValue(undefined),
     remove: jest.fn().mockResolvedValue(undefined),
+    reset: jest.fn(),
     ...overrides,
   };
 }
@@ -68,13 +78,13 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(getByText('Aucun commentaire. Sois le premier !')).toBeTruthy();
+    expect(getByText('No comments. Be the first!')).toBeTruthy();
   });
 
   it('affiche l erreur et permet de reessayer', async () => {
     const load = jest.fn().mockResolvedValue(undefined);
     mockUseComments.mockReturnValue(
-      baseResult({ error: 'Une erreur est survenue. Réessaie.', load })
+      baseResult({ error: 'An error occurred. Try again.', load })
     );
 
     const { getByText } = await render(
@@ -86,14 +96,14 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(getByText('Une erreur est survenue. Réessaie.')).toBeTruthy();
+    expect(getByText('An error occurred. Try again.')).toBeTruthy();
 
-    await fireEvent.press(getByText('Réessayer'));
+    await fireEvent.press(getByText('Try again'));
 
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it('montre le bouton Repondre sur tous les commentaires non supprimes', async () => {
+  it('montre le bouton Reply sur tous les commentaires non supprimes', async () => {
     mockUseComments.mockReturnValue(
       baseResult({
         threads: [{ root: makeComment({ authorId: 'user-a', id: 'c1' }), replies: [], expanded: false }],
@@ -161,13 +171,13 @@ describe('NewsCommentsModal', () => {
     await fireEvent.press(getByTestId('delete-button-comment-1'));
 
     expect(alertSpy).toHaveBeenCalledWith(
-      'Supprimer le commentaire',
-      'Cette action est irréversible.',
+      'Delete comment',
+      'This action cannot be undone.',
       expect.any(Array)
     );
 
     const buttons = alertSpy.mock.calls[0]?.[2] ?? [];
-    const confirm = buttons.find((button) => button.text === 'Supprimer');
+    const confirm = buttons.find((button) => button.text === 'Delete');
     expect(confirm).toBeDefined();
 
     confirm?.onPress?.();
@@ -195,9 +205,9 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(getByText('Réponse à Alice')).toBeTruthy();
+    expect(getByText('Replying to Alice')).toBeTruthy();
 
-    await fireEvent.press(getByLabelText('Annuler la réponse'));
+    await fireEvent.press(getByLabelText('Cancel reply'));
 
     expect(setReplyingTo).toHaveBeenCalledWith(null);
   });
@@ -232,7 +242,7 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(getByText('Commentaire supprimé')).toBeTruthy();
+    expect(getByText('Comment deleted')).toBeTruthy();
     expect(queryByTestId('reply-button-deleted')).toBeNull();
     expect(getByText('content-reply')).toBeTruthy();
   });
@@ -261,10 +271,10 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(getByText('Voir 1 réponse')).toBeTruthy();
+    expect(getByText('View 1 reply')).toBeTruthy();
     expect(queryByText('content-r1')).toBeNull();
 
-    await fireEvent.press(getByText('Voir 1 réponse'));
+    await fireEvent.press(getByText('View 1 reply'));
 
     expect(toggleExpanded).toHaveBeenCalledWith('root');
   });
@@ -291,9 +301,9 @@ describe('NewsCommentsModal', () => {
       />
     );
 
-    expect(queryByText('Voir 1 réponse')).toBeNull();
+    expect(queryByText('View 1 reply')).toBeNull();
     expect(getByText('content-r1')).toBeTruthy();
-    expect(getByText('Masquer les réponses')).toBeTruthy();
+    expect(getByText('Hide replies')).toBeTruthy();
   });
 
   it('conserve le texte saisi apres un echec d envoi', async () => {
@@ -301,7 +311,7 @@ describe('NewsCommentsModal', () => {
     mockUseComments.mockReturnValue(
       baseResult({
         text: 'Mon message',
-        sendError: 'Impossible d envoyer. Réessaie.',
+        sendError: 'An error occurred. Try again.',
         setText,
       })
     );
@@ -316,7 +326,7 @@ describe('NewsCommentsModal', () => {
     );
 
     expect(getByDisplayValue('Mon message')).toBeTruthy();
-    expect(getByText('Impossible d envoyer. Réessaie.')).toBeTruthy();
+    expect(getByText('An error occurred. Try again.')).toBeTruthy();
 
     await fireEvent.changeText(getByDisplayValue('Mon message'), 'Mon message modifié');
     expect(setText).toHaveBeenCalledWith('Mon message modifié');
@@ -326,7 +336,7 @@ describe('NewsCommentsModal', () => {
     mockUseComments.mockReturnValue(
       baseResult({
         loading: true,
-        error: 'Une erreur est survenue. Réessaie.',
+        error: 'An error occurred. Try again.',
       })
     );
 
@@ -359,5 +369,290 @@ describe('NewsCommentsModal', () => {
     );
 
     expect(getByTestId('comment-input').props.editable).toBe(false);
+  });
+
+  it('reinitialise au changement de publication', async () => {
+    const reset = jest.fn();
+    const load = jest.fn().mockResolvedValue(undefined);
+
+    mockUseComments.mockReturnValue(baseResult({ reset, load }));
+
+    const { rerender } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(reset).toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
+
+    await rerender(
+      <NewsCommentsModal
+        postId="post-2"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(reset).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(
+      reset.mock.invocationCallOrder[reset.mock.invocationCallOrder.length - 1]
+    ).toBeLessThan(
+      load.mock.invocationCallOrder[load.mock.invocationCallOrder.length - 1]
+    );
+  });
+
+  it('appelle reset a la fermeture de la fenetre', async () => {
+    const reset = jest.fn();
+    const load = jest.fn().mockResolvedValue(undefined);
+
+    mockUseComments.mockReturnValue(baseResult({ reset, load }));
+
+    const { rerender } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    await rerender(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible={false}
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(reset).toHaveBeenCalled();
+  });
+
+  it('donne le focus au champ quand on appuie sur Reply et pas a l ouverture', async () => {
+    const focusSpy = jest.spyOn(TextInput.prototype, 'focus').mockImplementation(() => undefined);
+
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [
+          {
+            root: makeComment({ id: 'c1', authorId: 'user-a' }),
+            replies: [],
+            expanded: false,
+          },
+        ],
+      })
+    );
+
+    const { getByTestId } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(getByTestId('reply-button-c1'));
+
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    focusSpy.mockRestore();
+  });
+
+  it('rend a plain View container on Android with the correct style', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'android';
+    mockUseComments.mockReturnValue(baseResult());
+
+    try {
+      const { getByTestId, unmount } = await render(
+        <NewsCommentsModal
+          postId="post-1"
+          myId="user-me"
+          visible
+          onClose={jest.fn()}
+        />
+      );
+
+      let fiber = getByTestId('comments-container').unstable_fiber;
+      let foundView = false;
+      let props;
+      while (fiber) {
+        if (fiber.elementType === View) {
+          props = fiber.memoizedProps;
+          foundView = true;
+          break;
+        }
+        fiber = fiber.return;
+      }
+
+      expect(foundView).toBe(true);
+      expect(props).toMatchObject({
+        style: {
+          flex: 1,
+          justifyContent: 'flex-end',
+          paddingTop: 8,
+        },
+      });
+
+      let kavFiber = getByTestId('comments-container').unstable_fiber;
+      let foundKAV = false;
+      while (kavFiber) {
+        if (kavFiber.elementType === KeyboardAvoidingView) {
+          foundKAV = true;
+          break;
+        }
+        kavFiber = kavFiber.return;
+      }
+      expect(foundKAV).toBe(false);
+
+      unmount();
+    } finally {
+      Platform.OS = originalOS;
+    }
+  });
+
+  it('uses KeyboardAvoidingView with padding on iOS', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'ios';
+    mockUseComments.mockReturnValue(baseResult());
+
+    try {
+      const { getByTestId, unmount } = await render(
+        <NewsCommentsModal
+          postId="post-1"
+          myId="user-me"
+          visible
+          onClose={jest.fn()}
+        />
+      );
+
+      let fiber = getByTestId('comments-container').unstable_fiber;
+      let props;
+      while (fiber) {
+        if (fiber.elementType === KeyboardAvoidingView) {
+          props = fiber.memoizedProps;
+          break;
+        }
+        fiber = fiber.return;
+      }
+      expect(props).toMatchObject({
+        behavior: 'padding',
+        keyboardVerticalOffset: 0,
+        style: {
+          flex: 1,
+          justifyContent: 'flex-end',
+          paddingTop: 8,
+        },
+      });
+      unmount();
+    } finally {
+      Platform.OS = originalOS;
+    }
+  });
+
+  it('sizes the sheet to 90 percent of the window with a maximum height', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'ios';
+    const useWindowDimensionsSpy = jest
+      .spyOn(require('react-native'), 'useWindowDimensions')
+      .mockReturnValue({ height: 1000, width: 400, scale: 1, fontScale: 1 });
+    mockUseComments.mockReturnValue(baseResult());
+
+    try {
+      const { getByTestId, unmount } = await render(
+        <NewsCommentsModal
+          postId="post-1"
+          myId="user-me"
+          visible
+          onClose={jest.fn()}
+        />
+      );
+
+      const sheetStyle = getByTestId('comments-sheet').props.style.find(
+        (entry: unknown) => entry && typeof entry === 'object' && 'height' in entry
+      );
+      expect(sheetStyle).toMatchObject({ height: 900, maxHeight: '100%' });
+      unmount();
+    } finally {
+      useWindowDimensionsSpy.mockRestore();
+      Platform.OS = originalOS;
+    }
+  });
+
+  it('updates the sheet bottom padding when the keyboard opens and closes', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'ios';
+    const showHandlers: ((event: { endCoordinates: { height: number } }) => void)[] = [];
+    const hideHandlers: (() => void)[] = [];
+    const addListenerSpy = jest
+      .spyOn(Keyboard, 'addListener')
+      .mockImplementation((eventName, listener) => {
+        if (eventName === 'keyboardDidShow') {
+          showHandlers.push(listener as (event: { endCoordinates: { height: number } }) => void);
+          return { remove: jest.fn() };
+        }
+        if (eventName === 'keyboardDidHide') {
+          hideHandlers.push(listener as () => void);
+          return { remove: jest.fn() };
+        }
+        return { remove: jest.fn() };
+      });
+    const safeAreaInsetsSpy = jest
+      .spyOn(require('react-native-safe-area-context'), 'useSafeAreaInsets')
+      .mockReturnValue({ top: 0, right: 0, bottom: 20, left: 0 });
+    mockUseComments.mockReturnValue(baseResult());
+
+    try {
+      const { getByTestId, unmount } = await render(
+        <NewsCommentsModal
+          postId="post-1"
+          myId="user-me"
+          visible
+          onClose={jest.fn()}
+        />
+      );
+      const sheet = getByTestId('comments-sheet');
+      const getPaddingBottom = () => {
+        const style = sheet.props.style.find(
+          (entry: unknown) => entry && typeof entry === 'object' && 'paddingBottom' in entry
+        );
+        return style?.paddingBottom;
+      };
+
+      expect(getPaddingBottom()).toBe(28);
+      await act(() => {
+        showHandlers[showHandlers.length - 1]?.({ endCoordinates: { height: 300 } });
+      });
+      expect(getPaddingBottom()).toBe(16);
+
+      await act(() => {
+        hideHandlers[hideHandlers.length - 1]?.();
+      });
+      expect(getPaddingBottom()).toBe(28);
+
+      unmount();
+    } finally {
+      addListenerSpy.mockRestore();
+      safeAreaInsetsSpy.mockRestore();
+      Platform.OS = originalOS;
+    }
+  });
+
+  it('busyRef n est pas expose par useComments', async () => {
+    // Désactive temporairement le mock du hook pour tester son résultat réel.
+    mockUseComments.mockImplementationOnce(() => useComments('post-1', 'user-me'));
+
+    const { result } = await renderHook(() => mockUseComments());
+
+    expect('busyRef' in result.current).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ export default function AppHeader({ showNewsButton = false }: AppHeaderProps) {
         <Pressable
           style={styles.newsButton}
           onPress={() => router.push('/news' as never)}
-          accessibilityLabel="Ouvrir le fil d'actualité"
+          accessibilityLabel="Open news feed"
           hitSlop={8}
         >
           <Ionicons name="newspaper-outline" size={22} color={colors.onAccent} />
@@ -40,7 +40,7 @@ export default function AppHeader({ showNewsButton = false }: AppHeaderProps) {
 
       <Pressable
         onPress={() => router.navigate('/(app)/(tabs)/settings')}
-        accessibilityLabel="Ouvrir les paramètres"
+        accessibilityLabel="Open settings"
         hitSlop={8}
       >
         <Avatar name={name} uri={profile?.avatar_url} size={40} />

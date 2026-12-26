@@ -17,10 +17,10 @@ jest.mock('@/services/news.service', () => ({
           ? error.message
           : '';
 
-    if (message.includes('post_not_found')) return 'Publication introuvable.';
+    if (message.includes('post_not_found')) return 'Post not found.';
     if (message.includes('rate_limited'))
-      return 'Tu as publié trop de fois. Réessaie dans un moment.';
-    return 'Une erreur est survenue. Réessaie.';
+      return 'You have posted too many times. Try again in a moment.';
+    return 'An error occurred. Try again.';
   },
 }));
 
@@ -299,7 +299,7 @@ describe('useNewsFeed', () => {
       }
     });
 
-    expect(caught?.message).toBe('Impossible de supprimer la publication. Réessaie.');
+    expect(caught?.message).toBe('Unable to delete the post. Try again.');
 
     await waitFor(() => {
       expect(result.current.posts).toHaveLength(3);

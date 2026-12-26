@@ -166,7 +166,7 @@ describe('CallScreen', () => {
       expect(getByText('Alice')).toBeTruthy();
     });
 
-    expect(getByText('Appel en attente de réponse…')).toBeTruthy();
+    expect(getByText('Call waiting for an answer…')).toBeTruthy();
     expect(getByTestId('cancel-button')).toBeTruthy();
   });
 
@@ -181,7 +181,7 @@ describe('CallScreen', () => {
       expect(getByText('Alice')).toBeTruthy();
     });
 
-    expect(getByText('Appel vidéo en attente de réponse…')).toBeTruthy();
+    expect(getByText('Video call waiting for an answer…')).toBeTruthy();
     expect(getByTestId('cancel-button')).toBeTruthy();
   });
 
@@ -200,7 +200,7 @@ describe('CallScreen', () => {
       expect(getByText('Bob')).toBeTruthy();
     });
 
-    expect(getByText('Appel audio entrant')).toBeTruthy();
+    expect(getByText('Incoming voice call')).toBeTruthy();
     expect(getByTestId('accept-button')).toBeTruthy();
     expect(getByTestId('decline-button')).toBeTruthy();
   });
@@ -220,7 +220,7 @@ describe('CallScreen', () => {
       expect(getByText('Bob')).toBeTruthy();
     });
 
-    expect(getByText('Appel vidéo entrant')).toBeTruthy();
+    expect(getByText('Incoming video call')).toBeTruthy();
     expect(getByTestId('accept-button')).toBeTruthy();
     expect(getByTestId('decline-button')).toBeTruthy();
     expect(getByTestId('accept-without-camera-button')).toBeTruthy();

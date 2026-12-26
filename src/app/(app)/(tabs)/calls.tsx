@@ -51,7 +51,7 @@ export default function CallsScreen() {
         if (active) setCalls(history);
       } catch (e) {
         const message =
-          e instanceof Error ? e.message : 'Impossible de charger les appels.';
+          e instanceof Error ? e.message           : 'Unable to load calls.';
 
         if (active) setError(message);
       } finally {
@@ -82,16 +82,16 @@ export default function CallsScreen() {
 
   function getLabel(item: CallHistoryItem) {
     const isCancelled = item.status === 'missed' && item.endReason === 'cancelled' && !item.isIncoming;
-    const prefix = item.mode === 'video' ? 'Appel vidéo' : 'Appel';
+    const prefix = item.mode === 'video' ? 'Video call' : 'Call';
 
-    if (isCancelled) return `${prefix} annulé`;
-    if (item.status === 'missed') return `${prefix} manqué`;
-    if (item.status === 'declined') return `${prefix} refusé`;
-    if (item.status === 'busy') return 'Appel occupé';
-    if (item.status === 'failed') return `${prefix} échoué`;
-    if (item.status === 'ended') return item.isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
+    if (isCancelled) return `${prefix} cancelled`;
+    if (item.status === 'missed') return `${prefix} missed`;
+    if (item.status === 'declined') return `${prefix} declined`;
+    if (item.status === 'busy') return 'Busy call';
+    if (item.status === 'failed') return `${prefix} failed`;
+    if (item.status === 'ended') return item.isIncoming ? `${prefix} incoming` : `${prefix} outgoing`;
 
-    return item.isIncoming ? `${prefix} entrant` : `${prefix} sortant`;
+    return item.isIncoming ? `${prefix} incoming` : `${prefix} outgoing`;
   }
 
   function getIconName(item: CallHistoryItem): keyof typeof Ionicons.glyphMap {
@@ -157,7 +157,7 @@ export default function CallsScreen() {
       const message =
         e instanceof Error
           ? e.message
-          : "Impossible de relancer l'appel.";
+          : 'Unable to call again.';
 
       setError(message);
     }
@@ -186,7 +186,7 @@ export default function CallsScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Appels</Text>
+      <Text style={styles.title}>Calls</Text>
 
       <FlatList
         data={calls}
@@ -222,7 +222,7 @@ export default function CallsScreen() {
           </Pressable>
         )}
         ListEmptyComponent={
-          <Text style={styles.empty}>Aucun appel pour le moment.</Text>
+          <Text style={styles.empty}>No calls yet.</Text>
         }
       />
     </View>

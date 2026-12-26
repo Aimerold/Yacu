@@ -17,10 +17,10 @@ import type { FeedPost } from '@/services/news.service';
 import { reportPost } from '@/services/news.service';
 
 const REPORT_REASONS = [
-  { value: 'inappropriate', label: 'Contenu inapproprié' },
-  { value: 'harassment', label: 'Harcèlement ou menaces' },
-  { value: 'spam', label: 'Spam ou publicité' },
-  { value: 'impersonation', label: "Usurpation d'identité" },
+  { value: 'inappropriate', label: 'Inappropriate content' },
+  { value: 'harassment', label: 'Harassment or threats' },
+  { value: 'spam', label: 'Spam or advertising' },
+  { value: 'impersonation', label: 'Impersonation' },
 ];
 
 type Props = {
@@ -53,19 +53,19 @@ export default function NewsPostCard({
   function handleMenuPress() {
     if (isMine) {
       Alert.alert(
-        'Supprimer la publication',
-        'Cette action est irréversible.',
+        'Delete post',
+        'This action cannot be undone.',
         [
-          { text: 'Annuler', style: 'cancel' },
+          { text: 'Cancel', style: 'cancel' },
           {
-            text: 'Supprimer',
+            text: 'Delete',
             style: 'destructive',
             onPress: () =>
               void onDelete().catch((error: unknown) => {
                 const message =
                   error instanceof Error
                     ? error.message
-                    : 'Impossible de supprimer la publication. Réessaie.';
+                    : 'Unable to delete the post. Try again.';
                 showNotice(message);
               }),
           },
@@ -84,9 +84,9 @@ export default function NewsPostCard({
       await reportPost(post.id, reportReason);
       setReportVisible(false);
       setReportReason(null);
-      showNotice('Signalement envoyé.');
+      showNotice('Report submitted.');
     } catch {
-      showNotice('Impossible d\'envoyer le signalement. Réessaie.');
+      showNotice('Unable to send the report. Try again.');
     } finally {
       setReporting(false);
     }
@@ -116,7 +116,7 @@ export default function NewsPostCard({
       showNotice(
         error instanceof Error
           ? error.message
-          : "Impossible de mettre à jour le J'aime. Réessaie."
+          : 'Unable to update the reaction. Try again.'
       );
     });
   }
@@ -126,7 +126,7 @@ export default function NewsPostCard({
       <View style={styles.card} testID={`post-${post.id}`}>
         <View style={styles.header}>
           <Avatar
-            name={displayName || 'Utilisateur'}
+            name={displayName || 'User'}
             uri={post.authorAvatarUrl}
             size={44}
           />
@@ -140,7 +140,7 @@ export default function NewsPostCard({
             style={styles.menuButton}
             onPress={handleMenuPress}
             disabled={disabled || reporting}
-            accessibilityLabel={isMine ? 'Supprimer' : 'Signaler'}
+            accessibilityLabel={isMine ? 'Delete' : 'Report'}
           >
             <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
           </Pressable>
@@ -157,7 +157,7 @@ export default function NewsPostCard({
             style={styles.likeButton}
             onPress={handleLikePress}
             disabled={disabled}
-            accessibilityLabel={liked ? "Je n'aime plus" : "J'aime"}
+            accessibilityLabel={liked ? 'Unlike' : 'Like'}
           >
             <Ionicons
               name={liked ? 'heart' : 'heart-outline'}
@@ -173,7 +173,7 @@ export default function NewsPostCard({
             style={styles.commentButton}
             onPress={() => onOpenComments?.()}
             disabled={disabled}
-            accessibilityLabel="Ouvrir les commentaires"
+            accessibilityLabel="Open comments"
           >
             <Ionicons name="chatbubble-outline" size={18} color={colors.textMuted} />
             <Text style={styles.commentCount}>{post.commentCount}</Text>
@@ -196,8 +196,8 @@ export default function NewsPostCard({
       >
         <View style={styles.overlay}>
           <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Signaler @{post.authorUsername}</Text>
-            <Text style={styles.sheetSubtitle}>Quel est le problème ?</Text>
+            <Text style={styles.sheetTitle}>Report @{post.authorUsername}</Text>
+            <Text style={styles.sheetSubtitle}>What is the problem?</Text>
 
             {REPORT_REASONS.map((item) => {
               const selected = reportReason === item.value;
@@ -225,7 +225,7 @@ export default function NewsPostCard({
                 }}
                 disabled={reporting}
               >
-                <Text style={styles.cancelText}>Annuler</Text>
+                <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
 
               <Pressable
@@ -240,7 +240,7 @@ export default function NewsPostCard({
                 {reporting ? (
                   <ActivityIndicator color={colors.onAccent} />
                 ) : (
-                  <Text style={styles.submitText}>Envoyer</Text>
+                  <Text style={styles.submitText}>Send</Text>
                 )}
               </Pressable>
             </View>
@@ -270,7 +270,7 @@ function PostImage({ uri }: PostImageProps) {
   if (failed) {
     return (
       <View style={styles.imagePlaceholder}>
-        <Text style={styles.imagePlaceholderText}>Image indisponible</Text>
+        <Text style={styles.imagePlaceholderText}>Image unavailable</Text>
       </View>
     );
   }
@@ -295,7 +295,7 @@ function PostImage({ uri }: PostImageProps) {
           setLoaded(true);
         }}
         onError={() => setFailed(true)}
-        accessibilityLabel="Photo de la publication"
+        accessibilityLabel="Post photo"
       />
     </View>
   );

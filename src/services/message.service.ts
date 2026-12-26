@@ -190,7 +190,7 @@ export async function sendAudioMessage(params: {
     !Number.isFinite(params.audioDurationMs) ||
     params.audioDurationMs <= 0
   ) {
-    throw new Error('Durée audio invalide.');
+    throw new Error('Invalid audio duration.');
   }
 
   if (!params.mediaPath?.trim()) {

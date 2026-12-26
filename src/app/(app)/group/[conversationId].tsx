@@ -48,7 +48,7 @@ export default function GroupInfoScreen() {
   // Cette fonction récupère les données sans modifier directement le state.
   const fetchGroupData = useCallback(async () => {
     if (!conversationId) {
-      throw new Error('Identifiant du groupe introuvable.');
+      throw new Error('Group ID not found.');
     }
 
     const [result, groupResult, userId] = await Promise.all([
@@ -77,7 +77,7 @@ export default function GroupInfoScreen() {
         if (!active) return;
 
         const message =
-          e instanceof Error ? e.message : 'Erreur inconnue.';
+          e instanceof Error ? e.message : 'Unknown error.';
 
         console.log('[Yacu GroupInfo] Erreur:', e);
         setError(message);
@@ -110,7 +110,7 @@ export default function GroupInfoScreen() {
       setError('');
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : 'Erreur inconnue.';
+        e instanceof Error ? e.message : 'Unknown error.';
 
       console.log('[Yacu GroupInfo] Erreur:', e);
       setError(message);
@@ -135,17 +135,17 @@ export default function GroupInfoScreen() {
     if (!conversationId) return;
 
     Alert.alert(
-      'Retirer le membre',
-      `Retirer ${
+      'Remove member',
+      `Remove ${
         member.display_name || member.username
-      } du groupe ?`,
+      } from the group?`,
       [
         {
-          text: 'Annuler',
+          text: 'Cancel',
           style: 'cancel',
         },
         {
-          text: 'Retirer',
+          text: 'Remove',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -160,14 +160,14 @@ export default function GroupInfoScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de retirer ce membre.';
+                    : 'Unable to remove this member.';
 
                 console.log(
                   '[Yacu GroupInfo] Erreur retirer membre:',
                   e
                 );
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               }
             })();
           },
@@ -180,15 +180,15 @@ export default function GroupInfoScreen() {
     if (!conversationId || leaving) return;
 
     Alert.alert(
-      'Quitter le groupe',
-      'Tu ne pourras plus voir les nouveaux messages de ce groupe.',
+      'Leave group',
+      'You will no longer see new messages in this group.',
       [
         {
-          text: 'Annuler',
+          text: 'Cancel',
           style: 'cancel',
         },
         {
-          text: 'Quitter',
+          text: 'Leave',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -202,14 +202,14 @@ export default function GroupInfoScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de quitter le groupe.';
+                    : 'Unable to leave the group.';
 
                 console.log(
                   '[Yacu GroupInfo] Erreur quitter groupe:',
                   e
                 );
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               } finally {
                 setLeaving(false);
               }
@@ -226,15 +226,15 @@ export default function GroupInfoScreen() {
     const name = member.display_name || member.username;
 
     Alert.alert(
-      'Promouvoir admin',
-      `Donner les droits admin à ${name} ?`,
+      'Promote to admin',
+      `Give ${name} admin rights?`,
       [
         {
-          text: 'Annuler',
+          text: 'Cancel',
           style: 'cancel',
         },
         {
-          text: 'Promouvoir',
+          text: 'Promote',
           onPress: () => {
             void (async () => {
               try {
@@ -248,14 +248,14 @@ export default function GroupInfoScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de promouvoir ce membre.';
+                    : 'Unable to promote this member.';
 
                 console.log(
                   '[Yacu GroupInfo] Erreur promote:',
                   e
                 );
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               }
             })();
           },
@@ -270,15 +270,15 @@ export default function GroupInfoScreen() {
     const name = member.display_name || member.username;
 
     Alert.alert(
-      'Rétrograder',
-      `Retirer les droits admin à ${name} ?`,
+      'Demote',
+      `Remove admin rights from ${name}?`,
       [
         {
-          text: 'Annuler',
+          text: 'Cancel',
           style: 'cancel',
         },
         {
-          text: 'Rétrograder',
+          text: 'Demote',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -293,14 +293,14 @@ export default function GroupInfoScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de rétrograder ce membre.';
+                    : 'Unable to demote this member.';
 
                 console.log(
                   '[Yacu GroupInfo] Erreur demote:',
                   e
                 );
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               }
             })();
           },
@@ -327,7 +327,7 @@ export default function GroupInfoScreen() {
             numberOfLines={1}
           >
             {name}
-            {isMe ? ' · Toi' : ''}
+            {isMe ? ' · You' : ''}
           </Text>
 
           <Text
@@ -339,7 +339,7 @@ export default function GroupInfoScreen() {
         </View>
 
         <Text style={styles.role}>
-          {item.role === 'admin' ? 'Admin' : 'Membre'}
+          {item.role === 'admin' ? 'Admin' : 'Member'}
         </Text>
 
         {isAdmin && !isMe && (
@@ -348,7 +348,7 @@ export default function GroupInfoScreen() {
               <Pressable
                 onPress={() => handleDemote(item)}
                 hitSlop={10}
-                accessibilityLabel={`Rétrograder ${name}`}
+                accessibilityLabel={`Demote ${name}`}
                 style={styles.actionButton}
               >
                 <Ionicons
@@ -361,7 +361,7 @@ export default function GroupInfoScreen() {
               <Pressable
                 onPress={() => handlePromote(item)}
                 hitSlop={10}
-                accessibilityLabel={`Promouvoir ${name} admin`}
+                accessibilityLabel={`Promote ${name} to admin`}
                 style={styles.actionButton}
               >
                 <Ionicons
@@ -375,7 +375,7 @@ export default function GroupInfoScreen() {
             <Pressable
               onPress={() => handleRemove(item)}
               hitSlop={10}
-              accessibilityLabel={`Retirer ${name} du groupe`}
+              accessibilityLabel={`Remove ${name} from the group`}
               style={styles.actionButton}
             >
               <Ionicons
@@ -391,7 +391,7 @@ export default function GroupInfoScreen() {
   }
 
   function renderHeader() {
-    const groupName = group?.name ?? 'Groupe';
+    const groupName = group?.name ?? 'Group';
 
     return (
       <View>
@@ -411,7 +411,7 @@ export default function GroupInfoScreen() {
             </Text>
 
             <Text style={styles.groupMeta}>
-              {members.length} membre
+              {members.length} member
               {members.length > 1 ? 's' : ''}
             </Text>
           </View>
@@ -427,7 +427,7 @@ export default function GroupInfoScreen() {
                 params: { conversationId },
               })
             }
-            accessibilityLabel="Modifier la photo du groupe"
+            accessibilityLabel="Change group photo"
           >
             <Ionicons
               name="camera"
@@ -436,13 +436,13 @@ export default function GroupInfoScreen() {
             />
 
             <Text style={styles.editPhotoText}>
-              Modifier la photo
+              Change photo
             </Text>
           </Pressable>
         )}
 
         <Text style={styles.title}>
-          Membres du groupe
+          Group members
         </Text>
 
         {error ? (
@@ -450,7 +450,7 @@ export default function GroupInfoScreen() {
         ) : null}
 
         <Text style={styles.count}>
-          {members.length} membre
+          {members.length} member
           {members.length > 1 ? 's' : ''}
         </Text>
 
@@ -464,7 +464,7 @@ export default function GroupInfoScreen() {
                 params: { conversationId },
               })
             }
-            accessibilityLabel="Ajouter des membres"
+            accessibilityLabel="Add members"
           >
             <Ionicons
               name="person-add"
@@ -473,7 +473,7 @@ export default function GroupInfoScreen() {
             />
 
             <Text style={styles.addMembersText}>
-              Ajouter des membres
+              Add members
             </Text>
           </Pressable>
         )}
@@ -488,7 +488,7 @@ export default function GroupInfoScreen() {
                 params: { conversationId },
               })
             }
-            accessibilityLabel="Modifier le groupe"
+            accessibilityLabel="Edit group"
           >
             <Ionicons
               name="create-outline"
@@ -497,7 +497,7 @@ export default function GroupInfoScreen() {
             />
 
             <Text style={styles.editGroupText}>
-              Modifier le groupe
+              Edit group
             </Text>
           </Pressable>
         )}
@@ -516,7 +516,7 @@ export default function GroupInfoScreen() {
             ]}
             onPress={handleLeave}
             disabled={leaving}
-            accessibilityLabel="Quitter le groupe"
+            accessibilityLabel="Leave group"
           >
             {leaving ? (
               <ActivityIndicator
@@ -533,8 +533,8 @@ export default function GroupInfoScreen() {
 
             <Text style={styles.leaveText}>
               {leaving
-                ? 'Quitter...'
-                : 'Quitter le groupe'}
+                ? 'Leaving...'
+                : 'Leave group'}
             </Text>
           </Pressable>
         )}

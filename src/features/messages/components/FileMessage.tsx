@@ -69,7 +69,7 @@ function FileMessageContent({
     };
   }, [mediaPath, fileName]);
 
-  const displayName = fileName ?? 'Fichier';
+  const displayName = fileName ?? 'File';
   const sizeLabel = fileSize ? formatFileSize(fileSize) : '';
 
   function handlePress() {
@@ -122,7 +122,7 @@ function FileMessagePlaceholder({ kind }: { kind: 'loading' | 'error' }) {
 
       <View style={styles.info}>
         <Text style={styles.placeholderText}>
-          {kind === 'error' ? 'Fichier indisponible' : 'Chargement...'}
+          {kind === 'error' ? 'File unavailable' : 'Loading...'}
         </Text>
       </View>
     </View>

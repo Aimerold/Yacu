@@ -46,7 +46,7 @@ export default function ProfileEditScreen() {
         setBio(result.bio ?? '');
       } catch {
         if (active) {
-          setError('Impossible de charger ton profil.');
+          setError('Unable to load your profile.');
         }
       } finally {
         if (active) {
@@ -79,13 +79,13 @@ export default function ProfileEditScreen() {
 
     if (nextName !== (profile.display_name ?? '')) {
       if (!nextName) {
-        setError("Le nom d'affichage ne peut pas être vide.");
+        setError('The display name cannot be empty.');
         return;
       }
 
       if (nextName.length > DISPLAY_NAME_MAX) {
         setError(
-          `Le nom d'affichage ne peut pas dépasser ${DISPLAY_NAME_MAX} caractères.`
+          `The display name cannot exceed ${DISPLAY_NAME_MAX} characters.`
         );
         return;
       }
@@ -95,41 +95,41 @@ export default function ProfileEditScreen() {
 
     if (nextUsername !== profile.username) {
       if (!nextUsername) {
-        setError("Saisis un nom d'utilisateur.");
+        setError('Enter a username.');
         return;
       }
 
       if (nextUsername.length < 3) {
         setError(
-          "Le nom d'utilisateur doit contenir au moins 3 caractères."
+          'The username must contain at least 3 characters.'
         );
         return;
       }
 
       if (nextUsername.length > 20) {
         setError(
-          "Le nom d'utilisateur ne peut pas dépasser 20 caractères."
+          'The username cannot exceed 20 characters.'
         );
         return;
       }
 
       if (/\s/.test(nextUsername)) {
         setError(
-          "Le nom d'utilisateur ne doit pas contenir d'espace. Utilise _ pour séparer les mots."
+          'The username cannot contain spaces. Use _ to separate words.'
         );
         return;
       }
 
       if (nextUsername.includes('@')) {
         setError(
-          "Saisis ton nom d'utilisateur sans le symbole @."
+          'Enter your username without the @ symbol.'
         );
         return;
       }
 
       if (!/^[a-z0-9_]+$/.test(nextUsername)) {
         setError(
-          "Le nom d'utilisateur accepte uniquement les lettres de a à z, les chiffres et _. Les accents, points et tirets ne sont pas autorisés."
+          'The username accepts only letters a to z, numbers, and _. Accents, periods, and hyphens are not allowed.'
         );
         return;
       }
@@ -140,7 +140,7 @@ export default function ProfileEditScreen() {
     if (nextBio !== (profile.bio ?? '')) {
       if (nextBio.length > BIO_MAX) {
         setError(
-          `La biographie ne peut pas dépasser ${BIO_MAX} caractères.`
+          `The bio cannot exceed ${BIO_MAX} characters.`
         );
         return;
       }
@@ -167,10 +167,10 @@ export default function ProfileEditScreen() {
         message.includes('unique') ||
         message.includes('23505')
       ) {
-        setError("Ce nom d'utilisateur est déjà pris.");
+        setError('This username is already taken.');
       } else {
         setError(
-          "Impossible d'enregistrer les modifications. Réessaie."
+          'Unable to save changes. Try again.'
         );
       }
     } finally {
@@ -194,10 +194,10 @@ export default function ProfileEditScreen() {
           onPress={() => router.back()}
           hitSlop={12}
         >
-          <Text style={styles.back}>← Annuler</Text>
+          <Text style={styles.back}>← Cancel</Text>
         </Pressable>
 
-        <Text style={styles.title}>Modifier mon profil</Text>
+        <Text style={styles.title}>Edit profile</Text>
 
         {loading ? (
           <ActivityIndicator
@@ -209,18 +209,18 @@ export default function ProfileEditScreen() {
           <Text style={styles.error}>{error}</Text>
         ) : (
           <View>
-            <Text style={styles.label}>Nom d&apos;affichage</Text>
+            <Text style={styles.label}>Display name</Text>
 
             <TextInput
               style={styles.input}
               value={displayName}
               onChangeText={setDisplayName}
               maxLength={DISPLAY_NAME_MAX}
-              placeholder="Ton nom"
+              placeholder="Your name"
               placeholderTextColor="#8493A8"
             />
 
-            <Text style={styles.label}>Nom d&apos;utilisateur</Text>
+            <Text style={styles.label}>Username</Text>
 
             <TextInput
               style={styles.input}
@@ -233,11 +233,11 @@ export default function ProfileEditScreen() {
             />
 
             <Text style={styles.usernameHint}>
-              De 3 à 20 caractères : lettres sans accent,
-              chiffres et _. Sans espace ni @.
+              3 to 20 characters: letters without accents,
+              numbers and _. No spaces or @.
             </Text>
 
-            <Text style={styles.label}>Biographie</Text>
+            <Text style={styles.label}>Bio</Text>
 
             <TextInput
               style={[styles.input, styles.bioInput]}
@@ -245,7 +245,7 @@ export default function ProfileEditScreen() {
               onChangeText={setBio}
               maxLength={BIO_MAX}
               multiline
-              placeholder="Parle un peu de toi"
+              placeholder="Tell us about yourself"
               placeholderTextColor="#8493A8"
             />
 
@@ -268,7 +268,7 @@ export default function ProfileEditScreen() {
               {saving ? (
                 <ActivityIndicator color="#081426" />
               ) : (
-                <Text style={styles.saveText}>Enregistrer</Text>
+                <Text style={styles.saveText}>Save</Text>
               )}
             </Pressable>
           </View>

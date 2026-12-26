@@ -60,7 +60,7 @@ export function useCreatePost(
         }
       } catch (e) {
         onNotice(
-          e instanceof MediaError ? e.message : "Impossible d'ajouter la photo."
+          e instanceof MediaError ? e.message : 'Unable to add the photo.'
         );
       }
     },

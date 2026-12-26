@@ -34,29 +34,29 @@ function previewOf(
   const prefix = isGroup && live?.name ? `${live.name} ` : '';
 
   if (live?.recording) {
-    return `${prefix}enregistre un message vocal…`;
+    return `${prefix}is recording a voice message…`;
   }
 
   if (live?.typing) {
-    return `${prefix}en train d'écrire…`;
+    return `${prefix}is typing…`;
   }
 
   const last = conversation.last_message;
 
-  if (!last) return 'Aucun message';
+  if (!last) return 'No messages';
 
   const text =
     last.type === 'image'
       ? '📷 Photo'
       : last.type === 'file'
-        ? '📎 Fichier'
+        ? '📎 File'
         : last.type === 'audio'
-          ? '🎙️ Message vocal'
+          ? '🎙️ Voice message'
           : last.type === 'call_log'
-            ? '📞 Appel'
+            ? '📞 Call'
             : last.content ?? '';
 
-  return last.mine ? `Toi : ${text}` : text;
+  return last.mine ? `You: ${text}` : text;
 }
 
 
@@ -98,11 +98,11 @@ export default function ChatsScreen() {
       setError('');
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : 'Erreur inconnue.';
+        e instanceof Error ? e.message : 'Unknown error.';
 
 
       console.log('[Yacu Chats] Erreur:', e);
-      setError(`Impossible de charger tes conversations : ${message}`);
+      setError(`Unable to load your chats: ${message}`);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -198,16 +198,16 @@ export default function ChatsScreen() {
 
       <View style={styles.body}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>Conversations</Text>
+          <Text style={styles.title}>Chats</Text>
 
 
           <Pressable
             style={styles.createGroupButton}
             onPress={openCreateGroup}
-            accessibilityLabel="Créer un groupe"
+            accessibilityLabel="Create group"
           >
             <Ionicons name="people" size={18} color={colors.onAccent} />
-            <Text style={styles.createGroupText}>Groupe</Text>
+            <Text style={styles.createGroupText}>Group</Text>
           </Pressable>
         </View>
 
@@ -216,7 +216,7 @@ export default function ChatsScreen() {
           <Ionicons name="search" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Rechercher une conversation..."
+            placeholder="Search chats..."
             placeholderTextColor={colors.textMuted}
             value={query}
             onChangeText={setQuery}
@@ -228,7 +228,7 @@ export default function ChatsScreen() {
             <Pressable
               onPress={() => setQuery('')}
               hitSlop={10}
-              accessibilityLabel="Effacer la recherche"
+              accessibilityLabel="Clear search"
             >
               <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </Pressable>
@@ -262,13 +262,12 @@ export default function ChatsScreen() {
                 <Text style={styles.emptyTitle}>
                   {error ||
                     (noResults
-                      ? `Aucun résultat pour « ${trimmedQuery} »`
-                      : 'Aucune conversation')}
+                      ? `No results for “${trimmedQuery}”`
+                      : 'No chats')}
                 </Text>
                 {!error && !noResults && (
                   <Text style={styles.emptyText}>
-                    Va dans Contacts, ouvre un profil et appuie sur « Envoyer un
-                    message ».
+                    Go to Contacts, open a profile, and tap “Send message”.
                   </Text>
                 )}
               </View>
@@ -276,10 +275,10 @@ export default function ChatsScreen() {
             renderItem={({ item }) => {
               const isGroup = item.type === 'group';
               const name = isGroup
-                ? item.name || 'Groupe'
+                ? item.name || 'Group'
                 : item.other_user?.display_name ||
                   item.other_user?.username ||
-                  'Utilisateur';
+                  'User';
               const hasUnread = item.unread_count > 0;
               const time = item.last_message
                 ? formatListTime(item.last_message.created_at)

@@ -24,11 +24,11 @@ export async function createGroup(
   const trimmedName = name.trim();
 
   if (trimmedName.length < 2) {
-    throw new Error('Le nom du groupe doit contenir au moins 2 caractères.');
+    throw new Error('The group name must contain at least 2 characters.');
   }
 
   if (memberIds.length === 0) {
-    throw new Error('Sélectionne au moins un membre.');
+    throw new Error('Select at least one member.');
   }
 
   const { data, error } = await supabase.rpc('create_group', {
@@ -37,7 +37,7 @@ export async function createGroup(
   });
 
   if (error) throw new Error(error.message);
-  if (!data) throw new Error('Impossible de créer le groupe.');
+  if (!data) throw new Error('Unable to create the group.');
 
   return {
     conversationId: data as string,
@@ -67,7 +67,7 @@ export async function addGroupMembers(
   userIds: string[]
 ): Promise<void> {
   if (userIds.length === 0) {
-    throw new Error('Sélectionne au moins un membre.');
+    throw new Error('Select at least one member.');
   }
 
   const { error } = await supabase.rpc('add_group_members', {
@@ -107,7 +107,7 @@ export async function updateGroup(
   const trimmedName = name.trim();
 
   if (trimmedName.length < 2) {
-    throw new Error('Le nom du groupe doit contenir au moins 2 caractères.');
+    throw new Error('The group name must contain at least 2 characters.');
   }
 
   const { error } = await supabase.rpc('update_group', {
@@ -209,15 +209,15 @@ async function prepareGroupAvatar(
       base64: true,
     });
   } catch {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   if (!result.base64) {
-    throw new MediaError('Impossible de préparer la photo.');
+    throw new MediaError('Unable to prepare the photo.');
   }
 
   if (Math.floor((result.base64.length * 3) / 4) > GROUP_AVATAR_MAX_BYTES) {
-    throw new MediaError('Photo trop volumineuse (2 Mo maximum).');
+    throw new MediaError('Photo is too large (2 MB maximum).');
   }
 
   return { uri: result.uri, base64: result.base64 };
@@ -232,7 +232,7 @@ export async function pickGroupAvatar(
 
     if (!permission.granted) {
       throw new MediaError(
-        "Autorise l'accès à la caméra dans les réglages de ton téléphone."
+        'Allow camera access in your phone settings.'
       );
     }
   }
@@ -262,7 +262,7 @@ export async function uploadGroupAvatar(
   const estimatedBytes = Math.floor((imageBase64.length * 3) / 4);
 
   if (estimatedBytes > GROUP_AVATAR_MAX_BYTES) {
-    throw new MediaError('Photo trop volumineuse (2 Mo maximum).');
+    throw new MediaError('Photo is too large (2 MB maximum).');
   }
 
   const path = `${conversationId}.jpg`;
@@ -275,7 +275,7 @@ export async function uploadGroupAvatar(
     });
 
   if (uploadError) {
-    throw new MediaError("Impossible d'envoyer la photo. Réessaie.");
+    throw new MediaError('Unable to upload the photo. Try again.');
   }
 
   const url = supabase.storage
@@ -289,7 +289,7 @@ export async function uploadGroupAvatar(
     .eq('type', 'group');
 
   if (updateError) {
-    throw new MediaError("Impossible d'enregistrer la photo. Réessaie.");
+    throw new MediaError('Unable to save the photo. Try again.');
   }
 
   return url;

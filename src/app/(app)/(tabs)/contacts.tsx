@@ -46,14 +46,14 @@ export default function ContactsScreen() {
     loadLists: activeTab !== 'discover',
   });
 
-  // ✅ Chargement initial de la liste "Découvrir"
+  // ✅ Loading initial de la liste "Discover"
   useEffect(() => {
     async function loadDiscover() {
       try {
         const results = await getDiscoverUsers(100);
         setDiscoverUsers(results);
       } catch (error) {
-        console.error('Erreur chargement découverte:', error);
+        console.error('Discover loading error:', error);
       } finally {
         setDiscoverLoading(false);
       }
@@ -64,7 +64,7 @@ export default function ContactsScreen() {
   async function handleSearch() {
     if (query.trim().length < 2) {
       setUsers([]);
-      setSearchError('Saisis au moins 2 caractères.');
+      setSearchError('Enter at least 2 characters.');
       return;
     }
 
@@ -74,10 +74,10 @@ export default function ContactsScreen() {
     try {
       const results = await searchUsers(query);
       setUsers(results);
-      if (results.length === 0) setSearchError('Aucun utilisateur trouvé.');
+      if (results.length === 0) setSearchError('No users found.');
     } catch (error) {
-      console.error('Erreur de recherche :', error);
-      setSearchError('Impossible de rechercher les utilisateurs.');
+      console.error('Search error:', error);
+      setSearchError('Unable to search for users.');
     } finally {
       setSearchLoading(false);
     }
@@ -86,12 +86,12 @@ export default function ContactsScreen() {
   const requestSections = useMemo<ContactSection[]>(() => {
     const sections: ContactSection[] = [
       {
-        title: 'Demandes reçues',
+        title: 'Requests received',
         kind: 'received',
         data: friendships.incomingRequests,
       },
       {
-        title: 'Demandes envoyées',
+        title: 'Requests sent',
         kind: 'sent',
         data: friendships.outgoingRequests,
       },
@@ -145,7 +145,7 @@ export default function ContactsScreen() {
             style={styles.profileButton}
             onPress={() => openProfile(item.id)}
           >
-            <Text style={styles.profileButtonText}>Voir</Text>
+            <Text style={styles.profileButtonText}>View</Text>
           </Pressable>
           {renderFriendAction(
             item.id,
@@ -197,8 +197,8 @@ export default function ContactsScreen() {
 
   const emptyListMessage =
     activeTab === 'requests'
-      ? 'Tu n’as aucune demande pour le moment.'
-      : 'Tu n’as pas encore d’amis.';
+      ? 'You have no requests right now.'
+      : 'You do not have any friends yet.';
 
   return (
     <View style={styles.container}>
@@ -207,18 +207,18 @@ export default function ContactsScreen() {
       <View style={styles.body}>
         <View style={styles.tabs}>
           <TabButton
-            label="Découvrir"
+            label="Discover"
             selected={activeTab === 'discover'}
             onPress={() => setActiveTab('discover')}
           />
           <TabButton
-            label="Demandes"
+            label="Requests"
             badge={friendships.incomingCount}
             selected={activeTab === 'requests'}
             onPress={() => setActiveTab('requests')}
           />
           <TabButton
-            label="Amis"
+            label="Friends"
             selected={activeTab === 'friends'}
             onPress={() => setActiveTab('friends')}
           />
@@ -226,15 +226,15 @@ export default function ContactsScreen() {
 
         {activeTab === 'discover' ? (
           <>
-            <Text style={styles.heading}>Découvrir</Text>
+            <Text style={styles.heading}>Discover</Text>
             <Text style={styles.subtitle}>
-              Recherche et découvre les membres de Yacu.
+              Search and discover Yacu members.
             </Text>
 
             <View style={styles.searchRow}>
               <TextInput
                 style={styles.input}
-                placeholder="Nom ou nom d’utilisateur..."
+                placeholder="Name or username..."
                 placeholderTextColor={colors.textMuted}
                 value={query}
                 onChangeText={setQuery}
@@ -250,7 +250,7 @@ export default function ContactsScreen() {
                 onPress={handleSearch}
                 disabled={searchLoading}
               >
-                <Text style={styles.searchButtonText}>Chercher</Text>
+                <Text style={styles.searchButtonText}>Search</Text>
               </Pressable>
             </View>
 
@@ -268,7 +268,7 @@ export default function ContactsScreen() {
                   keyboardShouldPersistTaps="handled"
                   renderItem={renderSearchResult}
                   ListEmptyComponent={
-                    <EmptyState message="Aucun utilisateur à découvrir pour le moment." />
+                    <EmptyState message="No users to discover right now." />
                   }
                 />
               </>
@@ -277,7 +277,7 @@ export default function ContactsScreen() {
         ) : (
           <>
             <Text style={styles.heading}>
-              {activeTab === 'requests' ? 'Demandes' : 'Amis'}
+              {activeTab === 'requests' ? 'Requests' : 'Friends'}
             </Text>
             {!!friendships.error && (
               <Text style={styles.message}>{friendships.error}</Text>
@@ -370,7 +370,7 @@ function EmptyState({ message }: { message: string }) {
     <View style={styles.empty}>
       <Text style={styles.emptyTitle}>{message}</Text>
       <Text style={styles.emptyText}>
-        Les nouvelles relations apparaîtront ici.
+        New relationships will appear here.
       </Text>
     </View>
   );

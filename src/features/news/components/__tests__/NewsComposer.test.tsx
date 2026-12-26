@@ -31,7 +31,7 @@ describe('NewsComposer preview', () => {
   it('shows the whole photo with resizeMode contain and dimensions respecting aspect ratio', async () => {
     const { getByLabelText } = await renderComposer(makeImage(400, 200));
 
-    const preview = getByLabelText('Aperçu de la photo');
+    const preview = getByLabelText('Photo preview');
     expect(preview.props.resizeMode).toBe('contain');
     expect(preview.props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ width: 160, height: 80 })])
@@ -41,7 +41,7 @@ describe('NewsComposer preview', () => {
   it('uses portrait dimensions without cropping', async () => {
     const { getByLabelText } = await renderComposer(makeImage(200, 400));
 
-    const preview = getByLabelText('Aperçu de la photo');
+    const preview = getByLabelText('Photo preview');
     expect(preview.props.resizeMode).toBe('contain');
     expect(preview.props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ width: 60, height: 120 })])
@@ -51,10 +51,10 @@ describe('NewsComposer preview', () => {
   it('falls back to a square placeholder when no image is provided', async () => {
     const { queryByLabelText } = await renderComposer(null);
 
-    expect(queryByLabelText('Aperçu de la photo')).toBeNull();
+    expect(queryByLabelText('Photo preview')).toBeNull();
   });
 
-  it('desactive le bouton Publier sans contenu', async () => {
+  it('desactive le bouton Publish sans contenu', async () => {
     const { getByLabelText } = await render(
       <NewsComposer
         content=""
@@ -68,7 +68,7 @@ describe('NewsComposer preview', () => {
       />
     );
 
-    expect(getByLabelText('Publier').props.accessibilityState.disabled).toBe(true);
+    expect(getByLabelText('Publish').props.accessibilityState.disabled).toBe(true);
   });
 
   it('presente les icones photo et appareil', async () => {
@@ -85,7 +85,7 @@ describe('NewsComposer preview', () => {
       />
     );
 
-    expect(getByLabelText('Choisir une photo')).toBeTruthy();
-    expect(getByLabelText('Prendre une photo')).toBeTruthy();
+    expect(getByLabelText('Choose a photo')).toBeTruthy();
+    expect(getByLabelText('Take a photo')).toBeTruthy();
   });
 });

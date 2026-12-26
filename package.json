@@ -73,6 +73,10 @@
   "jest": {
     "preset": "jest-expo",
     "testTimeout": 30000,
+    "testPathIgnorePatterns": [
+      "<rootDir>/node_modules/",
+      "<rootDir>/supabase/functions/"
+    ],
     "setupFiles": [
       "<rootDir>/jest.setup.act.js",
       "<rootDir>/jest.setup.ts"

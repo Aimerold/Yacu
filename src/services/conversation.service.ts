@@ -53,7 +53,7 @@ export async function getCurrentUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
 
   if (error || !data.session) {
-    throw new Error('Session invalide. Reconnecte-toi.');
+    throw new Error('Session expired. Sign in again.');
   }
 
   return data.session.user.id;

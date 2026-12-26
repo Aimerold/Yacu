@@ -34,7 +34,7 @@ export default function ChatImageDraft({
       />
 
       <Text style={styles.draftText}>
-        Photo prête à envoyer
+        Photo ready to send
       </Text>
 
       <Pressable
@@ -42,7 +42,7 @@ export default function ChatImageDraft({
         onPress={onCancel}
       >
         <Text style={styles.draftCancelText}>
-          Annuler
+          Cancel
         </Text>
       </Pressable>
 
@@ -52,7 +52,7 @@ export default function ChatImageDraft({
         disabled={!canSend}
       >
         <Text style={styles.sendText}>
-          Envoyer
+          Send
         </Text>
       </Pressable>
     </View>

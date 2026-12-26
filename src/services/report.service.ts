@@ -8,11 +8,11 @@ export type ReportReason =
   | 'other';
 
 export const REPORT_REASONS: { value: ReportReason; label: string }[] = [
-  { value: 'spam', label: 'Spam ou publicité' },
-  { value: 'harassment', label: 'Harcèlement ou menaces' },
-  { value: 'inappropriate', label: 'Contenu inapproprié' },
-  { value: 'impersonation', label: "Usurpation d'identité" },
-  { value: 'other', label: 'Autre' },
+  { value: 'spam', label: 'Spam or advertising' },
+  { value: 'harassment', label: 'Harassment or threats' },
+  { value: 'inappropriate', label: 'Inappropriate content' },
+  { value: 'impersonation', label: 'Impersonation' },
+  { value: 'other', label: 'Other' },
 ];
 
 /** Signale un utilisateur. */

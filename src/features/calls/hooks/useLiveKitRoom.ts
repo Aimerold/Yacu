@@ -204,7 +204,7 @@ export function useLiveKitRoom({
         }
         if (!mountedRef.current || fatalRef.current) return;
         if (!microphonePermission.granted) {
-          throw new Error('Permission microphone refusée.');
+          throw new Error('Microphone permission denied.');
         }
 
         let cameraPermissionGranted = false;
@@ -226,7 +226,7 @@ export function useLiveKitRoom({
             return;
           }
         } else if (Platform.OS !== 'web') {
-          throw new Error('Session audio indisponible.');
+          throw new Error('Audio session unavailable.');
         }
 
         await room.connect(connection.url, connection.token);
@@ -254,7 +254,7 @@ export function useLiveKitRoom({
           } else if (enableCameraOnConnect && !cameraPermissionGranted) {
             if (mountedRef.current) {
               setError(
-                'Caméra non autorisée. Appel audio uniquement.'
+                'Camera permission denied. Continuing with an audio-only call.'
               );
             }
           }
@@ -269,7 +269,7 @@ export function useLiveKitRoom({
         const message =
           e instanceof Error
             ? e.message
-            : "Impossible de rejoindre l'appel.";
+            : 'Unable to join the call.';
         if (mountedRef.current) {
           setError(message);
           await disconnect();
@@ -392,7 +392,7 @@ export function useLiveKitRoom({
       await room.localParticipant.setMicrophoneEnabled(!nextMuted);
       if (mountedRef.current) setMuted(nextMuted);
     } catch {
-      if (mountedRef.current) setError('Impossible de modifier le microphone.');
+      if (mountedRef.current) setError('Unable to change the microphone.');
     }
   }, [connected, muted, room]);
 
@@ -417,7 +417,7 @@ export function useLiveKitRoom({
       }
       if (mountedRef.current) setSpeakerOn(nextSpeakerOn);
     } catch {
-      if (mountedRef.current) setError('Impossible de modifier le haut-parleur.');
+      if (mountedRef.current) setError('Unable to change the speaker.');
     }
   }, [connected, speakerOn, getAudioSession]);
 
@@ -435,7 +435,7 @@ export function useLiveKitRoom({
         }
         if (!permission.granted) {
           if (mountedRef.current) {
-            setError('Permission caméra refusée.');
+            setError('Camera permission denied.');
           }
           return;
         }
@@ -446,7 +446,7 @@ export function useLiveKitRoom({
       });
       if (mountedRef.current) setCameraEnabled(nextEnabled);
     } catch {
-      if (mountedRef.current) setError('Impossible de modifier la caméra.');
+      if (mountedRef.current) setError('Unable to change the camera.');
     }
   }, [isVideoCall, connected, cameraEnabled, facingMode, room]);
 
@@ -477,7 +477,7 @@ export function useLiveKitRoom({
         setCameraEnabled(true);
       }
     } catch {
-      if (mountedRef.current) setError('Impossible de changer de caméra.');
+      if (mountedRef.current) setError('Unable to switch cameras.');
     }
   }, [isVideoCall, connected, facingMode, room]);
 

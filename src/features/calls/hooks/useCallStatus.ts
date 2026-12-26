@@ -219,7 +219,7 @@ export function useCallStatus({
         }
 
         if (mountedRef.current) {
-          setError('Impossible de terminer le délai de sonnerie.');
+          setError('Unable to finish the call timeout.');
         }
       }
     }, CALL_TIMEOUT_MS);

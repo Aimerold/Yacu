@@ -52,7 +52,7 @@ export default function UserProfileScreen() {
 
     async function loadProfile() {
       try {
-        if (!id) throw new Error('Identifiant du profil manquant.');
+        if (!id) throw new Error('Profile identifier missing.');
 
         const [result, sessionResult, blocked, since] = await Promise.all([
           getProfileById(id),
@@ -68,8 +68,8 @@ export default function UserProfileScreen() {
         setBlockedByMe(blocked);
         setMemberSince(since);
       } catch (e) {
-        console.error('Erreur de chargement du profil :', e);
-        if (active) setError('Impossible de charger ce profil.');
+        console.error('Profile loading error:', e);
+        if (active) setError('Unable to load this profile.');
       } finally {
         if (active) setLoading(false);
       }
@@ -96,8 +96,8 @@ export default function UserProfileScreen() {
         params: { conversationId },
       });
     } catch (e) {
-      console.error('Erreur de création de conversation :', e);
-      setActionError("Impossible d'ouvrir la conversation. Réessaie.");
+      console.error('Chat creation error:', e);
+      setActionError('Unable to open the chat. Try again.');
     } finally {
       setStarting(false);
     }
@@ -113,11 +113,11 @@ export default function UserProfileScreen() {
       await blockUser(id);
       setBlockedByMe(true);
       setConfirmBlock(false);
-      setInfo('Utilisateur bloqué.');
+      setInfo('User blocked.');
     } catch (e) {
       console.error('Blocage :', e);
       setActionError(
-        `Impossible de bloquer cet utilisateur. ${
+        `Unable to block this user. ${
           e instanceof Error ? e.message : ''
         }`
       );
@@ -135,9 +135,9 @@ export default function UserProfileScreen() {
     try {
       await unblockUser(id);
       setBlockedByMe(false);
-      setInfo('Utilisateur débloqué.');
+      setInfo('User unblocked.');
     } catch {
-      setActionError('Impossible de débloquer cet utilisateur. Réessaie.');
+      setActionError('Unable to unblock this user. Try again.');
     } finally {
       setBusy(false);
     }
@@ -147,7 +147,7 @@ export default function UserProfileScreen() {
     if (!id) return;
 
     await reportUser({ reportedUserId: id, reason, details });
-    setInfo('Signalement envoyé. Merci.');
+    setInfo('Report sent. Thank you.');
   }
 
   const isMe = !!myId && myId === id;
@@ -155,7 +155,7 @@ export default function UserProfileScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Pressable onPress={() => router.back()}>
-        <Text style={styles.back}>← Retour</Text>
+        <Text style={styles.back}>← Back</Text>
       </Pressable>
 
       {loading ? (
@@ -176,7 +176,7 @@ export default function UserProfileScreen() {
             </Text>
             <Text style={styles.username}>@{profile.username}</Text>
             <Text style={styles.bio}>
-              {profile.bio || 'Aucune biographie pour le moment.'}
+              {profile.bio || 'No bio yet.'}
             </Text>
 
             {!!memberSince && (
@@ -212,14 +212,14 @@ export default function UserProfileScreen() {
                 {starting ? (
                   <ActivityIndicator color="#081426" />
                 ) : (
-                  <Text style={styles.buttonText}>Envoyer un message</Text>
+                  <Text style={styles.buttonText}>Send message</Text>
                 )}
               </Pressable>
             )}
 
             {!isMe && blockedByMe && (
               <Text style={styles.blockedNotice}>
-                Tu as bloqué cet utilisateur.
+                You have blocked this user.
               </Text>
             )}
           </View>
@@ -229,8 +229,8 @@ export default function UserProfileScreen() {
               {confirmBlock ? (
                 <View style={styles.confirmBox}>
                   <Text style={styles.confirmText}>
-                    Bloquer @{profile.username} ? Vous ne pourrez plus vous
-                    envoyer de messages.
+                    Block @{profile.username}? You will no longer be able
+                    to message each other.
                   </Text>
 
                   <View style={styles.confirmActions}>
@@ -239,7 +239,7 @@ export default function UserProfileScreen() {
                       onPress={() => setConfirmBlock(false)}
                       disabled={busy}
                     >
-                      <Text style={styles.neutralText}>Annuler</Text>
+                      <Text style={styles.neutralText}>Cancel</Text>
                     </Pressable>
 
                     <Pressable
@@ -250,7 +250,7 @@ export default function UserProfileScreen() {
                       {busy ? (
                         <ActivityIndicator color="#081426" />
                       ) : (
-                        <Text style={styles.dangerText}>Bloquer</Text>
+                        <Text style={styles.dangerText}>Block</Text>
                       )}
                     </Pressable>
                   </View>
@@ -263,7 +263,7 @@ export default function UserProfileScreen() {
                       onPress={handleUnblock}
                       disabled={busy}
                     >
-                      <Text style={styles.outlineText}>Débloquer</Text>
+                      <Text style={styles.outlineText}>Unblock</Text>
                     </Pressable>
                   ) : (
                     <Pressable
@@ -273,7 +273,7 @@ export default function UserProfileScreen() {
                         setConfirmBlock(true);
                       }}
                     >
-                      <Text style={styles.outlineText}>Bloquer</Text>
+                      <Text style={styles.outlineText}>Block</Text>
                     </Pressable>
                   )}
 
@@ -284,7 +284,7 @@ export default function UserProfileScreen() {
                       setReportOpen(true);
                     }}
                   >
-                    <Text style={styles.outlineText}>Signaler</Text>
+                    <Text style={styles.outlineText}>Report</Text>
                   </Pressable>
                 </View>
               )}

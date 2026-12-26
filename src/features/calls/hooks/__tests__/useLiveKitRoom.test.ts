@@ -159,7 +159,7 @@ describe('useLiveKitRoom', () => {
       await result.current.connect();
     });
 
-    expect(result.current.error).toBe('Permission microphone refusée.');
+    expect(result.current.error).toBe('Microphone permission denied.');
   });
 
   it('active la caméra pour un appel vidéo', async () => {

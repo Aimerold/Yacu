@@ -39,7 +39,7 @@ export default function ChatEditBanner({
       <Pressable
         onPress={onCancel}
         hitSlop={10}
-        accessibilityLabel="Annuler la modification"
+        accessibilityLabel="Cancel edit"
       >
         <Ionicons
           name="close"

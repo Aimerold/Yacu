@@ -62,7 +62,7 @@ export default function ChatComposer({
             <View style={styles.recordingDot} />
 
             <Text style={styles.recordingText}>
-              Enregistrement…{' '}
+              Recording…{' '}
               {recordingDurationMs !== undefined
                 ? formatAudioDuration(recordingDurationMs)
                 : ''}
@@ -76,8 +76,8 @@ export default function ChatComposer({
             ]}
             placeholder={
               editing
-                ? 'Modifier le message...'
-                : 'Écris un message...'
+                ? 'Edit message...'
+                : 'Write a message...'
             }
             placeholderTextColor="#8493A8"
             value={value}
@@ -107,7 +107,7 @@ export default function ChatComposer({
             <Pressable
               style={styles.pillButton}
               onPress={() => onPickPhoto('library')}
-              accessibilityLabel="Choisir une photo"
+              accessibilityLabel="Choose a photo"
               hitSlop={4}
             >
               <Ionicons
@@ -121,7 +121,7 @@ export default function ChatComposer({
               <Pressable
                 style={styles.pillButton}
                 onPress={() => onPickPhoto('camera')}
-                accessibilityLabel="Prendre une photo"
+                accessibilityLabel="Take a photo"
                 hitSlop={4}
               >
                 <Ionicons
@@ -135,7 +135,7 @@ export default function ChatComposer({
             <Pressable
               style={styles.pillButton}
               onPress={onPickFile}
-              accessibilityLabel="Joindre un fichier"
+              accessibilityLabel="Attach a file"
               hitSlop={4}
             >
               <Ionicons
@@ -152,7 +152,7 @@ export default function ChatComposer({
         <Pressable
           style={[styles.micButton, styles.micButtonActive]}
           onPress={onToggleRecording}
-          accessibilityLabel="Arrêter l'enregistrement"
+          accessibilityLabel="Stop recording"
           hitSlop={8}
         >
           <Ionicons name="stop" size={22} color="#FFFFFF" />
@@ -161,7 +161,7 @@ export default function ChatComposer({
         <Pressable
           style={styles.micButton}
           onPress={onToggleRecording}
-          accessibilityLabel="Enregistrer un message vocal"
+          accessibilityLabel="Record a voice message"
           hitSlop={8}
         >
           <Ionicons name="mic" size={22} color="#081426" />
@@ -176,8 +176,8 @@ export default function ChatComposer({
           disabled={!canSend}
           accessibilityLabel={
             editing
-              ? 'Enregistrer la modification'
-              : 'Envoyer le message'
+              ? 'Save edit'
+              : 'Send message'
           }
         >
           {savingEdit ? (

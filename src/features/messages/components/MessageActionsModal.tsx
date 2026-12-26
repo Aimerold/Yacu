@@ -10,6 +10,8 @@ export type ActionsTarget = {
   failed: boolean;
   /** Le message peut être utilisé comme cible d'une réponse. */
   canReply: boolean;
+  /** Le message peut être traduit (texte non supprimé, envoyé). */
+  canTranslate: boolean;
 };
 
 type Props = {
@@ -17,6 +19,7 @@ type Props = {
   onEdit: () => void;
   onDelete: () => void;
   onReply?: () => void;
+  onTranslate?: () => void;
   onClose: () => void;
 };
 
@@ -25,6 +28,7 @@ export default function MessageActionsModal({
   onEdit,
   onDelete,
   onReply,
+  onTranslate,
   onClose,
 }: Props) {
   return (
@@ -41,6 +45,7 @@ export default function MessageActionsModal({
           onEdit={onEdit}
           onDelete={onDelete}
           onReply={onReply}
+          onTranslate={onTranslate}
           onClose={onClose}
         />
       )}
@@ -53,6 +58,7 @@ function MessageActionsSheet({
   onEdit,
   onDelete,
   onReply,
+  onTranslate,
   onClose,
 }: Props & { target: ActionsTarget }) {
   const [confirming, setConfirming] = useState(false);
@@ -68,8 +74,8 @@ function MessageActionsSheet({
           <View>
             <Text style={styles.confirmText}>
               {target.failed
-                ? 'Retirer ce message non envoyé ?'
-                : 'Supprimer ce message pour tout le monde ?'}
+                ? 'Remove this unsent message?'
+                : 'Delete this message for everyone?'}
             </Text>
 
             <View style={styles.confirmActions}>
@@ -77,14 +83,14 @@ function MessageActionsSheet({
                 style={[styles.smallButton, styles.neutral]}
                 onPress={() => setConfirming(false)}
               >
-                <Text style={styles.neutralText}>Annuler</Text>
+                <Text style={styles.neutralText}>Cancel</Text>
               </Pressable>
 
               <Pressable
                 style={[styles.smallButton, styles.danger]}
                 onPress={onDelete}
               >
-                <Text style={styles.dangerText}>Supprimer</Text>
+                <Text style={styles.dangerText}>Delete</Text>
               </Pressable>
             </View>
           </View>
@@ -93,14 +99,21 @@ function MessageActionsSheet({
             {target.canReply && onReply && (
               <Pressable style={styles.action} onPress={onReply}>
                 <Ionicons name="arrow-undo-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.actionText}>Répondre</Text>
+                <Text style={styles.actionText}>Reply</Text>
+              </Pressable>
+            )}
+
+            {target.canTranslate && onTranslate && (
+              <Pressable style={styles.action} onPress={onTranslate}>
+                <Ionicons name="language-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.actionText}>Translate</Text>
               </Pressable>
             )}
 
             {target.canEdit && (
               <Pressable style={styles.action} onPress={onEdit}>
                 <Ionicons name="create-outline" size={20} color="#FFFFFF" />
-                <Text style={styles.actionText}>Modifier</Text>
+                <Text style={styles.actionText}>Edit</Text>
               </Pressable>
             )}
 
@@ -110,14 +123,14 @@ function MessageActionsSheet({
             >
               <Ionicons name="trash-outline" size={20} color="#FF8A32" />
               <Text style={[styles.actionText, styles.actionDanger]}>
-                Supprimer
+                Delete
               </Text>
             </Pressable>
 
             <Pressable style={styles.action} onPress={onClose}>
               <Ionicons name="close" size={20} color="#A8B6C8" />
               <Text style={[styles.actionText, styles.actionMuted]}>
-                Annuler
+                Cancel
               </Text>
             </Pressable>
           </View>

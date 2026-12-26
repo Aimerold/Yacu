@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type React from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -9,12 +10,54 @@ import {
 } from 'react-native';
 import { getSignedImageUrl } from '@/services/media.service';
 
+const MAX_IMAGE_WIDTH = 220;
+const MAX_IMAGE_HEIGHT = 280;
+
+function useResettingState<T>(
+  key: string | number,
+  initialValue: T
+): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [state, setState] = useState(initialValue);
+  const [previousKey, setPreviousKey] = useState(key);
+
+  if (key !== previousKey) {
+    setPreviousKey(key);
+    setState(initialValue);
+  }
+
+  return [state, setState];
+}
+
+type DisplaySize = {
+  width: number;
+  height: number;
+};
+
 type Props = {
   mediaPath: string | null;
   localUri?: string;
   onOpen: () => void;
   onLongPress?: () => void;
 };
+
+function computeDisplaySize(
+  sourceWidth: number,
+  sourceHeight: number
+): DisplaySize {
+  const ratio = sourceWidth / sourceHeight;
+
+  if (ratio >= 1) {
+    return {
+      width: MAX_IMAGE_WIDTH,
+      height: MAX_IMAGE_WIDTH / ratio,
+    };
+  }
+
+  return {
+    width: MAX_IMAGE_HEIGHT * ratio,
+    height: MAX_IMAGE_HEIGHT,
+  };
+}
 
 export default function ImageMessage({
   mediaPath,
@@ -97,19 +140,42 @@ function ImageMessageImage({
   onOpen: () => void;
   onLongPress?: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [size, setSize] = useResettingState<DisplaySize | null>(uri, null);
+  const [failed, setFailed] = useResettingState(uri, false);
 
-  if (failed) {
-    return <ImageMessagePlaceholder kind="error" />;
+  useEffect(() => {
+    let active = true;
+
+    Image.getSize(
+      uri,
+      (width, height) => {
+        if (!active) return;
+        setSize(computeDisplaySize(width, height));
+      },
+      () => {
+        if (!active) return;
+        setFailed(true);
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [uri, setFailed, setSize]);
+
+  if (failed || !size) {
+    return <ImageMessagePlaceholder kind={failed ? 'error' : 'loading'} />;
   }
 
   return (
     <Pressable onPress={onOpen} onLongPress={onLongPress} delayLongPress={350}>
       <Image
         source={{ uri }}
-        style={styles.image}
-        resizeMode="cover"
+        style={[styles.image, size]}
+        resizeMode="contain"
         onError={() => setFailed(true)}
+        testID="image-message-image"
+        accessibilityLabel="Message photo"
       />
     </Pressable>
   );
@@ -117,9 +183,9 @@ function ImageMessageImage({
 
 function ImageMessagePlaceholder({ kind }: { kind: 'loading' | 'error' }) {
   return (
-    <View style={styles.placeholder}>
+    <View style={styles.placeholder} testID="image-message-placeholder">
       {kind === 'error' ? (
-        <Text style={styles.placeholderText}>Image indisponible</Text>
+        <Text style={styles.placeholderText}>Image unavailable</Text>
       ) : (
         <ActivityIndicator color="#FF8A32" />
       )}
@@ -129,8 +195,6 @@ function ImageMessagePlaceholder({ kind }: { kind: 'loading' | 'error' }) {
 
 const styles = StyleSheet.create({
   image: {
-    width: 220,
-    height: 220,
     borderRadius: 12,
     backgroundColor: '#263A54',
   },

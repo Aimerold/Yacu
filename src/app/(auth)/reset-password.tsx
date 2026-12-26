@@ -50,19 +50,19 @@ export default function ResetPasswordScreen() {
     const cleanCode = code.trim();
 
     if (!/^\d{6,10}$/.test(cleanCode)) {
-      setError('Saisis le code reçu par e-mail (chiffres uniquement).');
+      setError('Enter the code received by email (numbers only).');
       return;
     }
 
     if (password.length < PASSWORD_MIN_LENGTH) {
       setError(
-        `Le mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`
+        `The password must contain at least ${PASSWORD_MIN_LENGTH} characters.`
       );
       return;
     }
 
     if (password !== confirm) {
-      setError('Les deux mots de passe ne sont pas identiques.');
+      setError('The two passwords do not match.');
       return;
     }
 
@@ -82,7 +82,7 @@ export default function ResetPasswordScreen() {
       setError(
         e instanceof AccountError
           ? e.message
-          : 'Impossible de réinitialiser le mot de passe.'
+          : 'Unable to reset the password.'
       );
     } finally {
       setLoading(false);
@@ -99,10 +99,10 @@ export default function ResetPasswordScreen() {
     try {
       await requestPasswordReset(email);
       setCooldown(RESEND_DELAY_SECONDS);
-      setInfo('Un nouveau code vient d’être envoyé.');
+      setInfo('A new code was sent.');
     } catch (e) {
       setError(
-        e instanceof AccountError ? e.message : "Impossible d'envoyer le code."
+        e instanceof AccountError ? e.message : 'Unable to send the code.'
       );
     } finally {
       setResending(false);
@@ -113,12 +113,12 @@ export default function ResetPasswordScreen() {
     return (
       <View style={styles.flex}>
         <View style={styles.content}>
-          <Text style={styles.title}>Lien invalide</Text>
+          <Text style={styles.title}>Invalid link</Text>
           <Text style={styles.subtitle}>
-            Recommence la procédure depuis l&apos;écran de connexion.
+            Start again from the sign-in screen.
           </Text>
           <Pressable style={styles.button} onPress={() => router.back()}>
-            <Text style={styles.buttonText}>Retour</Text>
+            <Text style={styles.buttonText}>Back</Text>
           </Pressable>
         </View>
       </View>
@@ -136,16 +136,16 @@ export default function ResetPasswordScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Retour</Text>
+          <Text style={styles.back}>← Back</Text>
         </Pressable>
 
-        <Text style={styles.title}>Nouveau mot de passe</Text>
+        <Text style={styles.title}>New password</Text>
         <Text style={styles.subtitle}>
-          Si un compte existe pour {email}, un code vient d&apos;y être envoyé.
-          Saisis-le ci-dessous, puis choisis ton nouveau mot de passe.
+          If an account exists for {email}, a code was sent to it.
+          Enter it below, then choose your new password.
         </Text>
 
-        <Text style={styles.label}>Code reçu par e-mail</Text>
+        <Text style={styles.label}>Code received by email</Text>
         <TextInput
           style={styles.input}
           value={code}
@@ -157,12 +157,12 @@ export default function ResetPasswordScreen() {
           editable={!loading}
         />
 
-        <Text style={styles.label}>Nouveau mot de passe</Text>
+        <Text style={styles.label}>New password</Text>
         <TextInput
           style={styles.input}
           value={password}
           onChangeText={setPassword}
-          placeholder={`${PASSWORD_MIN_LENGTH} caractères minimum`}
+          placeholder={`${PASSWORD_MIN_LENGTH} characters minimum`}
           placeholderTextColor="#8493A8"
           secureTextEntry
           autoCapitalize="none"
@@ -170,12 +170,12 @@ export default function ResetPasswordScreen() {
           editable={!loading}
         />
 
-        <Text style={styles.label}>Confirmer le mot de passe</Text>
+        <Text style={styles.label}>Confirm password</Text>
         <TextInput
           style={styles.input}
           value={confirm}
           onChangeText={setConfirm}
-          placeholder="Répète le mot de passe"
+          placeholder="Repeat password"
           placeholderTextColor="#8493A8"
           secureTextEntry
           autoCapitalize="none"
@@ -195,7 +195,7 @@ export default function ResetPasswordScreen() {
           {loading ? (
             <ActivityIndicator color="#081426" />
           ) : (
-            <Text style={styles.buttonText}>Changer le mot de passe</Text>
+            <Text style={styles.buttonText}>Change password</Text>
           )}
         </Pressable>
 
@@ -211,8 +211,8 @@ export default function ResetPasswordScreen() {
             ]}
           >
             {cooldown > 0
-              ? `Renvoyer le code dans ${cooldown} s`
-              : 'Renvoyer le code'}
+              ? `Resend code in ${cooldown} s`
+              : 'Resend code'}
           </Text>
         </Pressable>
       </ScrollView>

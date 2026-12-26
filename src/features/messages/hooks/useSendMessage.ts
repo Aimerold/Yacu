@@ -77,7 +77,7 @@ export function useSendMessage({
           const image = pendingImages.current.get(message.id);
 
           if (!image || !message.media_path) {
-            throw new Error('Photo indisponible.');
+            throw new Error('Photo unavailable.');
           }
 
           await uploadChatImage(
@@ -102,7 +102,7 @@ export function useSendMessage({
             !message.file_name ||
             !message.file_size
           ) {
-            throw new Error('Fichier indisponible.');
+            throw new Error('File unavailable.');
           }
 
           const buffer = await fileToArrayBuffer(file.uri);
@@ -131,7 +131,7 @@ export function useSendMessage({
             !message.media_path ||
             !message.audio_duration_ms
           ) {
-            throw new Error('Message vocal indisponible.');
+            throw new Error('Voice message unavailable.');
           }
 
           const buffer = await audioToArrayBuffer(audio.uri);
@@ -186,7 +186,7 @@ export function useSendMessage({
           );
 
           setNotice(
-            'Tu ne peux pas envoyer de message dans cette conversation.'
+            "You can't send messages in this conversation."
           );
 
           return;
@@ -194,7 +194,7 @@ export function useSendMessage({
 
         if (message.type === 'audio') {
           setNotice(
-            "Impossible d'envoyer le message vocal. Vérifie ta connexion ou réessaie."
+            'Unable to send the voice message. Check your connection and try again.'
           );
         }
 

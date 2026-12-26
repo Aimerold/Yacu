@@ -29,7 +29,7 @@ export function useGroupCallParticipants(callId: string | undefined) {
       setError(
         e instanceof Error
           ? e.message
-          : 'Impossible de charger les participants.'
+          : 'Unable to load call participants.'
       );
     } finally {
       setLoading(false);

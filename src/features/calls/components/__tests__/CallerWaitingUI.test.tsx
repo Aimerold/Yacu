@@ -15,15 +15,15 @@ describe('CallerWaitingUI', () => {
       <CallerWaitingUI
         calleeName="Alice"
         calleeAvatar={null}
-        statusText="Appel en attente de réponse…"
+        statusText="Call waiting for an answer…"
         onCancel={jest.fn()}
       />
     );
 
     expect(getByText('Alice')).toBeTruthy();
-    expect(getByText('Appel en attente de réponse…')).toBeTruthy();
+    expect(getByText('Call waiting for an answer…')).toBeTruthy();
     expect(getByTestId('cancel-button')).toBeTruthy();
-    expect(getByText('Annuler')).toBeTruthy();
+    expect(getByText('Cancel')).toBeTruthy();
   });
 
   it('affiche une photo de profil agrandie en plein écran', async () => {
@@ -31,7 +31,7 @@ describe('CallerWaitingUI', () => {
       <CallerWaitingUI
         calleeName="Alice"
         calleeAvatar={null}
-        statusText="Appel en attente de réponse…"
+        statusText="Call waiting for an answer…"
         onCancel={jest.fn()}
       />
     );
@@ -47,7 +47,7 @@ describe('CallerWaitingUI', () => {
       <CallerWaitingUI
         calleeName="Alice"
         calleeAvatar={null}
-        statusText="Appel en attente de réponse…"
+        statusText="Call waiting for an answer…"
         onCancel={onCancel}
       />
     );
@@ -64,7 +64,7 @@ describe('CallerWaitingUI', () => {
       <CallerWaitingUI
         calleeName="Alice"
         calleeAvatar={null}
-        statusText="Appel en attente de réponse…"
+        statusText="Call waiting for an answer…"
         onCancel={onCancel}
         disabled
       />

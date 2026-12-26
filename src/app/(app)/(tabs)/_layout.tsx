@@ -58,8 +58,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="calls"
         options={{
-          title: 'Appels',
-          tabBarLabel: 'Appels',
+          title: 'Calls',
+          tabBarLabel: 'Calls',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'call' : 'call-outline'}
@@ -73,8 +73,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: 'Paramètres',
-          tabBarLabel: 'Paramètres',
+          title: 'Settings',
+          tabBarLabel: 'Settings',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'settings' : 'settings-outline'}

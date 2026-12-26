@@ -370,7 +370,7 @@ describe('deliveryOf', () => {
   it('retourne "delivered" si deliveredAt >= createdAt', () => {
     const message = makeMessage({ created_at: minutesAgo(10) });
     const receipts = makeReceipts({
-      deliveredAt: Date.now() - 5 * 60 * 1000, // il y a 5 min
+      deliveredAt: Date.now() - 5 * 60 * 1000, // 5 min ago
     });
 
     expect(deliveryOf(message, receipts)).toBe('delivered');
@@ -417,23 +417,21 @@ describe('editErrorMessage', () => {
 
     const result = editErrorMessage(error);
 
-    expect(result).toContain('délai de modification');
+    expect(result).toContain('editing window');
     expect(result).toContain('minutes');
   });
 
   it('retourne un message explicite pour forbidden', () => {
     const error = new Error('forbidden');
 
-    expect(editErrorMessage(error)).toBe(
-      'Tu ne peux pas modifier ce message.'
-    );
+    expect(editErrorMessage(error)).toBe("You can't edit this message.");
   });
 
   it('retourne un message explicite pour not_editable', () => {
     const error = new Error('not_editable');
 
     expect(editErrorMessage(error)).toBe(
-      'Ce message ne peut plus être modifié.'
+      'This message can no longer be edited.'
     );
   });
 
@@ -441,16 +439,16 @@ describe('editErrorMessage', () => {
     const error = new Error('something went wrong');
 
     expect(editErrorMessage(error)).toBe(
-      'Impossible de modifier le message. Réessaie.'
+      'Unable to edit the message. Try again.'
     );
   });
 
   it('retourne le message générique pour une valeur non-Error', () => {
     expect(editErrorMessage('oops')).toBe(
-      'Impossible de modifier le message. Réessaie.'
+      'Unable to edit the message. Try again.'
     );
     expect(editErrorMessage(null)).toBe(
-      'Impossible de modifier le message. Réessaie.'
+      'Unable to edit the message. Try again.'
     );
   });
 });

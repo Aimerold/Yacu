@@ -56,7 +56,7 @@ export async function savePendingAudio(
   if (sourceInfo.exists) {
     await FileSystem.copyAsync({ from: preparedUri, to: targetUri });
   } else {
-    throw new Error('Fichier audio source introuvable.');
+    throw new Error('Source audio file not found.');
   }
 
   const metadata: PendingAudioMetadata = {

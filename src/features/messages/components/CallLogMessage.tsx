@@ -71,7 +71,7 @@ export default function CallLogMessage({
   const { label, sublabel, icon, iconColor, isError } = useMemo(() => {
     if (!payload || !direction) {
       return {
-        label: 'Appel',
+        label: 'Call',
         sublabel: formatMessageTime(createdAt),
         icon: 'call-outline' as IconName,
         iconColor: mine ? colors.onAccent : colors.text,
@@ -82,12 +82,12 @@ export default function CallLogMessage({
     const { status, endReason, durationSeconds, mode } = payload;
     const time = formatMessageTime(createdAt);
     const isVideo = mode === 'video';
-    const callPrefix = isVideo ? 'Appel vidéo' : 'Appel';
+    const callPrefix = isVideo ? 'Video call' : 'Call';
 
     if (status === 'ended') {
       const duration = formatDuration(durationSeconds);
       return {
-        label: direction === 'outgoing' ? `${callPrefix} sortant` : `${callPrefix} entrant`,
+        label: direction === 'outgoing' ? `Outgoing ${callPrefix.toLowerCase()}` : `Incoming ${callPrefix.toLowerCase()}`,
         sublabel: `${duration} · ${time}`,
         icon:
           direction === 'outgoing'
@@ -101,7 +101,7 @@ export default function CallLogMessage({
     if (status === 'missed') {
       if (endReason === 'cancelled' && direction === 'outgoing') {
         return {
-          label: `${callPrefix} annulé`,
+          label: `${callPrefix} cancelled`,
           sublabel: time,
           icon: 'close-outline' as IconName,
           iconColor: '#EF4444',
@@ -109,7 +109,7 @@ export default function CallLogMessage({
         };
       }
       return {
-        label: `${callPrefix} manqué`,
+        label: `${callPrefix} missed`,
         sublabel: time,
         icon: 'call' as IconName,
         iconColor: '#EF4444',
@@ -119,7 +119,7 @@ export default function CallLogMessage({
 
     if (status === 'declined') {
       return {
-        label: 'Appel refusé',
+        label: 'Call declined',
         sublabel: time,
         icon: 'close-circle-outline' as IconName,
         iconColor: '#EF4444',
@@ -129,7 +129,7 @@ export default function CallLogMessage({
 
     if (status === 'busy') {
       return {
-        label: 'Occupé',
+        label: 'Busy',
         sublabel: time,
         icon: 'time-outline' as IconName,
         iconColor: '#EF4444',
@@ -139,7 +139,7 @@ export default function CallLogMessage({
 
     if (status === 'failed') {
       return {
-        label: 'Appel échoué',
+        label: 'Call failed',
         sublabel: time,
         icon: 'alert-circle-outline' as IconName,
         iconColor: '#EF4444',
@@ -148,7 +148,7 @@ export default function CallLogMessage({
     }
 
     return {
-      label: direction === 'outgoing' ? 'Appel sortant' : 'Appel entrant',
+      label: direction === 'outgoing' ? 'Outgoing call' : 'Incoming call',
       sublabel: time,
       icon:
         direction === 'outgoing'
@@ -176,7 +176,7 @@ export default function CallLogMessage({
         },
       });
     } catch (e) {
-      console.error('Impossible de relancer l’appel :', e);
+      console.error('Unable to call again:', e);
     }
   }, [disabled, payload, conversationId, myId, router]);
 
@@ -197,7 +197,7 @@ export default function CallLogMessage({
             color={mine ? colors.onAccent : colors.text}
           />
           <Text style={[styles.text, mine ? styles.textMine : styles.textTheirs]}>
-            Appel
+            Call
           </Text>
         </View>
       </View>

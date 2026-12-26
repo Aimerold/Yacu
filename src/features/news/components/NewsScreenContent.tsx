@@ -105,12 +105,12 @@ export function NewsScreenContent(): React.JSX.Element {
         <Pressable
           style={styles.backButton}
           onPress={() => router.navigate('/(app)/(tabs)/chats')}
-          accessibilityLabel="Retour aux conversations"
+          accessibilityLabel="Back to chats"
           hitSlop={8}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Fil d&apos;actualité</Text>
+        <Text style={styles.title}>News feed</Text>
       </View>
 
       <NewsComposer
@@ -155,7 +155,7 @@ export function NewsScreenContent(): React.JSX.Element {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>
-                {error || 'Aucune publication pour le moment.'}
+                {error || 'No posts yet.'}
               </Text>
               {error && (
                 <Pressable
@@ -164,7 +164,7 @@ export function NewsScreenContent(): React.JSX.Element {
                     void load();
                   }}
                 >
-                  <Text style={styles.retryText}>Réessayer</Text>
+                  <Text style={styles.retryText}>Try again</Text>
                 </Pressable>
               )}
             </View>

@@ -132,7 +132,7 @@ describe('IncomingCallModal', () => {
     await waitFor(() => {
       expect(getByText('Alice')).toBeTruthy();
     });
-    expect(getByText('Appel audio entrant')).toBeTruthy();
+    expect(getByText('Incoming voice call')).toBeTruthy();
   });
 
   it('accepte l appel et reste sur le meme ecran', async () => {
@@ -172,7 +172,7 @@ describe('IncomingCallModal', () => {
     await waitFor(() => {
       expect(getByText('Alice')).toBeTruthy();
     });
-    expect(getByText('Appel vidéo entrant')).toBeTruthy();
+    expect(getByText('Incoming video call')).toBeTruthy();
     expect(getByTestId('accept-without-camera-button')).toBeTruthy();
   });
 

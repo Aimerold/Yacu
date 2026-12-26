@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { FeedPost } from '@/services/news.service';
 
 const mockPush = jest.fn();
@@ -63,9 +63,9 @@ jest.mock('@/services/news.service', () => ({
             ? String((error as { message: string }).message)
             : '';
 
-    if (message.includes('post_not_found')) return 'Publication introuvable.';
-    if (message.includes('rate_limited')) return 'Tu as publié trop de fois. Réessaie dans un moment.';
-    return 'Une erreur est survenue. Réessaie.';
+    if (message.includes('post_not_found')) return 'Post not found.';
+    if (message.includes('rate_limited')) return 'You have posted too many times. Try again in a moment.';
+    return 'An error occurred. Try again.';
   },
 }));
 
@@ -160,7 +160,7 @@ describe('NewsScreen', () => {
     const { getByText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByText('Aucune publication pour le moment.')).toBeTruthy();
+      expect(getByText('No posts yet.')).toBeTruthy();
     });
   });
 
@@ -170,7 +170,7 @@ describe('NewsScreen', () => {
     const { getByLabelText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByLabelText('Retour aux conversations')).toBeTruthy();
+      expect(getByLabelText('Back to chats')).toBeTruthy();
     });
   });
 
@@ -185,7 +185,7 @@ describe('NewsScreen', () => {
   it('passe showNewsButton depuis chats', async () => {
     jest.doMock('@/services/conversation.service', () => ({
       getCurrentUserId: jest.fn().mockResolvedValue('user-me'),
-      getMyConversations: jest.fn().mockResolvedValue([]),
+      getMyChats: jest.fn().mockResolvedValue([]),
     }));
     jest.doMock('@/services/message.service', () => ({
       subscribeToMyMessages: jest.fn(() => () => undefined),
@@ -205,7 +205,7 @@ describe('NewsScreen', () => {
   it('ne montre pas le bouton News si NEWS_ENABLED est false', async () => {
     jest.doMock('@/services/conversation.service', () => ({
       getCurrentUserId: jest.fn().mockResolvedValue('user-me'),
-      getMyConversations: jest.fn().mockResolvedValue([]),
+      getMyChats: jest.fn().mockResolvedValue([]),
     }));
     jest.doMock('@/services/message.service', () => ({
       subscribeToMyMessages: jest.fn(() => () => undefined),
@@ -221,25 +221,25 @@ describe('NewsScreen', () => {
       expect(mockAppHeaderProps.showNewsButton).toBe(true);
     });
 
-    expect(queryByLabelText("Ouvrir le fil d'actualité")).toBeNull();
+    expect(queryByLabelText('Open news feed')).toBeNull();
 
     jest.dontMock('@/services/conversation.service');
     jest.dontMock('@/services/message.service');
     jest.dontMock('@/features/news/config');
   });
 
-  it('affiche une erreur avec un bouton Réessayer', async () => {
+  it('affiche une erreur avec un bouton Try again', async () => {
     mockGetFeed.mockImplementationOnce(() => Promise.reject(new Error('post_not_found')));
 
     const { getByText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByText('Publication introuvable.')).toBeTruthy();
-      expect(getByText('Réessayer')).toBeTruthy();
+      expect(getByText('Post not found.')).toBeTruthy();
+      expect(getByText('Try again')).toBeTruthy();
     });
 
     mockGetFeed.mockImplementationOnce(() => Promise.resolve([makePost()]));
-    await fireEvent.press(getByText('Réessayer'));
+    await fireEvent.press(getByText('Try again'));
 
     await waitFor(() => {
       expect(mockGetFeed).toHaveBeenCalledTimes(2);
@@ -319,27 +319,34 @@ describe('NewsScreen', () => {
     mockGetFeed.mockResolvedValueOnce([
       makePost({ id: 'post-like', reactionCount: 3, reactedByMe: false }),
     ]);
-    mockToggleReaction.mockImplementationOnce(() => {
-      return new Promise((_resolve, reject) => {
-        setTimeout(() => reject(new Error('network')), 100);
-      });
-    });
+    let rejectReaction: (reason?: unknown) => void = () => {};
+    mockToggleReaction.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectReaction = reject;
+        })
+    );
 
     const { getByText, getByLabelText } = await render(<NewsScreenContent />);
 
     await waitFor(() => expect(getByText('content-post-like')).toBeTruthy());
 
-    await fireEvent.press(getByLabelText("J'aime"));
+    await fireEvent.press(getByLabelText('Like'));
 
     await waitFor(() => {
       expect(getByText('4')).toBeTruthy();
+    });
+
+    expect(mockToggleReaction).toHaveBeenCalledWith('post-like');
+
+    await act(async () => {
+      rejectReaction(new Error('network'));
     });
 
     await waitFor(() => {
       expect(getByText('3')).toBeTruthy();
     });
 
-    expect(mockToggleReaction).toHaveBeenCalledWith('post-like');
   });
 
   it('supprime une publication avec confirmation', async () => {
@@ -349,14 +356,14 @@ describe('NewsScreen', () => {
 
     const { getByLabelText, queryByText } = await render(<NewsScreenContent />);
 
-    await waitFor(() => expect(getByLabelText('Supprimer')).toBeTruthy());
+    await waitFor(() => expect(getByLabelText('Delete')).toBeTruthy());
 
     (Alert.alert as jest.Mock).mockImplementationOnce((_title, _message, buttons) => {
       const confirm = buttons?.find((button: { style?: string }) => button.style === 'destructive');
       if (confirm?.onPress) confirm.onPress();
     });
 
-    await fireEvent.press(getByLabelText('Supprimer'));
+    await fireEvent.press(getByLabelText('Delete'));
 
     await waitFor(() => {
       expect(queryByText('content-post-del')).toBeNull();
@@ -370,16 +377,16 @@ describe('NewsScreen', () => {
 
     const { getByText, getByLabelText } = await render(<NewsScreenContent />);
 
-    await waitFor(() => expect(getByLabelText('Signaler')).toBeTruthy());
+    await waitFor(() => expect(getByLabelText('Report')).toBeTruthy());
 
-    await fireEvent.press(getByLabelText('Signaler'));
+    await fireEvent.press(getByLabelText('Report'));
 
     await waitFor(() => {
-      expect(getByText('Signaler @alice')).toBeTruthy();
+      expect(getByText('Report @alice')).toBeTruthy();
     });
 
-    await fireEvent.press(getByText('Contenu inapproprié'));
-    await fireEvent.press(getByText('Envoyer'));
+    await fireEvent.press(getByText('Inappropriate content'));
+    await fireEvent.press(getByText('Send'));
 
     await waitFor(() => {
       expect(mockReportPost).toHaveBeenCalledWith('post-report', 'inappropriate');
@@ -394,13 +401,13 @@ describe('NewsScreen', () => {
     const { getByLabelText, getByText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByText('Aucune publication pour le moment.')).toBeTruthy();
+      expect(getByText('No posts yet.')).toBeTruthy();
     });
 
-    const input = getByLabelText('Contenu de la publication');
+    const input = getByLabelText('Post content');
     await fireEvent.changeText(input, 'Ma publication');
 
-    const submit = getByLabelText('Publier');
+    const submit = getByLabelText('Publish');
     await fireEvent.press(submit);
 
     await waitFor(() => {
@@ -424,16 +431,16 @@ describe('NewsScreen', () => {
     const { getByLabelText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByLabelText('Publier')).toBeTruthy();
+      expect(getByLabelText('Publish')).toBeTruthy();
     });
 
-    await fireEvent.press(getByLabelText('Choisir une photo'));
+    await fireEvent.press(getByLabelText('Choose a photo'));
 
     await waitFor(() => {
       expect(mockPickImageFromLibrary).toHaveBeenCalled();
     });
 
-    await fireEvent.press(getByLabelText('Publier'));
+    await fireEvent.press(getByLabelText('Publish'));
 
     await waitFor(() => {
       expect(mockCreatePost).toHaveBeenCalledWith({
@@ -455,34 +462,34 @@ describe('NewsScreen', () => {
     const { getByLabelText, getByText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByText('Aucune publication pour le moment.')).toBeTruthy();
+      expect(getByText('No posts yet.')).toBeTruthy();
     });
 
-    const input = getByLabelText('Contenu de la publication');
+    const input = getByLabelText('Post content');
     await fireEvent.changeText(input, 'Trop de posts');
 
-    await fireEvent.press(getByLabelText('Publier'));
+    await fireEvent.press(getByLabelText('Publish'));
 
     await waitFor(() => {
-      expect(getByText('Tu as publié trop de fois. Réessaie dans un moment.')).toBeTruthy();
+      expect(getByText('You have posted too many times. Try again in a moment.')).toBeTruthy();
       expect(input.props.value).toBe('Trop de posts');
     });
   });
 
-  it('desactive le bouton Publier quand rien a publier', async () => {
+  it('desactive le bouton Publish quand rien a publier', async () => {
     mockGetFeed.mockResolvedValueOnce([]);
 
     const { getByLabelText } = await render(<NewsScreenContent />);
 
     await waitFor(() => {
-      expect(getByLabelText('Publier').props.accessibilityState.disabled).toBe(true);
+      expect(getByLabelText('Publish').props.accessibilityState.disabled).toBe(true);
     });
 
-    const input = getByLabelText('Contenu de la publication');
+    const input = getByLabelText('Post content');
     await fireEvent.changeText(input, ' ');
 
     await waitFor(() => {
-      expect(getByLabelText('Publier').props.accessibilityState.disabled).toBe(true);
+      expect(getByLabelText('Publish').props.accessibilityState.disabled).toBe(true);
     });
   });
 });

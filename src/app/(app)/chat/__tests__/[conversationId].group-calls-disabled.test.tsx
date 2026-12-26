@@ -335,8 +335,8 @@ describe('ConversationScreen — appels de groupe désactivés', () => {
     const { queryByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() => {
-      expect(queryByLabelText('Démarrer un appel audio')).toBeNull();
-      expect(queryByLabelText('Démarrer un appel vidéo')).toBeNull();
+      expect(queryByLabelText('Start voice call')).toBeNull();
+      expect(queryByLabelText('Start video call')).toBeNull();
     });
   });
 });
@@ -353,10 +353,10 @@ describe('ConversationScreen — appels privés', () => {
     const { getByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    fireEvent.press(getByLabelText('Start voice call'));
 
     await waitFor(() => {
       expect(startAudioCall).toHaveBeenCalledWith('conv-private', OTHER_ID);

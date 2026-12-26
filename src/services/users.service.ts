@@ -38,7 +38,7 @@ export async function searchUsers(
   } = await supabase.auth.getUser();
 
   if (authError) throw authError;
-  if (!user) throw new Error('Utilisateur non connecté.');
+  if (!user) throw new Error('Not signed in.');
 
   const { data: blockedRows, error: blockedError } = await supabase
     .from('blocked_users')

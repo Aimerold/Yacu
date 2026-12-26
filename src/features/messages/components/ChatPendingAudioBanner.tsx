@@ -39,7 +39,7 @@ export default function ChatPendingAudioBanner({
     }
   }, [player, status?.playing]);
 
-  const label = `Message vocal non envoyé · ${formatAudioDuration(durationMs)}`;
+  const label = `Unsent voice message · ${formatAudioDuration(durationMs)}`;
 
   return (
     <View style={styles.banner}>
@@ -53,7 +53,7 @@ export default function ChatPendingAudioBanner({
         onPress={togglePlayback}
         disabled={!player || disabled}
         hitSlop={8}
-        accessibilityLabel="Écouter le message vocal"
+        accessibilityLabel="Play voice message"
         style={styles.iconButton}
       >
         {status?.playing ? (
@@ -67,7 +67,7 @@ export default function ChatPendingAudioBanner({
         onPress={onDelete}
         disabled={disabled}
         hitSlop={8}
-        accessibilityLabel="Supprimer le message vocal"
+        accessibilityLabel="Delete voice message"
         style={styles.iconButton}
       >
         <Ionicons name="trash-outline" size={20} color="#EF4444" />
@@ -77,7 +77,7 @@ export default function ChatPendingAudioBanner({
         onPress={onSend}
         disabled={disabled}
         hitSlop={8}
-        accessibilityLabel="Envoyer le message vocal"
+        accessibilityLabel="Send voice message"
         style={[styles.sendButton, disabled && styles.disabledButton]}
       >
         {disabled ? (

@@ -50,7 +50,7 @@ export async function ensureUserSettings(userId: string): Promise<UserSettings> 
 
   const created = await getUserSettings(userId);
 
-  if (!created) throw new Error('Réglages introuvables.');
+  if (!created) throw new Error('Settings not found.');
 
   return created;
 }

@@ -36,7 +36,7 @@ function passwordUpdateError(message: string): AccountError {
 
   if (text.includes('different from the old')) {
     return new AccountError(
-      "Le nouveau mot de passe doit être différent de l'ancien."
+      'The new password must be different from the current password.'
     );
   }
 
@@ -46,11 +46,11 @@ function passwordUpdateError(message: string): AccountError {
     text.includes('characters')
   ) {
     return new AccountError(
-      `Mot de passe trop faible. Utilise au moins ${PASSWORD_MIN_LENGTH} caractères.`
+      `The password is too weak. Use at least ${PASSWORD_MIN_LENGTH} characters.`
     );
   }
 
-  return new AccountError('Impossible de modifier le mot de passe. Réessaie.');
+  return new AccountError('Unable to change the password. Try again.');
 }
 
 /** Adresse e-mail de l'utilisateur connecté (lue dans la session locale). */
@@ -75,11 +75,11 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (!error) return;
 
   if (isRateLimited(error)) {
-    throw new AccountError('Trop de demandes. Réessaie dans quelques minutes.');
+    throw new AccountError('Too many requests. Try again in a few minutes.');
   }
 
   throw new AccountError(
-    "Impossible d'envoyer le code. Vérifie ta connexion et réessaie."
+    'Unable to send the code. Check your connection and try again.'
   );
 }
 
@@ -96,7 +96,7 @@ export async function resetPasswordWithCode(params: {
   });
 
   if (verifyError) {
-    throw new AccountError('Code invalide ou expiré.');
+    throw new AccountError('Invalid or expired code.');
   }
 
   const { error: updateError } = await supabase.auth.updateUser({
@@ -122,7 +122,7 @@ export async function verifySignupCode(params: {
   });
 
   if (error) {
-    throw new AccountError('Code invalide ou expiré.');
+    throw new AccountError('Invalid or expired code.');
   }
 }
 
@@ -136,11 +136,11 @@ export async function resendSignupCode(email: string): Promise<void> {
   if (!error) return;
 
   if (isRateLimited(error)) {
-    throw new AccountError('Trop de demandes. Réessaie dans quelques minutes.');
+    throw new AccountError('Too many requests. Try again in a few minutes.');
   }
 
   throw new AccountError(
-    "Impossible d'envoyer le code. Vérifie ta connexion et réessaie."
+    'Unable to send the code. Check your connection and try again.'
   );
 }
 
@@ -152,7 +152,7 @@ export async function changePassword(params: {
   const email = await getCurrentEmail();
 
   if (!email) {
-    throw new AccountError('Session invalide. Reconnecte-toi.');
+    throw new AccountError('Session expired. Sign in again.');
   }
 
   const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -161,7 +161,7 @@ export async function changePassword(params: {
   });
 
   if (signInError) {
-    throw new AccountError('Mot de passe actuel incorrect.');
+    throw new AccountError('Current password is incorrect.');
   }
 
   const { error } = await supabase.auth.updateUser({
@@ -211,11 +211,11 @@ export async function deleteMyAccount(password: string): Promise<void> {
     }
 
     if (code === 'invalid_password') {
-      throw new AccountError('Mot de passe incorrect.');
+      throw new AccountError('Incorrect password.');
     }
 
     throw new AccountError(
-      'Suppression impossible pour le moment. Réessaie plus tard.'
+      'Unable to delete your account right now. Try again later.'
     );
   }
 

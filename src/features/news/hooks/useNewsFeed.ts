@@ -181,7 +181,7 @@ export function useNewsFeed(): UseNewsFeedResult {
       setPosts((current) =>
         current.map((post) => (post.id === postId ? previous : post))
       );
-      throw new Error("Impossible de mettre à jour le J'aime. Réessaie.");
+      throw new Error('Unable to update the reaction. Try again.');
     } finally {
       togglingRef.current.delete(postId);
     }
@@ -208,7 +208,7 @@ export function useNewsFeed(): UseNewsFeedResult {
           return restored;
         });
       }
-      throw new Error('Impossible de supprimer la publication. Réessaie.');
+      throw new Error('Unable to delete the post. Try again.');
     }
   }, []);
 

@@ -13,7 +13,7 @@ export async function getLiveKitConnection(
   const { data: sessionData } = await supabase.auth.getSession();
 
   if (!sessionData.session) {
-    throw new Error('Session invalide. Reconnecte-toi.');
+    throw new Error('Session expired. Sign in again.');
   }
 
   const { data, error } = await supabase.functions.invoke(
@@ -23,12 +23,12 @@ export async function getLiveKitConnection(
 
   if (error) {
     throw new Error(
-      error.message || 'Impossible de rejoindre l’appel.'
+      error.message || 'Unable to join the call.'
     );
   }
 
   if (!data?.url || !data?.token || !data?.room) {
-    throw new Error('Réponse invalide du serveur d’appel.');
+    throw new Error('Invalid response from the call server.');
   }
 
   return data as LiveKitConnection;

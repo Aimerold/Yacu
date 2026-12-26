@@ -52,7 +52,7 @@ export default function ChatFileDraft({
         onPress={onCancel}
       >
         <Text style={styles.draftCancelText}>
-          Annuler
+          Cancel
         </Text>
       </Pressable>
 
@@ -62,7 +62,7 @@ export default function ChatFileDraft({
         disabled={!canSend}
       >
         <Text style={styles.sendText}>
-          Envoyer
+          Send
         </Text>
       </Pressable>
     </View>

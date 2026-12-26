@@ -36,11 +36,15 @@ import ChatComposer from '@/features/messages/components/ChatComposer';
 import ChatEditBanner from '@/features/messages/components/ChatEditBanner';
 import ChatFileDraft from '@/features/messages/components/ChatFileDraft';
 import ChatImageDraft from '@/features/messages/components/ChatImageDraft';
+import TranslationSettingsModal from '@/features/messages/components/TranslationSettingsModal';
 import { useChatAudioRecorder } from '@/features/messages/hooks/useChatAudioRecorder';
 import { useChatDrafts } from '@/features/messages/hooks/useChatDrafts';
 import { useConversation } from '@/features/messages/hooks/useConversation';
+import { useConversationTranslationSettings } from '@/features/messages/hooks/useConversationTranslationSettings';
 import { useMessageActions } from '@/features/messages/hooks/useMessageActions';
+import { useMessageTranslations } from '@/features/messages/hooks/useMessageTranslations';
 import { useSendMessage } from '@/features/messages/hooks/useSendMessage';
+import { canTranslateMessage } from '@/features/messages/utils/translation.utils';
 import type { PreparedAudio } from '@/services/audio.service';
 import { AudioError } from '@/services/audio.service';
 import type { PreparedFile } from '@/services/file.service';
@@ -108,6 +112,8 @@ export default function ConversationScreen() {
   const [viewer, setViewer] = useState<ViewerTarget | null>(
     null
   );
+  const [translationSettingsVisible, setTranslationSettingsVisible] =
+    useState(false);
   const [notice, setNotice] = useState('');
   const [pendingAudio, setPendingAudio] = useState<PendingAudioMetadata | null>(null);
   const [pendingAudioLoading, setPendingAudioLoading] = useState(false);
@@ -155,6 +161,12 @@ export default function ConversationScreen() {
       );
     },
   });
+
+  const translationSettings = useConversationTranslationSettings(conversationId);
+  const translations = useMessageTranslations(
+    messages,
+    translationSettings.targetLanguage
+  );
 
   const { settings } = useUserSettings();
   const typingEnabled =
@@ -279,8 +291,8 @@ export default function ConversationScreen() {
     } catch (e) {
       setNotice(
         e instanceof AudioError
-          ? e.message
-          : "Impossible d'envoyer le message vocal."
+        ? e.message
+        : 'Unable to send the voice message.'
       );
     } finally {
       setPendingAudioLoading(false);
@@ -473,7 +485,7 @@ export default function ConversationScreen() {
           setNotice(
             e instanceof AudioError
               ? e.message
-              : "Impossible d'envoyer le message vocal."
+              : 'Unable to send the voice message.'
           )
       );
       return;
@@ -488,7 +500,7 @@ export default function ConversationScreen() {
       setNotice(
         e instanceof AudioError
           ? e.message
-          : 'Impossible d\'enregistrer le message vocal.'
+          : 'Unable to save the voice message.'
       )
     );
   }
@@ -513,7 +525,7 @@ export default function ConversationScreen() {
       }
 
       setNotice(
-        'Impossible de réessayer : le fichier local n\'est plus disponible.'
+        'Unable to retry: the local file is no longer available.'
       );
 
       setMessages((previous) =>
@@ -534,7 +546,7 @@ export default function ConversationScreen() {
       }
 
       setNotice(
-        'Impossible de réessayer : le vocal local n\'est plus disponible.'
+        'Unable to retry: the local audio is no longer available.'
       );
 
       setMessages((previous) =>
@@ -560,39 +572,39 @@ export default function ConversationScreen() {
       setNotice('');
     } catch {
       setNotice(
-        'Impossible de débloquer cet utilisateur. Réessaie.'
+        'Unable to unblock this user. Try again.'
       );
     }
   }
 
   function getGroupCallErrorMessage(error: unknown): string {
     if (!(error instanceof Error)) {
-      return "Impossible de démarrer l'appel.";
+      return 'Unable to start the call.';
     }
 
     const code = error.message;
 
     if (code.includes('call_already_active') || code.includes('call_already_ringing')) {
-      return 'Un appel est déjà en cours dans cette conversation.';
+      return 'A call is already in progress in this conversation.';
     }
 
     if (code.includes('user_already_in_call')) {
-      return 'Un appel est déjà en cours.';
+      return 'A call is already in progress.';
     }
 
     if (code.includes('no_invitees')) {
-      return 'Aucun membre à appeler dans ce groupe.';
+      return 'No members to call in this group.';
     }
 
     if (code.includes('invitee_not_member')) {
-      return "Certains invités ne font plus partie du groupe.";
+      return 'Some invitees are no longer in this group.';
     }
 
     if (code.includes('forbidden')) {
-      return "Tu n'as pas le droit de démarrer cet appel.";
+      return "You don't have permission to start this call.";
     }
 
-    return "Impossible de démarrer l'appel.";
+    return 'Unable to start the call.';
   }
 
   async function handleStartCall(mode: 'audio' | 'video') {
@@ -620,7 +632,7 @@ export default function ConversationScreen() {
           .filter((id) => id !== myId);
 
         if (inviteeIds.length === 0) {
-          setNotice('Aucun membre à appeler dans ce groupe.');
+          setNotice('No members available to call in this group.');
           return;
         }
 
@@ -628,19 +640,19 @@ export default function ConversationScreen() {
           const count = inviteeIds.length;
           const message =
             count === 1
-              ? 'Cela fera sonner 1 membre.'
-              : `Cela fera sonner ${count} membres.`;
+              ? 'This will ring 1 member.'
+              : `This will ring ${count} members.`;
           Alert.alert(
-            'Appeler le groupe ?',
+            'Call the group?',
             message,
             [
               {
-                text: 'Annuler',
+                text: 'Cancel',
                 style: 'cancel',
                 onPress: () => resolve(false),
               },
               {
-                text: 'Appeler',
+                text: 'Call',
                 onPress: () => resolve(true),
               },
             ],
@@ -677,7 +689,7 @@ export default function ConversationScreen() {
         ? getGroupCallErrorMessage(e)
         : e instanceof Error
           ? e.message
-          : "Impossible de démarrer l'appel.";
+          : 'Unable to start the call.';
 
       setNotice(message);
     } finally {
@@ -694,10 +706,10 @@ export default function ConversationScreen() {
   }
 
   const name = isGroup
-    ? conversationSummary?.name || 'Groupe'
+    ? conversationSummary?.name || 'Group'
     : conversationSummary?.other_user?.display_name ||
       conversationSummary?.other_user?.username ||
-      'Conversation';
+      'Chat';
 
   const headerAvatarUrl = isGroup
     ? conversationSummary?.avatar_url ?? null
@@ -714,10 +726,18 @@ export default function ConversationScreen() {
     return (
       <View style={styles.headerActions}>
         <Pressable
+          onPress={() => setTranslationSettingsVisible(true)}
+          hitSlop={8}
+          accessibilityLabel="Translation settings"
+        >
+          <Ionicons name="language-outline" size={22} color="#FFFFFF" />
+        </Pressable>
+
+        <Pressable
           onPress={handleStartAudioCall}
           disabled={startingCall}
           hitSlop={8}
-          accessibilityLabel="Démarrer un appel audio"
+          accessibilityLabel="Start voice call"
         >
           {startingCall ? (
             <ActivityIndicator
@@ -737,7 +757,7 @@ export default function ConversationScreen() {
             onPress={handleStartVideoCall}
             disabled={startingCall}
             hitSlop={8}
-            accessibilityLabel="Démarrer un appel vidéo"
+            accessibilityLabel="Start video call"
           >
             {startingCall ? (
               <ActivityIndicator
@@ -780,7 +800,7 @@ export default function ConversationScreen() {
       >
         {isGroup ? (
           <Text style={styles.groupSubtitle}>
-            Groupe
+            Group
           </Text>
         ) : (
           <PresenceLabel
@@ -798,7 +818,7 @@ export default function ConversationScreen() {
 
       {!connected && !loading && !error && (
         <Text style={styles.banner}>
-          Connexion en cours…
+          Connecting…
         </Text>
       )}
 
@@ -819,15 +839,15 @@ export default function ConversationScreen() {
           {messages.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>
-                Aucun message pour le moment
+                No messages yet
               </Text>
 
               <Text style={styles.emptyText}>
                 {isGroup
-                  ? 'Écris le premier message dans ce groupe.'
+                  ? 'Write the first message in this group.'
                   : blockedByMe
-                    ? 'Tu as bloqué cet utilisateur.'
-                    : `Écris le premier message à ${name}.`}
+                    ? 'You have blocked this user.'
+                    : `Write the first message to ${name}.`}
               </Text>
             </View>
           ) : (
@@ -844,6 +864,11 @@ export default function ConversationScreen() {
               onActions={actions.setActionsTarget}
               onReply={actions.setReplyingTo}
               onOpenImage={setViewer}
+              translations={translations.states}
+              targetLanguage={translationSettings.targetLanguage}
+              onTranslate={translations.requestTranslation}
+              onToggleTranslation={translations.toggleVisibility}
+              onRetryTranslation={translations.retry}
             />
           )}
 
@@ -863,7 +888,7 @@ export default function ConversationScreen() {
               ]}
             >
               <Text style={styles.blockedText}>
-                Tu as bloqué cet utilisateur.
+                You have blocked this user.
               </Text>
 
               <Pressable
@@ -871,7 +896,7 @@ export default function ConversationScreen() {
                 hitSlop={8}
               >
                 <Text style={styles.unblock}>
-                  Débloquer
+                  Unblock
                 </Text>
               </Pressable>
             </View>
@@ -917,16 +942,16 @@ export default function ConversationScreen() {
                   senderName={
                     conversationState.senderName(actions.replyingTo.sender_id) ??
                     (actions.replyingTo.sender_id === myId
-                      ? 'Toi'
-                      : 'Inconnu')
+                      ? 'You'
+                      : 'Unknown')
                   }
                   preview={
                     actions.replyingTo.type === 'image'
                       ? '📷 Photo'
                       : actions.replyingTo.type === 'file'
-                        ? '📎 Fichier'
+                        ? '📎 File'
                         : actions.replyingTo.type === 'audio'
-                          ? '🎙️ Message vocal'
+                          ? '🎙️ Voice message'
                           : actions.replyingTo.content ?? ''
                   }
                   onCancel={actions.cancelReply}
@@ -974,9 +999,9 @@ export default function ConversationScreen() {
                   actions.actionsTarget.type === 'image'
                     ? '📷 Photo'
                     : actions.actionsTarget.type === 'file'
-                      ? '📎 Fichier'
+                      ? '📎 File'
                       : actions.actionsTarget.type === 'audio'
-                        ? '🎙️ Message vocal'
+                        ? '🎙️ Voice message'
                         : actions.actionsTarget.content ?? '',
                 canEdit: canEditMessage(
                   actions.actionsTarget,
@@ -987,13 +1012,34 @@ export default function ConversationScreen() {
                 canReply:
                   !actions.actionsTarget.deleted_at &&
                   actions.actionsTarget.status !== 'failed',
+                canTranslate: canTranslateMessage(
+                  actions.actionsTarget,
+                  translationSettings.targetLanguage
+                ),
               }
             : null
         }
         onEdit={actions.startEdit}
         onDelete={actions.confirmDelete}
         onReply={actions.startReply}
+        onTranslate={() => {
+          if (actions.actionsTarget) {
+            translations.requestTranslation(actions.actionsTarget.id);
+          }
+          actions.setActionsTarget(null);
+        }}
         onClose={() => actions.setActionsTarget(null)}
+      />
+
+      <TranslationSettingsModal
+        visible={translationSettingsVisible}
+        currentLanguage={translationSettings.targetLanguage}
+        saving={translationSettings.saving}
+        onSelect={async (language) => {
+          await translationSettings.setTargetLanguage(language);
+          setTranslationSettingsVisible(false);
+        }}
+        onClose={() => setTranslationSettingsVisible(false)}
       />
     </View>
   );

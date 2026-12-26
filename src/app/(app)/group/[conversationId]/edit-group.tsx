@@ -44,13 +44,13 @@ export default function EditGroupScreen() {
 
   const load = useCallback(async () => {
     if (!conversationId) {
-      throw new Error('Identifiant du groupe introuvable.');
+      throw new Error('Group ID not found.');
     }
 
     const groupResult = await getGroupById(conversationId);
 
     if (!groupResult) {
-      throw new Error('Groupe introuvable ou accès refusé.');
+      throw new Error('Group not found or access denied.');
     }
 
     return {
@@ -76,7 +76,7 @@ export default function EditGroupScreen() {
         const message =
           e instanceof Error
             ? e.message
-            : 'Impossible de charger le groupe.';
+            : 'Unable to load the group.';
 
         setError(message);
       })
@@ -93,11 +93,11 @@ export default function EditGroupScreen() {
 
   function handlePickAvatar() {
     Alert.alert(
-      'Photo du groupe',
-      'Choisis une source',
+      'Group photo',
+      'Choose a source',
       [
         {
-          text: 'Galerie',
+          text: 'Photo library',
           onPress: () => {
             void (async () => {
               try {
@@ -107,15 +107,15 @@ export default function EditGroupScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de sélectionner la photo.';
+                    : 'Unable to select a photo.';
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               }
             })();
           },
         },
         {
-          text: 'Appareil photo',
+          text: 'Camera',
           onPress: () => {
             void (async () => {
               try {
@@ -125,15 +125,15 @@ export default function EditGroupScreen() {
                 const message =
                   e instanceof Error
                     ? e.message
-                    : 'Impossible de prendre la photo.';
+                    : 'Unable to take a photo.';
 
-                Alert.alert('Erreur', message);
+                Alert.alert('Error', message);
               }
             })();
           },
         },
         {
-          text: 'Annuler',
+          text: 'Cancel',
           style: 'cancel',
         },
       ]
@@ -146,7 +146,7 @@ export default function EditGroupScreen() {
     const trimmedName = name.trim();
 
     if (trimmedName.length < 2) {
-      setError('Le nom du groupe doit contenir au moins 2 caractères.');
+      setError('The group name must contain at least 2 characters.');
       return;
     }
 
@@ -170,11 +170,11 @@ export default function EditGroupScreen() {
       router.back();
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : 'Impossible de modifier le groupe.';
+        e instanceof Error ? e.message : 'Unable to edit the group.';
 
       setUploadingAvatar(false);
       setError(message);
-      Alert.alert('Erreur', message);
+      Alert.alert('Error', message);
     } finally {
       setSaving(false);
     }
@@ -193,7 +193,7 @@ export default function EditGroupScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>Modifier le groupe</Text>
+          <Text style={styles.title}>Edit group</Text>
 
           {loading ? (
             <ActivityIndicator color={colors.accent} size="large" />
@@ -201,7 +201,7 @@ export default function EditGroupScreen() {
             <>
               <View style={styles.avatarSection}>
                 <Avatar
-                  name={name || 'Groupe'}
+                  name={name || 'Group'}
                   uri={selectedAvatar?.uri ?? group?.avatar_url}
                   size={120}
                 />
@@ -213,7 +213,7 @@ export default function EditGroupScreen() {
                   ]}
                   onPress={handlePickAvatar}
                   disabled={uploadingAvatar}
-                  accessibilityLabel="Changer la photo du groupe"
+                  accessibilityLabel="Change group photo"
                 >
                   {uploadingAvatar ? (
                     <ActivityIndicator
@@ -229,17 +229,17 @@ export default function EditGroupScreen() {
                       />
 
                       <Text style={styles.changePhotoText}>
-                        Changer la photo
+                        Change photo
                       </Text>
                     </>
                   )}
                 </Pressable>
               </View>
 
-              <Text style={styles.label}>Nom du groupe</Text>
+              <Text style={styles.label}>Group name</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Nom du groupe"
+                placeholder="Group name"
                 placeholderTextColor={colors.textMuted}
                 value={name}
                 onChangeText={setName}
@@ -255,12 +255,12 @@ export default function EditGroupScreen() {
                 ]}
                 onPress={handleSave}
                 disabled={saving || uploadingAvatar}
-                accessibilityLabel="Enregistrer les modifications"
+                accessibilityLabel="Save changes"
               >
                 {saving ? (
                   <ActivityIndicator color={colors.onAccent} />
                 ) : (
-                  <Text style={styles.saveButtonText}>Enregistrer</Text>
+                  <Text style={styles.saveButtonText}>Save</Text>
                 )}
               </Pressable>
             </>

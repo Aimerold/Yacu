@@ -32,7 +32,7 @@ export default function CallerWaitingUI({
             style={styles.cancelButton}
             onPress={onCancel}
             disabled={disabled}
-            accessibilityLabel="Annuler l'appel"
+            accessibilityLabel="Cancel call"
             accessibilityRole="button"
             testID="cancel-button"
           >
@@ -42,7 +42,7 @@ export default function CallerWaitingUI({
               <Ionicons name="call" size={34} color="#FFFFFF" style={styles.cancelIcon} />
             )}
           </Pressable>
-          <Text style={styles.actionLabel}>Annuler</Text>
+          <Text style={styles.actionLabel}>Cancel</Text>
         </View>
       }
     />

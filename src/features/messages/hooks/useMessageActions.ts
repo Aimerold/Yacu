@@ -183,7 +183,7 @@ export function useMessageActions({
         }
       } catch {
         setNotice(
-          'Impossible de supprimer le message. Réessaie.'
+          'Unable to delete the message. Try again.'
         );
       }
     },

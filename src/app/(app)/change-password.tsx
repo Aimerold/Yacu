@@ -31,19 +31,19 @@ export default function ChangePasswordScreen() {
     if (saving) return;
 
     if (!currentPassword) {
-      setError('Saisis ton mot de passe actuel.');
+      setError('Enter your current password.');
       return;
     }
 
     if (newPassword.length < PASSWORD_MIN_LENGTH) {
       setError(
-        `Le nouveau mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`
+        `The new password must contain at least ${PASSWORD_MIN_LENGTH} characters.`
       );
       return;
     }
 
     if (newPassword !== confirm) {
-      setError('Les deux mots de passe ne sont pas identiques.');
+      setError('The two passwords do not match.');
       return;
     }
 
@@ -60,7 +60,7 @@ export default function ChangePasswordScreen() {
       setError(
         e instanceof AccountError
           ? e.message
-          : 'Impossible de modifier le mot de passe. Réessaie.'
+          : 'Unable to change the password. Try again.'
       );
     } finally {
       setSaving(false);
@@ -80,23 +80,23 @@ export default function ChangePasswordScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Retour</Text>
+          <Text style={styles.back}>← Back</Text>
         </Pressable>
 
-        <Text style={styles.title}>Changer le mot de passe</Text>
+        <Text style={styles.title}>Change password</Text>
 
         {done ? (
           <View>
             <Text style={styles.success}>
-              Ton mot de passe a bien été modifié.
+              Your password was changed successfully.
             </Text>
             <Pressable style={styles.button} onPress={() => router.back()}>
-              <Text style={styles.buttonText}>Retour</Text>
+              <Text style={styles.buttonText}>Back</Text>
             </Pressable>
           </View>
         ) : (
           <View>
-            <Text style={styles.label}>Mot de passe actuel</Text>
+            <Text style={styles.label}>Current password</Text>
             <TextInput
               style={styles.input}
               value={currentPassword}
@@ -107,12 +107,12 @@ export default function ChangePasswordScreen() {
               editable={!saving}
             />
 
-            <Text style={styles.label}>Nouveau mot de passe</Text>
+            <Text style={styles.label}>New password</Text>
             <TextInput
               style={styles.input}
               value={newPassword}
               onChangeText={setNewPassword}
-              placeholder={`${PASSWORD_MIN_LENGTH} caractères minimum`}
+              placeholder={`${PASSWORD_MIN_LENGTH} characters minimum`}
               placeholderTextColor="#8493A8"
               secureTextEntry
               autoCapitalize="none"
@@ -120,7 +120,7 @@ export default function ChangePasswordScreen() {
               editable={!saving}
             />
 
-            <Text style={styles.label}>Confirmer le nouveau mot de passe</Text>
+            <Text style={styles.label}>Confirm new password</Text>
             <TextInput
               style={styles.input}
               value={confirm}
@@ -142,7 +142,7 @@ export default function ChangePasswordScreen() {
               {saving ? (
                 <ActivityIndicator color="#081426" />
               ) : (
-                <Text style={styles.buttonText}>Enregistrer</Text>
+                <Text style={styles.buttonText}>Save</Text>
               )}
             </Pressable>
           </View>

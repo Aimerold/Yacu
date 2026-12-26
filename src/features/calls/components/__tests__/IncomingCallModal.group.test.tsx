@@ -122,7 +122,7 @@ describe('IncomingCallModal — appels de groupe', () => {
     await waitFor(() => {
       expect(getByText('Les potes')).toBeTruthy();
     });
-    expect(getByText('Appel audio de groupe — Alice')).toBeTruthy();
+    expect(getByText('Group voice call — Alice')).toBeTruthy();
   });
 
   it('affiche le type vidéo de groupe', async () => {
@@ -143,7 +143,7 @@ describe('IncomingCallModal — appels de groupe', () => {
     await waitFor(() => {
       expect(getByText('Les potes')).toBeTruthy();
     });
-    expect(getByText('Appel vidéo de groupe — Alice')).toBeTruthy();
+    expect(getByText('Group video call — Alice')).toBeTruthy();
     expect(queryByTestId('accept-without-camera-button')).toBeNull();
   });
 
@@ -221,7 +221,7 @@ describe('IncomingCallModal — appels de groupe', () => {
     });
 
     await waitFor(() => {
-      expect(getByText("Cet appel n'est plus disponible.")).toBeTruthy();
+      expect(getByText("This call is no longer available.")).toBeTruthy();
     });
 
     await waitFor(
@@ -250,7 +250,7 @@ describe('IncomingCallModal — appels de groupe', () => {
     });
 
     await waitFor(() => {
-      expect(getByText("Cet appel n'est plus disponible.")).toBeTruthy();
+      expect(getByText("This call is no longer available.")).toBeTruthy();
     });
 
     await waitFor(
@@ -277,7 +277,7 @@ describe('IncomingCallModal — appels de groupe', () => {
     });
 
     await waitFor(() => {
-      expect(getByText("Impossible d'accepter l'appel.")).toBeTruthy();
+      expect(getByText("Unable to accept the call.")).toBeTruthy();
     });
   });
 });

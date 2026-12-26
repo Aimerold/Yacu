@@ -80,18 +80,18 @@ async function renderComposer(options: RenderOptions = {}) {
 // ─── Tests ───────────────────────────────────────────────────────────────
 
 describe('ChatComposer — placeholder', () => {
-  it('affiche "Écris un message..." en mode normal', async () => {
+  it('affiche "Write a message..." en mode normal', async () => {
     const { getByPlaceholderText } = await renderComposer();
 
-    expect(getByPlaceholderText('Écris un message...')).toBeTruthy();
+    expect(getByPlaceholderText('Write a message...')).toBeTruthy();
   });
 
-  it('affiche "Modifier le message..." en mode édition', async () => {
+  it('affiche "Edit message..." en mode édition', async () => {
     const { getByPlaceholderText } = await renderComposer({
       editing: true,
     });
 
-    expect(getByPlaceholderText('Modifier le message...')).toBeTruthy();
+    expect(getByPlaceholderText('Edit message...')).toBeTruthy();
   });
 });
 
@@ -105,7 +105,7 @@ describe('ChatComposer — bouton envoyer', () => {
       onSubmit,
     });
 
-    fireEvent.press(getByLabelText('Envoyer le message'));
+    fireEvent.press(getByLabelText('Send message'));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
@@ -119,18 +119,18 @@ describe('ChatComposer — bouton envoyer', () => {
       onSubmit,
     });
 
-    fireEvent.press(getByLabelText('Envoyer le message'));
+    fireEvent.press(getByLabelText('Send message'));
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('affiche "Enregistrer la modification" en mode édition', async () => {
+  it('affiche "Save edit" en mode édition', async () => {
     const { getByLabelText } = await renderComposer({
       editing: true,
     });
 
     expect(
-      getByLabelText('Enregistrer la modification')
+      getByLabelText('Save edit')
     ).toBeTruthy();
   });
 });
@@ -141,7 +141,7 @@ describe('ChatComposer — boutons photo', () => {
 
     const { getByLabelText } = await renderComposer({ onPickPhoto });
 
-    fireEvent.press(getByLabelText('Choisir une photo'));
+    fireEvent.press(getByLabelText('Choose a photo'));
 
     expect(onPickPhoto).toHaveBeenCalledWith('library');
   });
@@ -151,7 +151,7 @@ describe('ChatComposer — boutons photo', () => {
 
     const { getByLabelText } = await renderComposer({ onPickPhoto });
 
-    fireEvent.press(getByLabelText('Prendre une photo'));
+    fireEvent.press(getByLabelText('Take a photo'));
 
     expect(onPickPhoto).toHaveBeenCalledWith('camera');
   });
@@ -161,8 +161,8 @@ describe('ChatComposer — boutons photo', () => {
       editing: true,
     });
 
-    expect(queryByLabelText('Choisir une photo')).toBeNull();
-    expect(queryByLabelText('Prendre une photo')).toBeNull();
+    expect(queryByLabelText('Choose a photo')).toBeNull();
+    expect(queryByLabelText('Take a photo')).toBeNull();
   });
 
   it('masque le bouton caméra sur web', async () => {
@@ -172,9 +172,9 @@ describe('ChatComposer — boutons photo', () => {
 
     const { queryByLabelText } = await renderComposer();
 
-    expect(queryByLabelText('Prendre une photo')).toBeNull();
+    expect(queryByLabelText('Take a photo')).toBeNull();
     // Le bouton image reste disponible sur web
-    expect(queryByLabelText('Choisir une photo')).toBeTruthy();
+    expect(queryByLabelText('Choose a photo')).toBeTruthy();
 
     // Restaure Platform.OS
     (Platform as { OS: string }).OS = originalOS;
@@ -185,7 +185,7 @@ describe('ChatComposer — bouton microphone', () => {
   it('affiche le bouton micro quand la saisie est vide', async () => {
     const { getByLabelText } = await renderComposer();
 
-    expect(getByLabelText('Enregistrer un message vocal')).toBeTruthy();
+    expect(getByLabelText('Record a voice message')).toBeTruthy();
   });
 
   it('masque le bouton micro quand un texte est saisi', async () => {
@@ -193,7 +193,7 @@ describe('ChatComposer — bouton microphone', () => {
       value: 'Bonjour',
     });
 
-    expect(queryByLabelText('Enregistrer un message vocal')).toBeNull();
+    expect(queryByLabelText('Record a voice message')).toBeNull();
   });
 
   it('appelle onToggleRecording au clic sur le bouton micro', async () => {
@@ -203,7 +203,7 @@ describe('ChatComposer — bouton microphone', () => {
       onToggleRecording,
     });
 
-    fireEvent.press(getByLabelText('Enregistrer un message vocal'));
+    fireEvent.press(getByLabelText('Record a voice message'));
 
     expect(onToggleRecording).toHaveBeenCalledTimes(1);
   });
@@ -213,9 +213,9 @@ describe('ChatComposer — bouton microphone', () => {
       isRecording: true,
     });
 
-    expect(getByLabelText("Arrêter l'enregistrement")).toBeTruthy();
-    expect(queryByLabelText('Enregistrer un message vocal')).toBeNull();
-    expect(queryByLabelText('Envoyer le message')).toBeNull();
+    expect(getByLabelText("Stop recording")).toBeTruthy();
+    expect(queryByLabelText('Record a voice message')).toBeNull();
+    expect(queryByLabelText('Send message')).toBeNull();
   });
 
   it('appelle onToggleRecording au clic sur le bouton stop', async () => {
@@ -226,7 +226,7 @@ describe('ChatComposer — bouton microphone', () => {
       onToggleRecording,
     });
 
-    fireEvent.press(getByLabelText("Arrêter l'enregistrement"));
+    fireEvent.press(getByLabelText("Stop recording"));
 
     expect(onToggleRecording).toHaveBeenCalledTimes(1);
   });
@@ -238,7 +238,7 @@ describe('ChatComposer — bouton fichier', () => {
 
     const { getByLabelText } = await renderComposer({ onPickFile });
 
-    fireEvent.press(getByLabelText('Joindre un fichier'));
+    fireEvent.press(getByLabelText('Attach a file'));
 
     expect(onPickFile).toHaveBeenCalledTimes(1);
   });
@@ -248,7 +248,7 @@ describe('ChatComposer — bouton fichier', () => {
       editing: true,
     });
 
-    expect(queryByLabelText('Joindre un fichier')).toBeNull();
+    expect(queryByLabelText('Attach a file')).toBeNull();
   });
 });
 
@@ -261,7 +261,7 @@ describe('ChatComposer — saisie', () => {
     });
 
     fireEvent.changeText(
-      getByPlaceholderText('Écris un message...'),
+      getByPlaceholderText('Write a message...'),
       'Nouveau message'
     );
 
@@ -291,7 +291,7 @@ describe('ChatComposer — savingEdit', () => {
 
     // Le bouton reste accessible
     expect(
-      queryByLabelText('Enregistrer la modification')
+      queryByLabelText('Save edit')
     ).toBeTruthy();
   });
 });
@@ -304,7 +304,7 @@ describe('ChatComposer — hauteur', () => {
       onInputHeightChange,
     });
 
-    const input = getByPlaceholderText('Écris un message...');
+    const input = getByPlaceholderText('Write a message...');
 
     fireEvent(input, 'contentSizeChange', {
       nativeEvent: { contentSize: { height: 60, width: 300 } },
@@ -322,7 +322,7 @@ describe('ChatComposer — hauteur', () => {
       onInputHeightChange,
     });
 
-    const input = getByPlaceholderText('Écris un message...');
+    const input = getByPlaceholderText('Write a message...');
 
     fireEvent(input, 'contentSizeChange', {
       nativeEvent: { contentSize: { height: 500, width: 300 } },

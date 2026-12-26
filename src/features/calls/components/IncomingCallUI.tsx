@@ -17,7 +17,7 @@ type Props = {
 export default function IncomingCallUI({
   callerName,
   callerAvatar,
-  subtitle = 'Appel audio entrant',
+  subtitle = 'Incoming voice call',
   onAccept,
   onAcceptWithCameraOff,
   onDecline,
@@ -41,7 +41,7 @@ export default function IncomingCallUI({
                 style={styles.declineButton}
                 onPress={onDecline}
                 disabled={disabled}
-                accessibilityLabel="Refuser l'appel"
+                accessibilityLabel="Decline call"
                 accessibilityRole="button"
                 testID="decline-button"
               >
@@ -56,7 +56,7 @@ export default function IncomingCallUI({
                   />
                 )}
               </Pressable>
-              <Text style={styles.actionLabel}>Refuser</Text>
+              <Text style={styles.actionLabel}>Decline</Text>
             </View>
 
             <View style={styles.actionColumn}>
@@ -64,7 +64,7 @@ export default function IncomingCallUI({
                 style={styles.acceptButton}
                 onPress={onAccept}
                 disabled={disabled}
-                accessibilityLabel="Accepter l'appel"
+                accessibilityLabel="Accept call"
                 accessibilityRole="button"
                 testID="accept-button"
               >
@@ -74,7 +74,7 @@ export default function IncomingCallUI({
                   <Ionicons name="call" size={34} color="#FFFFFF" />
                 )}
               </Pressable>
-              <Text style={styles.actionLabel}>Accepter</Text>
+              <Text style={styles.actionLabel}>Accept</Text>
             </View>
           </View>
 
@@ -82,12 +82,12 @@ export default function IncomingCallUI({
             <Pressable
               onPress={onAcceptWithCameraOff}
               disabled={disabled}
-              accessibilityLabel="Accepter avec la caméra éteinte"
+              accessibilityLabel="Accept with camera off"
               accessibilityRole="button"
               testID="accept-without-camera-button"
             >
               <Text style={styles.cameraOffText}>
-                Accepter sans caméra
+                Accept with camera off
               </Text>
             </Pressable>
           ) : null}

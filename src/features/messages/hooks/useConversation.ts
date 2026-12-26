@@ -184,7 +184,7 @@ export function useConversation({
       markRead();
     } catch {
       if (active) {
-        setError('Impossible de charger cette conversation.');
+        setError('Unable to load this conversation.');
       }
     } finally {
       if (active) setLoading(false);

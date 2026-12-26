@@ -61,7 +61,7 @@ function ImageViewerContent({
         if (active) setUrl(signed);
       })
       .catch(() => {
-        if (active) setError('Image indisponible.');
+        if (active) setError('Image unavailable.');
       });
 
     return () => {
@@ -79,7 +79,7 @@ function ImageViewerContent({
       const downloadUrl = await getDownloadUrl(target.mediaPath);
       await Linking.openURL(downloadUrl);
     } catch {
-      setError('Impossible de télécharger la photo.');
+      setError('Unable to download the photo.');
     } finally {
       setDownloading(false);
     }
@@ -89,7 +89,7 @@ function ImageViewerContent({
     <View style={styles.container}>
       <View style={styles.topBar}>
         <Pressable onPress={onClose} hitSlop={12}>
-          <Text style={styles.close}>Fermer</Text>
+          <Text style={styles.close}>Close</Text>
         </Pressable>
 
         {target.canDownload && !!target.mediaPath && (
@@ -97,7 +97,7 @@ function ImageViewerContent({
             {downloading ? (
               <ActivityIndicator color="#FF8A32" />
             ) : (
-              <Text style={styles.download}>Télécharger</Text>
+              <Text style={styles.download}>Download</Text>
             )}
           </Pressable>
         )}

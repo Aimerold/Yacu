@@ -34,7 +34,7 @@ describe('CallLogMessage', () => {
     jest.clearAllMocks();
   });
 
-  it('affiche "Appel sortant" avec la durée pour l\'appelant', async () => {
+  it('affiche "Outgoing call" avec la durée pour l\'appelant', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
@@ -45,11 +45,11 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel sortant')).toBeTruthy();
+    expect(getByText('Outgoing call')).toBeTruthy();
     expect(getByText(/2:14/)).toBeTruthy();
   });
 
-  it('affiche "Appel entrant" avec la durée pour le destinataire', async () => {
+  it('affiche "Incoming call" avec la durée pour le destinataire', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLEE_ID}
@@ -60,11 +60,11 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel entrant')).toBeTruthy();
+    expect(getByText('Incoming call')).toBeTruthy();
     expect(getByText(/2:14/)).toBeTruthy();
   });
 
-  it('affiche "Appel annulé" pour l\'appelant qui a annulé', async () => {
+  it('affiche "Call cancelled" pour l\'appelant qui a annulé', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
@@ -75,10 +75,10 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel annulé')).toBeTruthy();
+    expect(getByText('Call cancelled')).toBeTruthy();
   });
 
-  it('affiche "Appel manqué" pour le destinataire d\'un appel annulé', async () => {
+  it('affiche "Call missed" pour le destinataire d\'un appel annulé', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLEE_ID}
@@ -89,10 +89,10 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel manqué')).toBeTruthy();
+    expect(getByText('Call missed')).toBeTruthy();
   });
 
-  it('affiche "Appel refusé" pour un appel décliné', async () => {
+  it('affiche "Call declined" pour un appel décliné', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
@@ -103,10 +103,10 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel refusé')).toBeTruthy();
+    expect(getByText('Call declined')).toBeTruthy();
   });
 
-  it('affiche "Occupé" pour un appel busy', async () => {
+  it('affiche "Busy" pour un appel busy', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
@@ -117,10 +117,10 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Occupé')).toBeTruthy();
+    expect(getByText('Busy')).toBeTruthy();
   });
 
-  it('affiche "Appel échoué" pour un appel failed', async () => {
+  it('affiche "Call failed" pour un appel failed', async () => {
     const { getByText } = await render(
       <CallLogMessage
         myId={CALLER_ID}
@@ -131,7 +131,7 @@ describe('CallLogMessage', () => {
       />
     );
 
-    expect(getByText('Appel échoué')).toBeTruthy();
+    expect(getByText('Call failed')).toBeTruthy();
   });
 
   it('relance l\'appel au clic', async () => {
@@ -147,7 +147,7 @@ describe('CallLogMessage', () => {
       />
     );
 
-    fireEvent.press(getByText('Appel sortant'));
+    fireEvent.press(getByText('Outgoing call'));
 
     await waitFor(() => {
       expect(startAudioCall).toHaveBeenCalledWith(CONVERSATION_ID, CALLEE_ID);
@@ -171,7 +171,7 @@ describe('CallLogMessage', () => {
       />
     );
 
-    fireEvent.press(getByText('Appel vidéo sortant'));
+    fireEvent.press(getByText('Outgoing video call'));
 
     await waitFor(() => {
       expect(startVideoCall).toHaveBeenCalledWith(CONVERSATION_ID, CALLEE_ID);
@@ -194,7 +194,7 @@ describe('CallLogMessage', () => {
       />
     );
 
-    fireEvent.press(getByText('Appel sortant'));
+    fireEvent.press(getByText('Outgoing call'));
 
     expect(startAudioCall).not.toHaveBeenCalled();
   });

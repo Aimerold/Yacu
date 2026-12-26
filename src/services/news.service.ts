@@ -38,7 +38,7 @@ async function getCurrentUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
 
   if (error || !data.session) {
-    throw new Error('Session invalide. Reconnecte-toi.');
+    throw new Error('Session expired. Sign in again.');
   }
 
   return data.session.user.id;
@@ -119,50 +119,50 @@ export function getNewsErrorMessage(error: unknown): string {
   }
 
   if (message.includes('not_authenticated')) {
-    return 'Connecte-toi pour publier ou interagir.';
+    return 'Sign in to post or interact.';
   }
 
   if (message.includes('empty_post')) {
-    return 'Le post ne peut pas être vide.';
+    return 'The post cannot be empty.';
   }
 
   if (message.includes('content_too_long')) {
-    return 'Le contenu est trop long.';
+    return 'The content is too long.';
   }
 
   if (message.includes('invalid_visibility')) {
-    return 'Visibilité invalide.';
+    return 'Invalid visibility.';
   }
 
   if (message.includes('invalid_image_path')) {
-    return 'Image invalide.';
+    return 'Invalid image.';
   }
 
   if (message.includes('post_not_found')) {
-    return 'Publication introuvable.';
+    return 'Post not found.';
   }
 
   if (message.includes('forbidden')) {
-    return "Tu n'as pas le droit de faire ça.";
+    return 'You do not have permission to do that.';
   }
 
   if (message.includes('invalid_content')) {
-    return 'Contenu invalide.';
+    return 'Invalid content.';
   }
 
   if (message.includes('invalid_reason')) {
-    return 'Motif de signalement invalide.';
+    return 'Invalid report reason.';
   }
 
   if (message.includes('rate_limited')) {
-    return 'Tu as publié trop de fois. Réessaie dans un moment.';
+    return 'You have posted too many times. Try again in a moment.';
   }
 
   if (message.includes('comment_not_found')) {
-    return 'Ce commentaire n\'est plus disponible.';
+    return 'This comment is no longer available.';
   }
 
-  return 'Une erreur est survenue. Réessaie.';
+  return 'An error occurred. Try again.';
 }
 
 /** Récupère le fil d'actualité. */
@@ -206,7 +206,7 @@ export async function createPost({
       });
 
     if (uploadError) {
-      throw new Error('Impossible de publier la photo.');
+      throw new Error('Unable to publish the photo.');
     }
   }
 
@@ -275,7 +275,7 @@ export async function addComment(
     const rawMessage = error.message ?? '';
 
     if (typeof rawMessage === 'string' && rawMessage.includes('rate_limited')) {
-      throw new Error('Tu as commenté trop de fois. Réessaie dans un moment.');
+      throw new Error('You have commented too many times. Try again in a moment.');
     }
 
     throw new Error(getNewsErrorMessage(error));

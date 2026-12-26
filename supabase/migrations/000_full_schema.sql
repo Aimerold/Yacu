@@ -264,15 +264,15 @@ begin
   v_user_id := auth.uid();
 
   if v_user_id is null then
-    raise exception 'Utilisateur non connecté.';
+    raise exception 'User not signed in.';
   end if;
 
   if p_name is null or length(trim(p_name)) < 2 then
-    raise exception 'Le nom du groupe doit contenir au moins 2 caractères.';
+    raise exception 'The group name must contain at least 2 characters.';
   end if;
 
   if p_member_ids is null or array_length(p_member_ids, 1) = 0 then
-    raise exception 'Sélectionne au moins un membre.';
+    raise exception 'Select at least one member.';
   end if;
 
   insert into public.conversations (

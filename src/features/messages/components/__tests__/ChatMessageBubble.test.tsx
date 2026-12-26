@@ -112,11 +112,11 @@ describe('ChatMessageBubble — rendu texte', () => {
     const { getByText } = await renderBubble(
       makeMessage({
         edited_at: new Date().toISOString(),
-        content: 'Message édité',
+        content: 'Message edited',
       })
     );
 
-    expect(getByText(/modifié · /)).toBeTruthy();
+    expect(getByText(/edited · /)).toBeTruthy();
   });
 
   it('n\'affiche pas "modifié · " si le message n\'a pas été édité', async () => {
@@ -124,7 +124,7 @@ describe('ChatMessageBubble — rendu texte', () => {
       makeMessage({ edited_at: null })
     );
 
-    expect(queryByText(/modifié · /)).toBeNull();
+    expect(queryByText(/edited · /)).toBeNull();
   });
 });
 
@@ -132,14 +132,14 @@ describe('ChatMessageBubble — message supprimé', () => {
   it('affiche "Message supprimé" et pas le contenu', async () => {
     const { getByText, queryByText } = await renderBubble(
       makeMessage({
-        content: 'Ce contenu ne doit pas apparaître',
+        content: 'This content must not appear',
         deleted_at: new Date().toISOString(),
       })
     );
 
-    expect(getByText('Message supprimé')).toBeTruthy();
+    expect(getByText('Message deleted')).toBeTruthy();
     expect(
-      queryByText('Ce contenu ne doit pas apparaître')
+      queryByText('This content must not appear')
     ).toBeNull();
   });
 
@@ -151,7 +151,7 @@ describe('ChatMessageBubble — message supprimé', () => {
       })
     );
 
-    expect(queryByText(/modifié · /)).toBeNull();
+    expect(queryByText(/edited · /)).toBeNull();
   });
 });
 
@@ -211,18 +211,18 @@ describe('ChatMessageBubble — statuts', () => {
       makeMessage({ status: 'pending' })
     );
 
-    expect(getByText(/Envoi…/)).toBeTruthy();
+    expect(getByText(/Sending…/)).toBeTruthy();
   });
 
-  it('affiche "Échec de l\'envoi · Réessayer" pour un message failed (mine)', async () => {
+  it('affiche "Échec de l\'envoi · Try again" pour un message failed (mine)', async () => {
     const { getByText } = await renderBubble(
       makeMessage({ status: 'failed' })
     );
 
-    expect(getByText(/Échec de l'envoi · Réessayer/)).toBeTruthy();
+    expect(getByText(/Failed to send · Try again/)).toBeTruthy();
   });
 
-  it('n\'affiche pas "Réessayer" pour un message failed d\'un autre', async () => {
+  it('n\'affiche pas "Try again" pour un message failed d\'un autre', async () => {
     const { queryByText } = await renderBubble(
       makeMessage({
         sender_id: OTHER_ID,
@@ -230,12 +230,12 @@ describe('ChatMessageBubble — statuts', () => {
       })
     );
 
-    expect(queryByText(/Échec de l'envoi · Réessayer/)).toBeNull();
+    expect(queryByText(/Failed to send · Try again/)).toBeNull();
   });
 });
 
 describe('ChatMessageBubble — interactions', () => {
-  it('appelle onRetry au clic sur "Réessayer"', async () => {
+  it('appelle onRetry au clic sur "Try again"', async () => {
     const onRetry = jest.fn();
     const message = makeMessage({ status: 'failed' });
 
@@ -250,7 +250,7 @@ describe('ChatMessageBubble — interactions', () => {
       />
     );
 
-    fireEvent.press(getByText(/Réessayer/));
+    fireEvent.press(getByText(/Try again/));
 
     expect(onRetry).toHaveBeenCalledWith(message);
   });

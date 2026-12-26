@@ -57,14 +57,14 @@ export default function NewsComposer({
       <View style={styles.inputRow}>
         <TextInput
           style={styles.input}
-          placeholder="Quoi de neuf ?"
+          placeholder="What's new?"
           placeholderTextColor={colors.textMuted}
           value={content}
           onChangeText={onChangeText}
           multiline
           maxLength={MAX_LENGTH}
           textAlignVertical="center"
-          accessibilityLabel="Contenu de la publication"
+          accessibilityLabel="Post content"
         />
       </View>
 
@@ -74,7 +74,7 @@ export default function NewsComposer({
             style={styles.iconButton}
             onPress={() => onPickImage('library')}
             disabled={submitting}
-            accessibilityLabel="Choisir une photo"
+            accessibilityLabel="Choose a photo"
           >
             <Ionicons name="image-outline" size={22} color={colors.textSecondary} />
           </Pressable>
@@ -84,7 +84,7 @@ export default function NewsComposer({
               style={styles.iconButton}
               onPress={() => onPickImage('camera')}
               disabled={submitting}
-              accessibilityLabel="Prendre une photo"
+              accessibilityLabel="Take a photo"
             >
               <Ionicons name="camera-outline" size={22} color={colors.textSecondary} />
             </Pressable>
@@ -102,12 +102,12 @@ export default function NewsComposer({
             style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
             onPress={onSubmit}
             disabled={!canSubmit}
-            accessibilityLabel="Publier"
+            accessibilityLabel="Publish"
           >
             {submitting ? (
               <ActivityIndicator color={colors.onAccent} size="small" />
             ) : (
-              <Text style={styles.submitText}>Publier</Text>
+              <Text style={styles.submitText}>Publish</Text>
             )}
           </Pressable>
         </View>
@@ -119,13 +119,13 @@ export default function NewsComposer({
             source={{ uri: image.uri }}
             style={[styles.previewImage, previewSize ?? styles.previewFallback]}
             resizeMode="contain"
-            accessibilityLabel="Aperçu de la photo"
+            accessibilityLabel="Photo preview"
           />
           <Pressable
             style={styles.removeButton}
             onPress={onRemoveImage}
             disabled={submitting}
-            accessibilityLabel="Retirer la photo"
+            accessibilityLabel="Remove photo"
           >
             <Ionicons name="close-circle" size={22} color={colors.textMuted} />
           </Pressable>

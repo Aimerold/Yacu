@@ -27,35 +27,35 @@ const C = {
 
 function friendlyAuthError(error: unknown): string {
   if (!(error instanceof Error)) {
-    return 'Une erreur est survenue.';
+    return 'An error occurred.';
   }
 
   const text = error.message.toLowerCase();
 
   if (text.includes('invalid login credentials')) {
-    return 'E-mail ou mot de passe incorrect.';
+    return 'Incorrect email or password.';
   }
 
   if (
     text.includes('already registered') ||
     text.includes('already been registered')
   ) {
-    return 'Cette adresse e-mail possède peut-être déjà un compte Yacu. Utilise « Se connecter » ou « Mot de passe oublié ».';
+    return 'This email address may already have a Yacu account. Use “Sign in” or “Forgot password?”.';
   }
 
   if (text.includes('database error saving new user')) {
-    return "Création impossible : ce nom d'utilisateur est peut-être déjà pris.";
+    return "Unable to create your account. The username may already be taken.";
   }
 
   if (
     text.includes('rate limit') ||
     text.includes('security purposes')
   ) {
-    return 'Trop de tentatives. Réessaie dans quelques minutes.';
+    return 'Too many attempts. Try again in a few minutes.';
   }
 
   if (text.includes('network') || text.includes('fetch')) {
-    return 'Connexion impossible. Vérifie ton réseau.';
+    return 'Unable to sign in. Check your connection.';
   }
 
   return error.message;
@@ -114,65 +114,65 @@ export default function HomeScreen() {
     const cleanUsername = username.trim().toLowerCase();
 
     if (!cleanEmail || !password) {
-      setMessage('Remplis ton adresse e-mail et ton mot de passe.');
+      setMessage('Enter your email address and password.');
       return;
     }
 
     if (password.length < 8) {
       setMessage(
-        'Le mot de passe doit contenir au moins 8 caractères.'
+        'Your password must contain at least 8 characters.'
       );
       return;
     }
 
     if (mode === 'signup') {
       if (password !== confirmPassword) {
-        setMessage('Les mots de passe ne correspondent pas.');
+        setMessage('Passwords do not match.');
         return;
       }
 
       if (!cleanUsername) {
-        setMessage("Saisis un nom d'utilisateur.");
+        setMessage('Enter a username.');
         return;
       }
 
       if (cleanUsername.length < 3) {
         setMessage(
-          "Le nom d'utilisateur doit contenir au moins 3 caractères."
+          'The username must contain at least 3 characters.'
         );
         return;
       }
 
       if (cleanUsername.length > 20) {
         setMessage(
-          "Le nom d'utilisateur ne peut pas dépasser 20 caractères."
+          'The username cannot exceed 20 characters.'
         );
         return;
       }
 
       if (/\s/.test(cleanUsername)) {
         setMessage(
-          "Le nom d'utilisateur ne doit pas contenir d'espace. Utilise _ pour séparer les mots."
+          'The username cannot contain spaces. Use _ to separate words.'
         );
         return;
       }
 
       if (cleanUsername.includes('@')) {
         setMessage(
-          "Saisis ton nom d'utilisateur sans le symbole @."
+          'Enter your username without the @ symbol.'
         );
         return;
       }
 
       if (!/^[a-z0-9_]+$/.test(cleanUsername)) {
         setMessage(
-          "Le nom d'utilisateur accepte uniquement les lettres de a à z, les chiffres et _. Les accents, points et tirets ne sont pas autorisés."
+          'The username accepts only letters a to z, numbers, and _. Accents, periods, and hyphens are not allowed.'
         );
         return;
       }
 
       if (!displayName.trim()) {
-        setMessage('Saisis ton nom complet.');
+        setMessage('Enter your full name.');
         return;
       }
     }
@@ -210,7 +210,7 @@ export default function HomeScreen() {
             signUpMessage.includes('already been registered')
           ) {
             setMessage(
-              'Cette adresse e-mail possède peut-être déjà un compte Yacu. Utilise « Se connecter » ou « Mot de passe oublié ».'
+              'This email address may already have a Yacu account. Use “Sign in” or “Forgot password?”.'
             );
 
             return;
@@ -225,7 +225,7 @@ export default function HomeScreen() {
             params: { email: cleanEmail },
           });
         } else {
-          setMessage('Ton compte Yacu a été créé avec succès.');
+          setMessage('Your Yacu account was created successfully.');
         }
       }
     } catch (error: unknown) {
@@ -253,7 +253,7 @@ export default function HomeScreen() {
     return (
       <View style={styles.loadingScreen}>
         <ActivityIndicator size="large" color={C.orange} />
-        <Text style={styles.muted}>Chargement de Yacu...</Text>
+        <Text style={styles.muted}>Loading Yacu...</Text>
       </View>
     );
   }
@@ -283,41 +283,41 @@ export default function HomeScreen() {
             <Text style={styles.logo}>YACU</Text>
 
             <Text style={styles.muted}>
-              Reste proche de ceux qui comptent.
+              Stay close to the people who matter.
             </Text>
           </View>
 
           <View style={styles.card}>
             <Text style={styles.heading}>
               {mode === 'login'
-                ? 'Content de te revoir'
-                : 'Rejoins Yacu'}
+                ? 'Welcome back'
+                : 'Join Yacu'}
             </Text>
 
             <Text style={styles.muted}>
               {mode === 'login'
-                ? 'Connecte-toi pour retrouver tes amis.'
-                : 'Crée ton compte et commence à discuter.'}
+                ? 'Sign in to reconnect with friends.'
+                : 'Create your account and start chatting.'}
             </Text>
 
             {mode === 'signup' && (
               <>
-                <Text style={styles.label}>Nom complet</Text>
+                <Text style={styles.label}>Full name</Text>
 
                 <TextInput
                   style={styles.input}
-                  placeholder="Ton Nom au Complet"
+                  placeholder="Full name"
                   placeholderTextColor={C.muted}
                   value={displayName}
                   onChangeText={setDisplayName}
                   autoCapitalize="words"
                 />
 
-                <Text style={styles.label}>Nom d&apos;utilisateur</Text>
+                <Text style={styles.label}>Username</Text>
 
                 <TextInput
                   style={styles.input}
-                  placeholder="exemple : Aimeroldbouanga en un seul mot"
+                  placeholder="Example: Aimeroldbouanga as one word"
                   placeholderTextColor={C.muted}
                   value={username}
                   onChangeText={setUsername}
@@ -326,17 +326,17 @@ export default function HomeScreen() {
                 />
 
                 <Text style={styles.usernameHint}>
-                  De 3 à 20 caractères : lettres sans accent,
-                  chiffres et _. Sans espace ni @.
+                  3 to 20 characters: letters without accents,
+                  numbers and _. No spaces or @.
                 </Text>
               </>
             )}
 
-            <Text style={styles.label}>Adresse e-mail</Text>
+            <Text style={styles.label}>Email address</Text>
 
             <TextInput
               style={styles.input}
-              placeholder="exemple@email.com"
+              placeholder="example@email.com"
               placeholderTextColor={C.muted}
               value={email}
               onChangeText={setEmail}
@@ -345,12 +345,12 @@ export default function HomeScreen() {
               autoCorrect={false}
             />
 
-            <Text style={styles.label}>Mot de passe</Text>
+            <Text style={styles.label}>Password</Text>
 
             <View style={styles.passwordContainer}>
               <TextInput
                 style={styles.passwordInput}
-                placeholder="Minimum 8 caractères"
+                placeholder="Minimum 8 characters"
                 placeholderTextColor={C.muted}
                 value={password}
                 onChangeText={setPassword}
@@ -363,8 +363,8 @@ export default function HomeScreen() {
                 hitSlop={10}
                 accessibilityLabel={
                   showPassword
-                    ? 'Masquer le mot de passe'
-                    : 'Afficher le mot de passe'
+                    ? 'Hide password'
+                    : 'Show password'
                 }
               >
                 <Ionicons
@@ -378,13 +378,13 @@ export default function HomeScreen() {
             {mode === 'signup' && (
               <>
                 <Text style={styles.label}>
-                  Confirmer le mot de passe
+                  Confirm password
                 </Text>
 
                 <View style={styles.passwordContainer}>
                   <TextInput
                     style={styles.passwordInput}
-                    placeholder="Confirme ton mot de passe"
+                    placeholder="Confirm your password"
                     placeholderTextColor={C.muted}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
@@ -397,8 +397,8 @@ export default function HomeScreen() {
                     hitSlop={10}
                     accessibilityLabel={
                       showPassword
-                        ? 'Masquer le mot de passe'
-                        : 'Afficher le mot de passe'
+                        ? 'Hide password'
+                        : 'Show password'
                     }
                   >
                     <Ionicons
@@ -422,7 +422,7 @@ export default function HomeScreen() {
                 hitSlop={8}
               >
                 <Text style={styles.switchLink}>
-                  Mot de passe oublié ?
+                  Forgot password?
                 </Text>
               </Pressable>
             )}
@@ -444,8 +444,8 @@ export default function HomeScreen() {
               ) : (
                 <Text style={styles.buttonText}>
                   {mode === 'login'
-                    ? 'Se connecter'
-                    : 'Créer mon compte'}
+                    ? 'Sign in'
+                    : 'Create account'}
                 </Text>
               )}
             </Pressable>
@@ -453,9 +453,9 @@ export default function HomeScreen() {
             <View style={styles.switchRow}>
               <Text style={styles.muted}>
                 {mode === 'login' ? (
-                  <>Tu n&apos;as pas encore de compte ?</>
+                  <>Don&apos;t have an account yet?</>
                 ) : (
-                  <>Tu as déjà un compte ?</>
+                  <>Already have an account?</>
                 )}
               </Text>
 
@@ -470,15 +470,15 @@ export default function HomeScreen() {
               >
                 <Text style={styles.switchLink}>
                   {mode === 'login'
-                    ? ' S’inscrire'
-                    : ' Se connecter'}
+                    ? ' Sign up'
+                    : ' Sign in'}
                 </Text>
               </Pressable>
             </View>
           </View>
 
           <Text style={styles.footer}>
-            Yacu · Connectés, partout.
+            Yacu · Connected, everywhere.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

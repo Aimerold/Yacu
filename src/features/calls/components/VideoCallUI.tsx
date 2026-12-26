@@ -150,7 +150,7 @@ export default function VideoCallUI({
           {statusText}
         </Text>
         {remoteIdentity ? null : (
-          <Text style={styles.statusSubtext}>En attente du correspondant…</Text>
+          <Text style={styles.statusSubtext}>Waiting for the other person…</Text>
         )}
       </View>
 
@@ -166,7 +166,7 @@ export default function VideoCallUI({
             active={muted}
             activeColor="#EF4444"
             icon={muted ? 'mic-off' : 'mic'}
-            label={muted ? 'Couper' : 'Micro'}
+            label={muted ? 'Unmute' : 'Mute'}
             onPress={onToggleMute}
             disabled={disabled}
             testID="mute-button"
@@ -175,7 +175,7 @@ export default function VideoCallUI({
             active={cameraEnabled}
             activeColor="#22C55E"
             icon={cameraEnabled ? 'videocam' : 'videocam-off'}
-            label={cameraEnabled ? 'Caméra' : 'Caméra off'}
+            label={cameraEnabled ? 'Camera' : 'Camera off'}
             onPress={onToggleCamera}
             disabled={disabled}
             testID="camera-button"
@@ -184,7 +184,7 @@ export default function VideoCallUI({
             active={speakerOn}
             activeColor="#3B82F6"
             icon={speakerOn ? 'volume-high' : 'volume-medium'}
-            label={speakerOn ? 'Haut-parleur' : 'Écouteur'}
+            label={speakerOn ? 'Speaker' : 'Earpiece'}
             onPress={onToggleSpeaker}
             disabled={disabled}
             testID="speaker-button"
@@ -193,7 +193,7 @@ export default function VideoCallUI({
             active={false}
             activeColor="#1E3A5F"
             icon="camera-reverse"
-            label="Retourner"
+            label="Switch camera"
             onPress={onSwitchCamera}
             disabled={disabled || !cameraEnabled}
             testID="switch-camera-button"
@@ -204,7 +204,7 @@ export default function VideoCallUI({
           style={styles.endButton}
           onPress={onEndCall}
           disabled={disabled || ending}
-          accessibilityLabel="Raccrocher"
+          accessibilityLabel="Hang up"
           accessibilityRole="button"
           testID="end-button"
         >
@@ -219,7 +219,7 @@ export default function VideoCallUI({
             />
           )}
         </Pressable>
-        <Text style={styles.endLabel}>Raccrocher</Text>
+        <Text style={styles.endLabel}>Hang up</Text>
       </View>
     </View>
   );

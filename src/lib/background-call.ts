@@ -59,7 +59,7 @@ function parseIncomingCallPayload(
     type: 'incoming_call',
     callId: typed.callId,
     conversationId: typed.conversationId,
-    callerName: typeof typed.callerName === 'string' ? typed.callerName : 'Appel entrant',
+    callerName: typeof typed.callerName === 'string' ? typed.callerName : 'Incoming call',
     callMode,
     presentationStyle,
   };
@@ -98,7 +98,7 @@ if (Platform.OS !== 'web') {
 
       const notificationData: IncomingCallNotificationData = {
         title: payload.callerName,
-        body: payload.callMode === 'video' ? 'Appel vidéo entrant…' : 'Appel audio entrant…',
+        body: payload.callMode === 'video' ? 'Incoming video call…' : 'Incoming audio call…',
         callId: payload.callId,
         conversationId: payload.conversationId,
       };

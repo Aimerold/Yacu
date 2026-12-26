@@ -153,7 +153,7 @@ describe('notifications lib', () => {
       });
 
       await expect(savePushToken('', 'token-1')).rejects.toThrow(
-        'Session invalide'
+        'Session expired'
       );
       expect(mockRpc).not.toHaveBeenCalled();
     });

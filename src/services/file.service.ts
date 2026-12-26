@@ -42,19 +42,19 @@ export async function pickChatFile(): Promise<PreparedFile | null> {
   const mimeType = asset.mimeType ?? 'application/octet-stream';
 
   if (!Object.keys(ALLOWED_FILE_TYPES).includes(mimeType)) {
-    throw new FileError('Seuls les fichiers PDF et TXT sont autorisés.');
+    throw new FileError('Only PDF and TXT files are allowed.');
   }
 
   if (size > FILE_MAX_BYTES) {
-    throw new FileError('Fichier trop volumineux (10 Mo maximum).');
+    throw new FileError('File is too large (10 MB maximum).');
   }
 
   if (size === 0) {
-    throw new FileError('Ce fichier est vide.');
+    throw new FileError('This file is empty.');
   }
 
   const extension = ALLOWED_FILE_TYPES[mimeType];
-  const name = asset.name || `fichier.${extension}`;
+  const name = asset.name || `file.${extension}`;
 
   return {
     uri: asset.uri,
@@ -80,7 +80,7 @@ export async function fileToArrayBuffer(uri: string): Promise<ArrayBuffer> {
   const response = await fetch(uri);
 
   if (!response.ok) {
-    throw new FileError('Impossible de lire le fichier.');
+    throw new FileError('Unable to read the file.');
   }
 
   return response.arrayBuffer();
@@ -133,7 +133,7 @@ export async function getSignedFileUrl(
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS, options);
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Fichier indisponible.');
+    throw new Error(error?.message ?? 'File unavailable.');
   }
 
   urlCache.set(path, {
@@ -146,9 +146,9 @@ export async function getSignedFileUrl(
 
 /** Formate une taille en octets en chaîne lisible. */
 export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** Supprime un fichier du stockage (appelé après suppression du message). */

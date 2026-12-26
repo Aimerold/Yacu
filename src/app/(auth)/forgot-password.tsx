@@ -27,7 +27,7 @@ export default function ForgotPasswordScreen() {
     if (loading) return;
 
     if (!isValidEmail(email)) {
-      setError('Saisis une adresse e-mail valide.');
+      setError('Enter a valid email address.');
       return;
     }
 
@@ -43,7 +43,7 @@ export default function ForgotPasswordScreen() {
       });
     } catch (e) {
       setError(
-        e instanceof AccountError ? e.message : "Impossible d'envoyer le code."
+        e instanceof AccountError ? e.message : 'Unable to send the code.'
       );
     } finally {
       setLoading(false);
@@ -61,21 +61,21 @@ export default function ForgotPasswordScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Retour à la connexion</Text>
+          <Text style={styles.back}>← Back to sign in</Text>
         </Pressable>
 
-        <Text style={styles.title}>Mot de passe oublié</Text>
+        <Text style={styles.title}>Forgot password</Text>
         <Text style={styles.subtitle}>
-          Saisis l&apos;adresse e-mail de ton compte. Nous t&apos;enverrons un code pour
-          choisir un nouveau mot de passe.
+          Enter the email address for your account. We will send you a code to
+          choose a new password.
         </Text>
 
-        <Text style={styles.label}>Adresse e-mail</Text>
+        <Text style={styles.label}>Email address</Text>
         <TextInput
           style={styles.input}
           value={email}
           onChangeText={setEmail}
-          placeholder="toi@exemple.com"
+          placeholder="you@example.com"
           placeholderTextColor="#8493A8"
           autoCapitalize="none"
           autoCorrect={false}
@@ -94,7 +94,7 @@ export default function ForgotPasswordScreen() {
           {loading ? (
             <ActivityIndicator color="#081426" />
           ) : (
-            <Text style={styles.buttonText}>Envoyer le code</Text>
+            <Text style={styles.buttonText}>Send code</Text>
           )}
         </Pressable>
       </ScrollView>

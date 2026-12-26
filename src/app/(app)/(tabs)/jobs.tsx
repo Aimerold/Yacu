@@ -12,11 +12,11 @@ import AppHeader from '@/components/layout/AppHeader';
 import { colors } from '@/theme/tokens';
 
 const CATEGORIES = [
-  'Tout',
-  'Emplois',
-  'Stages',
+  'All',
+  'Jobs',
+  'Internships',
   'Freelance',
-  'Bourses',
+  'Scholarships',
 ] as const;
 
 type JobCategory = (typeof CATEGORIES)[number];
@@ -24,7 +24,7 @@ type JobCategory = (typeof CATEGORIES)[number];
 export default function JobsScreen() {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] =
-    useState<JobCategory>('Tout');
+    useState<JobCategory>('All');
 
   return (
     <View style={styles.container}>
@@ -42,14 +42,14 @@ export default function JobsScreen() {
 
           <TextInput
             style={styles.searchInput}
-            placeholder="Rechercher une opportunité…"
+            placeholder="Search opportunities…"
             placeholderTextColor={colors.textMuted}
             value={query}
             onChangeText={setQuery}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
-            accessibilityLabel="Rechercher une opportunité"
+            accessibilityLabel="Search opportunities"
           />
 
           {query.length > 0 && (
@@ -57,7 +57,7 @@ export default function JobsScreen() {
               onPress={() => setQuery('')}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Effacer la recherche"
+              accessibilityLabel="Clear search"
             >
               <Ionicons
                 name="close-circle"

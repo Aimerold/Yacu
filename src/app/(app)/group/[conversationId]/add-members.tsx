@@ -55,7 +55,7 @@ export default function AddMembersScreen() {
       const message =
         e instanceof Error
           ? e.message
-          : 'Impossible de charger les utilisateurs.';
+          : 'Unable to load users.';
 
 
       setError(message);
@@ -102,7 +102,7 @@ export default function AddMembersScreen() {
       router.back();
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : "Impossible d'ajouter les membres.";
+        e instanceof Error ? e.message : 'Unable to add members.';
 
 
       setError(message);
@@ -121,7 +121,7 @@ export default function AddMembersScreen() {
       <Pressable
         style={styles.userRow}
         onPress={() => toggle(item.id)}
-        accessibilityLabel={`Sélectionner ${item.display_name ?? item.username}`}
+        accessibilityLabel={`Select ${item.display_name ?? item.username}`}
       >
         {item.avatar_url ? (
           <Image source={{ uri: item.avatar_url }} style={styles.avatar} />
@@ -165,12 +165,12 @@ export default function AddMembersScreen() {
 
 
       <View style={styles.content}>
-        <Text style={styles.title}>Ajouter des membres</Text>
+        <Text style={styles.title}>Add members</Text>
 
 
         <TextInput
           style={styles.search}
-          placeholder="Rechercher un utilisateur"
+          placeholder="Search for a user"
           placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
@@ -182,7 +182,7 @@ export default function AddMembersScreen() {
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
         ) : users.length === 0 ? (
-          <Text style={styles.empty}>Aucun utilisateur disponible.</Text>
+          <Text style={styles.empty}>No users available.</Text>
         ) : (
           <FlatList
             data={users}
@@ -202,13 +202,13 @@ export default function AddMembersScreen() {
           ]}
           onPress={handleAdd}
           disabled={selected.length === 0 || saving}
-          accessibilityLabel="Ajouter les membres sélectionnés"
+          accessibilityLabel="Add selected members"
         >
           {saving ? (
             <ActivityIndicator color={colors.onAccent} />
           ) : (
             <Text style={styles.addButtonText}>
-              Ajouter {selected.length > 0 ? `(${selected.length})` : ''}
+              Add {selected.length > 0 ? `(${selected.length})` : ''}
             </Text>
           )}
         </Pressable>

@@ -176,12 +176,12 @@ export default function SettingsScreen() {
       setAvatarBusy(true);
       await setAvatar(prepared);
       invalidateMyProfile();
-      setAvatarInfo('Photo de profil mise à jour.');
+      setAvatarInfo('Profile photo updated.');
     } catch (e) {
       setAvatarError(
         e instanceof MediaError
           ? e.message
-          : 'Impossible de mettre à jour la photo. Réessaie.'
+          : 'Unable to update the photo. Try again.'
       );
     } finally {
       setAvatarBusy(false);
@@ -204,12 +204,12 @@ export default function SettingsScreen() {
     try {
       await removeAvatar();
       invalidateMyProfile();
-      setAvatarInfo('Photo de profil supprimée.');
+      setAvatarInfo('Profile photo removed.');
     } catch (e) {
       setAvatarError(
         e instanceof MediaError
           ? e.message
-          : 'Impossible de supprimer la photo. Réessaie.'
+          : 'Unable to remove the photo. Try again.'
       );
     } finally {
       setAvatarBusy(false);
@@ -232,7 +232,7 @@ export default function SettingsScreen() {
       await signOut();
       router.replace('/');
     } catch {
-      setError('Impossible de se déconnecter. Réessaie.');
+      setError('Unable to sign out. Try again.');
       setLoggingOut(false);
     }
   }
@@ -245,7 +245,7 @@ export default function SettingsScreen() {
 
 
     if (!password) {
-      setDeleteError('Saisis ton mot de passe pour confirmer.');
+      setDeleteError('Enter your password to confirm.');
       return;
     }
 
@@ -263,7 +263,7 @@ export default function SettingsScreen() {
       setDeleteError(
         e instanceof AccountError
           ? e.message
-          : 'Suppression impossible pour le moment. Réessaie plus tard.'
+          : 'Unable to delete right now. Please try again later.'
       );
       setDeleting(false);
     }
@@ -306,7 +306,7 @@ export default function SettingsScreen() {
           showsVerticalScrollIndicator={true}
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         >
-          <Text style={styles.title}>Paramètres</Text>
+          <Text style={styles.title}>Settings</Text>
 
 
 
@@ -345,16 +345,16 @@ export default function SettingsScreen() {
               style={styles.editButton}
               onPress={() => router.push('/(app)/profile-edit')}
             >
-              <Text style={styles.editButtonText}>Modifier mon profil</Text>
+              <Text style={styles.editButtonText}>Edit profile</Text>
             </Pressable>
           </View>
 
 
 
-          <Text style={styles.section}>Photo de profil</Text>
+          <Text style={styles.section}>Profile photo</Text>
           <View style={styles.group}>
             <SettingsRow
-              label="Choisir dans la galerie"
+              label="Choose from library"
               onPress={() => handleChangeAvatar('library')}
             />
 
@@ -362,7 +362,7 @@ export default function SettingsScreen() {
 
             {Platform.OS !== 'web' && (
               <SettingsRow
-                label="Prendre une photo"
+                label="Take a photo"
                 onPress={() => handleChangeAvatar('camera')}
               />
             )}
@@ -375,7 +375,7 @@ export default function SettingsScreen() {
                 onPress={handleRemoveAvatar}
                 disabled={avatarBusy}
               >
-                <Text style={styles.dangerLabel}>Supprimer la photo</Text>
+                <Text style={styles.dangerLabel}>Remove photo</Text>
               </Pressable>
             )}
           </View>
@@ -387,11 +387,11 @@ export default function SettingsScreen() {
 
 
 
-          <Text style={styles.section}>Compte</Text>
+          <Text style={styles.section}>Account</Text>
           <View style={styles.group}>
             <View style={styles.row}>
               <View style={styles.rowText}>
-                <Text style={styles.rowLabel}>Adresse e-mail</Text>
+                <Text style={styles.rowLabel}>Email address</Text>
                 <Text style={styles.rowHint}>{email ?? '—'}</Text>
               </View>
             </View>
@@ -399,42 +399,42 @@ export default function SettingsScreen() {
 
 
             <SettingsRow
-              label="Changer le mot de passe"
+              label="Change password"
               onPress={() => router.push('/(app)/change-password')}
             />
           </View>
 
 
 
-          <Text style={styles.section}>Confidentialité</Text>
+          <Text style={styles.section}>Privacy</Text>
           <View style={styles.group}>
             {settings ? (
               <>
                 <ToggleRow
-                  label="Dernière activité"
-                  hint="Si tu la masques, tu ne verras pas non plus celle des autres."
+                  label="Last seen"
+                  hint="If you hide it, you will not see it for others either."
                   value={settings.show_last_seen}
                   onValueChange={(value) => updateSettings({ show_last_seen: value })}
                 />
                 <ToggleRow
-                  label="Présence en ligne"
-                  hint="Montre quand tu es en ligne."
+                  label="Online presence"
+                  hint="Show when you are online."
                   value={settings.show_online_status}
                   onValueChange={(value) =>
                     updateSettings({ show_online_status: value })
                   }
                 />
                 <ToggleRow
-                  label="Indicateur de saisie"
-                  hint="Montre « en train d'écrire… » pendant que tu écris."
+                  label="Typing indicator"
+                  hint="Show “typing…” while you write."
                   value={settings.typing_indicator_enabled}
                   onValueChange={(value) =>
                     updateSettings({ typing_indicator_enabled: value })
                   }
                 />
                 <ToggleRow
-                  label="Confirmations de lecture"
-                  hint="Si tu les désactives, les autres ne voient pas quand tu as lu leurs messages."
+                  label="Read receipts"
+                  hint="If disabled, others cannot see when you have read their messages."
                   value={settings.read_receipts_enabled}
                   onValueChange={(value) =>
                     updateSettings({ read_receipts_enabled: value })
@@ -447,15 +447,15 @@ export default function SettingsScreen() {
               </View>
             ) : (
               <Pressable style={styles.row} onPress={reloadSettings}>
-                <Text style={styles.rowLabel}>Réessayer de charger les réglages</Text>
+                <Text style={styles.rowLabel}>Retry loading settings</Text>
               </Pressable>
             )}
 
 
 
             <SettingsRow
-              label="Utilisateurs bloqués"
-              hint="Gère les personnes que tu as bloquées"
+              label="Blocked users"
+              hint="Manage people you have blocked"
               onPress={() => router.push('/(app)/blocked-users')}
             />
           </View>
@@ -470,8 +470,8 @@ export default function SettingsScreen() {
           <View style={styles.group}>
             {settings ? (
               <ToggleRow
-                label="Notifications push"
-                hint="Ton choix est enregistré et s'appliquera dès l'arrivée des notifications."
+                label="Push notifications"
+                hint="Your choice is saved and applied when notifications arrive."
                 value={settings.push_notifications_enabled}
                 onValueChange={(value) =>
                   updateSettings({ push_notifications_enabled: value })
@@ -480,7 +480,7 @@ export default function SettingsScreen() {
             ) : (
               <View style={styles.row}>
                 <Text style={styles.rowHint}>
-                  {settingsLoading ? 'Chargement…' : 'Indisponible'}
+                  {settingsLoading ? 'Loading…' : 'Unavailable'}
                 </Text>
               </View>
             )}
@@ -498,7 +498,7 @@ export default function SettingsScreen() {
               {loggingOut ? (
                 <ActivityIndicator color={colors.accent} />
               ) : (
-                <Text style={styles.rowLabel}>Se déconnecter</Text>
+                <Text style={styles.rowLabel}>Sign out</Text>
               )}
             </Pressable>
           </View>
@@ -509,21 +509,20 @@ export default function SettingsScreen() {
 
 
 
-          <Text style={styles.section}>Zone sensible</Text>
+          <Text style={styles.section}>Danger zone</Text>
           <View style={styles.group}>
             {deleteOpen ? (
               <View style={styles.deletePanel}>
-                <Text style={styles.deleteTitle}>Supprimer mon compte</Text>
+                <Text style={styles.deleteTitle}>Delete my account</Text>
                 <Text style={styles.deleteText}>
-                  Cette action est définitive. Ton profil, tes conversations, tes
-                  messages et tes photos seront supprimés, y compris pour les
-                  personnes avec qui tu discutes.
+                  This action is permanent. Your profile, chats, messages, and photos
+                  will be deleted, including for people you chat with.
                 </Text>
 
 
 
                 <Text style={styles.deleteLabel}>
-                  Saisis ton mot de passe pour confirmer
+                  Enter your password to confirm
                 </Text>
 
 
@@ -546,8 +545,8 @@ export default function SettingsScreen() {
                     hitSlop={10}
                     accessibilityLabel={
                       showPassword
-                        ? 'Masquer le mot de passe'
-                        : 'Afficher le mot de passe'
+                        ? 'Hide password'
+                        : 'Show password'
                     }
                   >
                     <Ionicons
@@ -570,7 +569,7 @@ export default function SettingsScreen() {
                     onPress={closeDeletePanel}
                     disabled={deleting}
                   >
-                    <Text style={styles.neutralText}>Annuler</Text>
+                    <Text style={styles.neutralText}>Cancel</Text>
                   </Pressable>
 
 
@@ -583,14 +582,14 @@ export default function SettingsScreen() {
                     {deleting ? (
                       <ActivityIndicator color={colors.onAccent} />
                     ) : (
-                      <Text style={styles.dangerText}>Supprimer</Text>
+                      <Text style={styles.dangerText}>Delete</Text>
                     )}
                   </Pressable>
                 </View>
               </View>
             ) : (
               <Pressable style={styles.row} onPress={() => setDeleteOpen(true)}>
-                <Text style={styles.dangerLabel}>Supprimer mon compte</Text>
+                <Text style={styles.dangerLabel}>Delete my account</Text>
               </Pressable>
             )}
           </View>

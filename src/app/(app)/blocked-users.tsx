@@ -43,7 +43,7 @@ export default function BlockedUsersScreen() {
             setError('');
           }
         } catch {
-          if (active) setError('Impossible de charger la liste.');
+          if (active) setError('Unable to load the list.');
         } finally {
           if (active) setLoading(false);
         }
@@ -66,7 +66,7 @@ export default function BlockedUsersScreen() {
       await unblockUser(userId);
       setUsers((previous) => previous.filter((user) => user.id !== userId));
     } catch {
-      setError('Impossible de débloquer cet utilisateur. Réessaie.');
+      setError('Unable to unblock this user. Try again.');
     } finally {
       setBusyId(null);
     }
@@ -78,11 +78,11 @@ export default function BlockedUsersScreen() {
 
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>← Retour</Text>
+          <Text style={styles.back}>← Back</Text>
         </Pressable>
-        <Text style={styles.title}>Utilisateurs bloqués</Text>
+        <Text style={styles.title}>Blocked users</Text>
         <Text style={styles.subtitle}>
-          Les personnes que tu bloques ne peuvent plus t&apos;envoyer de messages
+          People you block can no longer message you
         </Text>
       </View>
 
@@ -126,7 +126,7 @@ export default function BlockedUsersScreen() {
                   {isBusy ? (
                     <ActivityIndicator size="small" color={colors.onAccent} />
                   ) : (
-                    <Text style={styles.unblockText}>Débloquer</Text>
+                    <Text style={styles.unblockText}>Unblock</Text>
                   )}
                 </Pressable>
               </View>
@@ -134,9 +134,9 @@ export default function BlockedUsersScreen() {
           }}
           ListEmptyComponent={
             <View style={styles.centered}>
-              <Text style={styles.emptyTitle}>Aucun utilisateur bloqué</Text>
+              <Text style={styles.emptyTitle}>No blocked users</Text>
               <Text style={styles.emptySubtitle}>
-                Les personnes que tu bloques apparaîtront ici.
+                People you block will appear here.
               </Text>
             </View>
           }

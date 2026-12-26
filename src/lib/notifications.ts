@@ -103,7 +103,7 @@ async function createAndroidChannels(): Promise<void> {
   });
 
   await setNotificationChannelAsync(ANDROID_CALLS_CHANNEL_ID, {
-    name: 'Appels entrants',
+    name: 'Incoming calls',
     importance: AndroidImportance.MAX,
     sound: 'ringtone',
     vibrationPattern: [0, 1000, 500, 1000, 500, 1000],
@@ -195,7 +195,7 @@ export async function savePushToken(
 
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session) {
-    throw new Error('Session invalide pour enregistrer le token push.');
+    throw new Error('Session expired. Unable to register the push token.');
   }
 
   const { error } = await supabase.rpc('register_push_token', {

@@ -1,6 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { PostComment } from '@/services/news.service';
 
+function flushPromises() {
+  return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 const mockGetPostComments = jest.fn();
 const mockAddComment = jest.fn();
 const mockDeleteComment = jest.fn();
@@ -17,12 +21,12 @@ jest.mock('@/services/news.service', () => ({
           ? error.message
           : '';
 
-    if (message.includes('post_not_found')) return 'Publication introuvable.';
+    if (message.includes('post_not_found')) return 'Post not found.';
     if (message.includes('rate_limited'))
-      return 'Tu as commenté trop de fois. Réessaie dans un moment.';
-    if (message.includes('forbidden')) return "Tu n'as pas le droit de faire ça.";
-    if (message.includes('comment_not_found')) return 'Ce commentaire n\'est plus disponible.';
-    return 'Une erreur est survenue. Réessaie.';
+      return 'You have commented too many times. Try again in a moment.';
+    if (message.includes('forbidden')) return "You do not have permission to do that.";
+    if (message.includes('comment_not_found')) return 'This comment is no longer available.';
+    return 'An error occurred. Try again.';
   },
 }));
 
@@ -289,7 +293,7 @@ describe('useComments', () => {
     });
 
     expect(result.current.text).toBe('Super !');
-    expect(result.current.sendError).toBe('Une erreur est survenue. Réessaie.');
+    expect(result.current.sendError).toBe('An error occurred. Try again.');
   });
 
   it('retire le bandeau et recharge si la reponse vise un commentaire supprime', async () => {
@@ -318,11 +322,261 @@ describe('useComments', () => {
     });
 
     expect(result.current.replyingTo).toBeNull();
-    expect(result.current.sendError).toBe('Ce commentaire n\'est plus disponible.');
+    expect(result.current.sendError).toBe('This comment is no longer available.');
     expect(mockGetPostComments).toHaveBeenCalledTimes(2);
   });
 
-  it('supprime un commentaire localement et notifie le changement de compteur', async () => {
+  it('reinitialise l etat avec reset', async () => {
+    mockGetPostComments.mockResolvedValueOnce([makeComment({ id: 'c1' })]);
+
+    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+
+    await act(async () => {
+      await result.current.load();
+    });
+
+    await act(() => {
+      result.current.setText('Texte');
+      result.current.setReplyingTo(result.current.threads[0]?.root!);
+      result.current.toggleExpanded('c1');
+    });
+
+    await act(() => {
+      result.current.reset();
+    });
+
+    expect(result.current.threads).toHaveLength(0);
+    expect(result.current.text).toBe('');
+    expect(result.current.replyingTo).toBeNull();
+    expect(result.current.hasMore).toBe(true);
+    expect(result.current.sendError).toBe('');
+  });
+
+  function createDeferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  it('reset autorise un nouveau load et ignore la reponse de l ancienne generation', async () => {
+    const firstDeferred = createDeferred<PostComment[]>();
+    const secondDeferred = createDeferred<PostComment[]>();
+
+    mockGetPostComments
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+
+    let firstLoad: Promise<void>;
+
+    await act(async () => {
+      firstLoad = result.current.load();
+    });
+
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      result.current.reset();
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.threads).toHaveLength(0);
+
+    let secondLoad: Promise<void>;
+
+    await act(async () => {
+      secondLoad = result.current.load();
+    });
+
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      firstDeferred.resolve([makeComment({ id: 'old' })]);
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await firstLoad;
+      await flushPromises();
+    });
+
+    expect(result.current.threads).toHaveLength(0);
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      secondDeferred.resolve([makeComment({ id: 'new' })]);
+    });
+
+    await act(async () => {
+      await secondLoad;
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.threads).toHaveLength(1);
+    expect(result.current.threads[0]?.root.id).toBe('new');
+  });
+
+  it('reset pendant le chargement permet un nouveau load et ignore la reponse perimee', async () => {
+    const firstDeferred = createDeferred<PostComment[]>();
+    const secondDeferred = createDeferred<PostComment[]>();
+
+    mockGetPostComments
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+
+    let firstLoad: Promise<void>;
+
+    await act(async () => {
+      firstLoad = result.current.load();
+    });
+
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      result.current.reset();
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.threads).toHaveLength(0);
+
+    let secondLoad: Promise<void>;
+
+    await act(async () => {
+      secondLoad = result.current.load();
+    });
+
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      firstDeferred.resolve([makeComment({ id: 'old' })]);
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await firstLoad;
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(true);
+    expect(result.current.threads).toHaveLength(0);
+
+    await act(async () => {
+      secondDeferred.resolve([makeComment({ id: 'after-reset' })]);
+    });
+
+    await act(async () => {
+      await secondLoad;
+      await flushPromises();
+    });
+
+    await waitFor(() => expect(result.current.threads).toHaveLength(1));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.threads[0]?.root.id).toBe('after-reset');
+  });
+
+  it('la reponse perimee n ecrase pas loading ni les threads de la requete courante', async () => {
+    const firstDeferred = createDeferred<PostComment[]>();
+    const secondDeferred = createDeferred<PostComment[]>();
+
+    mockGetPostComments
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+
+    let firstLoad: Promise<void>;
+
+    await act(async () => {
+      firstLoad = result.current.load();
+    });
+
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {
+      result.current.reset();
+      await flushPromises();
+    });
+
+    let secondLoad: Promise<void>;
+
+    await act(async () => {
+      secondLoad = result.current.load();
+    });
+
+    await act(async () => {
+      firstDeferred.resolve([makeComment({ id: 'old' })]);
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await firstLoad;
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(true);
+    expect(result.current.threads).toHaveLength(0);
+
+    await act(async () => {
+      secondDeferred.resolve([makeComment({ id: 'current' })]);
+    });
+
+    await act(async () => {
+      await secondLoad;
+      await flushPromises();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.threads).toHaveLength(1);
+    expect(result.current.threads[0]?.root.id).toBe('current');
+  });
+
+  it('envoie une reponse a une reponse et deplie le fil du principal', async () => {
+    mockGetPostComments
+      .mockResolvedValueOnce([
+        makeComment({ id: 'root', parentId: null }),
+        makeComment({ id: 'reply', parentId: 'root' }),
+      ])
+      .mockResolvedValueOnce([
+        makeComment({ id: 'root', parentId: null }),
+        makeComment({ id: 'reply', parentId: 'root' }),
+        makeComment({ id: 'nested', parentId: 'reply' }),
+      ]);
+
+    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+
+    await act(async () => {
+      await result.current.load();
+    });
+
+    const reply = result.current.threads[0]?.replies[0];
+    expect(reply).toBeDefined();
+
+    await act(() => {
+      result.current.setReplyingTo(reply!);
+      result.current.setText('Réponse imbriquée');
+    });
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(mockAddComment).toHaveBeenCalledWith(
+      'post-1',
+      'Réponse imbriquée',
+      'reply'
+    );
+    expect(result.current.threads[0]?.expanded).toBe(true);
+  });
+
+  it('supprime un commentaire principal sans reponses et notifie le changement de compteur', async () => {
     mockGetPostComments.mockResolvedValueOnce([
       makeComment({ id: 'c1', authorId: 'user-me' }),
       makeComment({ id: 'c2', authorId: 'user-me' }),
@@ -341,32 +595,84 @@ describe('useComments', () => {
 
     expect(mockDeleteComment).toHaveBeenCalledWith('c1');
     await waitFor(() => {
-      expect(result.current.threads).toHaveLength(2);
-      expect(result.current.threads[0]?.root.isDeleted).toBe(true);
+      expect(result.current.threads).toHaveLength(1);
+      expect(result.current.threads[0]?.root.id).toBe('c2');
     });
     expect(onCountChange).toHaveBeenCalledWith(-1);
   });
 
-  it('restaure le commentaire si la suppression echoue', async () => {
-    mockGetPostComments.mockResolvedValueOnce([makeComment({ id: 'c1', authorId: 'user-me' })]);
-    mockDeleteComment.mockRejectedValueOnce(new Error('forbidden'));
+  it('marque un commentaire principal avec reponses comme supprime', async () => {
+    mockGetPostComments.mockResolvedValueOnce([
+      makeComment({ id: 'root', authorId: 'user-me' }),
+      makeComment({ id: 'r1', authorId: 'user-b', parentId: 'root' }),
+    ]);
 
-    const { result } = await renderHook(() => useComments('post-1', 'user-me'));
+    const onCountChange = jest.fn();
+    const { result } = await renderHook(() => useComments('post-1', 'user-me', onCountChange));
 
     await act(async () => {
       await result.current.load();
     });
 
-    await expect(
-      act(async () => {
-        await result.current.remove('c1');
-      })
-    ).rejects.toThrow("Tu n'as pas le droit de faire ça.");
+    await act(async () => {
+      await result.current.remove('root');
+    });
+
+    expect(mockDeleteComment).toHaveBeenCalledWith('root');
+    await waitFor(() => {
+      expect(result.current.threads).toHaveLength(1);
+      expect(result.current.threads[0]?.root.isDeleted).toBe(true);
+      expect(result.current.threads[0]?.replies).toHaveLength(1);
+    });
+    expect(onCountChange).toHaveBeenCalledWith(-1);
+  });
+
+  it('retire une reponse de la liste apres suppression', async () => {
+    mockGetPostComments.mockResolvedValueOnce([
+      makeComment({ id: 'root', authorId: 'user-me' }),
+      makeComment({ id: 'r1', authorId: 'user-me', parentId: 'root' }),
+    ]);
+
+    const onCountChange = jest.fn();
+    const { result } = await renderHook(() => useComments('post-1', 'user-me', onCountChange));
+
+    await act(async () => {
+      await result.current.load();
+    });
+
+    await act(async () => {
+      await result.current.remove('r1');
+    });
+
+    expect(mockDeleteComment).toHaveBeenCalledWith('r1');
+    await waitFor(() => {
+      expect(result.current.threads).toHaveLength(1);
+      expect(result.current.threads[0]?.replies).toHaveLength(0);
+    });
+    expect(onCountChange).toHaveBeenCalledWith(-1);
+  });
+
+  it('restaure le commentaire et affiche le message si la suppression echoue', async () => {
+    mockGetPostComments.mockResolvedValueOnce([makeComment({ id: 'c1', authorId: 'user-me' })]);
+    mockDeleteComment.mockRejectedValueOnce(new Error('forbidden'));
+
+    const onCountChange = jest.fn();
+    const { result } = await renderHook(() => useComments('post-1', 'user-me', onCountChange));
+
+    await act(async () => {
+      await result.current.load();
+    });
+
+    await act(async () => {
+      await result.current.remove('c1');
+    });
 
     await waitFor(() => {
       expect(result.current.threads).toHaveLength(1);
       expect(result.current.threads[0]?.root.isDeleted).toBe(false);
+      expect(result.current.sendError).toBe("You do not have permission to do that.");
     });
+    expect(onCountChange).not.toHaveBeenCalled();
   });
 
   it('expose postGone si la publication est introuvable', async () => {

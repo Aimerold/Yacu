@@ -91,7 +91,7 @@ describe('call.service - group calls', () => {
 
     await expect(
       startGroupCall('conv-group-1', 'audio', ['user-2'])
-    ).rejects.toThrow('Un appel est déjà en cours dans cette conversation.');
+    ).rejects.toThrow('A call is already in progress in this conversation.');
   });
 
   it('startGroupCall traduit user_already_in_call', async () => {
@@ -102,7 +102,7 @@ describe('call.service - group calls', () => {
 
     await expect(
       startGroupCall('conv-group-1', 'audio', ['user-2'])
-    ).rejects.toThrow('Un appel est déjà en cours.');
+    ).rejects.toThrow('A call is already in progress.');
   });
 
   it('startGroupCall traduit invalid_call_mode', async () => {
@@ -113,7 +113,7 @@ describe('call.service - group calls', () => {
 
     await expect(
       startGroupCall('conv-group-1', 'audio', ['user-2'])
-    ).rejects.toThrow("Mode d'appel invalide.");
+    ).rejects.toThrow('Invalid call mode.');
   });
 
   it('startGroupCall propage une erreur inconnue', async () => {

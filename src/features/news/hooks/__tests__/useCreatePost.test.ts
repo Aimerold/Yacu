@@ -52,7 +52,9 @@ describe('useCreatePost submit', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCreatePost.mockReset().mockResolvedValue(undefined);
-    mockGetNewsErrorMessage.mockReset().mockReturnValue('Erreur');
+    mockGetNewsErrorMessage
+      .mockReset()
+      .mockReturnValue('An error occurred. Try again.');
   });
 
   it('ne compte qu un seul submit si deux appels sont declenches ensemble', async () => {
@@ -121,7 +123,7 @@ describe('useCreatePost submit', () => {
 
     expect(mockCreatePost).toHaveBeenCalledTimes(1);
     expect(result.current.content).toBe('Bonjour');
-    expect(result.current.error).toBe('Erreur');
+    expect(result.current.error).toBe('An error occurred. Try again.');
   });
 });
 

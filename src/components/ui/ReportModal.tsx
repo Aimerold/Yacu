@@ -53,7 +53,7 @@ export default function ReportModal({
       reset();
       onClose();
     } catch {
-      setError("Impossible d'envoyer le signalement. Réessaie.");
+      setError('Unable to send the report. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -69,8 +69,8 @@ export default function ReportModal({
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={styles.title}>Signaler @{username}</Text>
-            <Text style={styles.subtitle}>Quel est le problème ?</Text>
+            <Text style={styles.title}>Report @{username}</Text>
+            <Text style={styles.subtitle}>What is the problem?</Text>
 
             {REPORT_REASONS.map((item) => {
               const selected = reason === item.value;
@@ -92,7 +92,7 @@ export default function ReportModal({
 
             <TextInput
               style={styles.input}
-              placeholder="Détails (facultatif)"
+              placeholder="Details (optional)"
               placeholderTextColor="#8493A8"
               value={details}
               onChangeText={setDetails}
@@ -108,7 +108,7 @@ export default function ReportModal({
                 onPress={handleClose}
                 disabled={submitting}
               >
-                <Text style={styles.cancelText}>Annuler</Text>
+                <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
 
               <Pressable
@@ -123,7 +123,7 @@ export default function ReportModal({
                 {submitting ? (
                   <ActivityIndicator color="#081426" />
                 ) : (
-                  <Text style={styles.submitText}>Envoyer</Text>
+                  <Text style={styles.submitText}>Send</Text>
                 )}
               </Pressable>
             </View>

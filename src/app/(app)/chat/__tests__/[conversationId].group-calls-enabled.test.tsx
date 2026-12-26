@@ -315,9 +315,9 @@ describe('ConversationScreen — appels de groupe activés', () => {
     const { getByLabelText, queryByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() => {
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy();
+      expect(getByLabelText('Start voice call')).toBeTruthy();
     });
-    expect(queryByLabelText('Démarrer un appel vidéo')).toBeNull();
+    expect(queryByLabelText('Start video call')).toBeNull();
   });
 
   it('affiche un message si le groupe n a aucun autre membre à appeler', async () => {
@@ -329,13 +329,13 @@ describe('ConversationScreen — appels de groupe activés', () => {
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    fireEvent.press(getByLabelText('Start voice call'));
 
     await waitFor(() =>
-      expect(getByText('Aucun membre à appeler dans ce groupe.')).toBeTruthy()
+      expect(getByText('No members available to call in this group.')).toBeTruthy()
     );
 
     expect(startGroupCall).not.toHaveBeenCalled();
@@ -366,18 +366,18 @@ describe('ConversationScreen — appels de groupe activés', () => {
     const { getByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    fireEvent.press(getByLabelText('Start voice call'));
 
     await waitFor(() => {
       expect(mockedAlert).toHaveBeenCalledWith(
-        'Appeler le groupe ?',
-        'Cela fera sonner 1 membre.',
+        'Call the group?',
+        'This will ring 1 member.',
         expect.arrayContaining([
-          expect.objectContaining({ text: 'Annuler', style: 'cancel' }),
-          expect.objectContaining({ text: 'Appeler' }),
+          expect.objectContaining({ text: 'Cancel', style: 'cancel' }),
+          expect.objectContaining({ text: 'Call' }),
         ]),
         { cancelable: false }
       );
@@ -386,15 +386,15 @@ describe('ConversationScreen — appels de groupe activés', () => {
 
   it('annule l appel de groupe quand l utilisateur refuse la confirmation', async () => {
     setupGroup();
-    pressAlertButton('Annuler');
+    pressAlertButton('Cancel');
 
     const { getByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    fireEvent.press(getByLabelText('Start voice call'));
 
     await waitFor(() => {
       expect(startGroupCall).not.toHaveBeenCalled();
@@ -412,15 +412,15 @@ describe('ConversationScreen — appels de groupe activés', () => {
     const { getByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
-    fireEvent.press(getByLabelText('Démarrer un appel audio'));
+    fireEvent.press(getByLabelText('Start voice call'));
 
     await waitFor(() => {
       expect(mockedAlert).toHaveBeenCalledWith(
-        'Appeler le groupe ?',
-        'Cela fera sonner 2 membres.',
+        'Call the group?',
+        'This will ring 2 members.',
         expect.anything(),
         expect.anything()
       );
@@ -430,16 +430,16 @@ describe('ConversationScreen — appels de groupe activés', () => {
   it('démarre un appel audio de groupe et navigue vers l écran d appel', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockResolvedValue({ id: 'call-123' });
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() => {
@@ -458,113 +458,113 @@ describe('ConversationScreen — appels de groupe activés', () => {
     expect(startVideoCall).not.toHaveBeenCalled();
   });
 
-  it('traduit call_already_active en message français', async () => {
+  it('translates call_already_active into an English message', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('call_already_active')
     );
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
       expect(
-        getByText('Un appel est déjà en cours dans cette conversation.')
+        getByText('A call is already in progress in this conversation.')
       ).toBeTruthy()
     );
   });
 
-  it('traduit user_already_in_call en message français', async () => {
+  it('translates user_already_in_call into an English message', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('user_already_in_call')
     );
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
-      expect(getByText('Un appel est déjà en cours.')).toBeTruthy()
+      expect(getByText('A call is already in progress.')).toBeTruthy()
     );
   });
 
-  it('traduit no_invitees en message français', async () => {
+  it('translates no_invitees into an English message', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(new Error('no_invitees'));
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
-      expect(getByText('Aucun membre à appeler dans ce groupe.')).toBeTruthy()
+      expect(getByText('No members to call in this group.')).toBeTruthy()
     );
   });
 
-  it('traduit invitee_not_member en message français', async () => {
+  it('translates invitee_not_member into an English message', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('invitee_not_member')
     );
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
       expect(
-        getByText('Certains invités ne font plus partie du groupe.')
+        getByText('Some invitees are no longer in this group.')
       ).toBeTruthy()
     );
   });
 
-  it('traduit forbidden en message français', async () => {
+  it('translates forbidden into an English message', async () => {
     setupGroup();
     (startGroupCall as jest.Mock).mockRejectedValue(new Error('forbidden'));
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
-      expect(getByText("Tu n'as pas le droit de démarrer cet appel.")).toBeTruthy()
+      expect(getByText("You don't have permission to start this call.")).toBeTruthy()
     );
   });
 
@@ -573,20 +573,20 @@ describe('ConversationScreen — appels de groupe activés', () => {
     (startGroupCall as jest.Mock).mockRejectedValue(
       new Error('some_random_error')
     );
-    pressAlertButton('Appeler');
+    pressAlertButton('Call');
 
     const { getByLabelText, getByText } = await render(<ConversationScreen />);
 
     await waitFor(() =>
-      expect(getByLabelText('Démarrer un appel audio')).toBeTruthy()
+      expect(getByLabelText('Start voice call')).toBeTruthy()
     );
 
     await act(async () => {
-      fireEvent.press(getByLabelText('Démarrer un appel audio'));
+      fireEvent.press(getByLabelText('Start voice call'));
     });
 
     await waitFor(() =>
-      expect(getByText("Impossible de démarrer l'appel.")).toBeTruthy()
+      expect(getByText('Unable to start the call.')).toBeTruthy()
     );
   });
 });

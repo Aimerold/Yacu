@@ -158,7 +158,7 @@ Deno.serve(async (request) => {
 
     const title =
       conversation.type === 'group'
-        ? conversation.name || 'Groupe'
+        ? conversation.name || 'Group'
         : senderName;
 
     // ✅ CORRECTION : Gérer les fichiers ET les audios
@@ -166,9 +166,9 @@ Deno.serve(async (request) => {
       message.type === 'image'
         ? '📷 Photo'
         : message.type === 'file'
-          ? `📎 Fichier : ${message.file_name ?? 'document'}`
+          ? `📎 File: ${message.file_name ?? 'document'}`
           : message.type === 'audio'
-            ? `🎤 Message vocal (${Math.round((message.audio_duration_ms ?? 0) / 1000)}s)`
+            ? `🎤 Voice message (${Math.round((message.audio_duration_ms ?? 0) / 1000)}s)`
             : String(message.content ?? '').slice(0, BODY_MAX_LENGTH);
 
     const body =

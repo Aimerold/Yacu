@@ -190,7 +190,7 @@ function AudioMessagePlaceholder({
             <ActivityIndicator color={mine ? '#081426' : '#FF8A32'} />
           ) : (
             <Text style={[styles.placeholderText, { color: mine ? '#081426' : '#FF8A32' }]}>
-              Vocal indisponible
+              Voice message unavailable
             </Text>
           )}
         </View>

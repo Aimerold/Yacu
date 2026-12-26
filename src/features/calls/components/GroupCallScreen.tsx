@@ -57,7 +57,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
   const [error, setError] = useState('');
   const [call, setCall] = useState<Call | null>(null);
   const [myUserId, setMyUserId] = useState<string | null>(null);
-  const [groupName, setGroupName] = useState('Groupe');
+  const [groupName, setGroupName] = useState('Group');
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -78,7 +78,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
 
   const participantsLoaded = loaded ?? !participantsLoading;
   const firstLoadParticipantsError =
-    !loaded && participantsError ? "Impossible de charger l'appel." : '';
+    !loaded && participantsError ? 'Unable to load call participants.' : '';
   const displayError = error || firstLoadParticipantsError;
 
   const me = useMemo(() => {
@@ -167,7 +167,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
         // Erreur ignorée.
       }
       if (mountedRef.current) {
-        setError("Impossible de rejoindre l'appel.");
+        setError('Unable to join the call.');
       }
       exitScreen();
     }
@@ -202,12 +202,12 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
 
         const userId = sessionData.session?.user.id ?? null;
         if (!userId) {
-          setError('Utilisateur non connecté.');
+          setError('Not signed in.');
           return;
         }
 
         if (!callData) {
-          setError('Appel introuvable.');
+          setError('Call not found.');
           return;
         }
 
@@ -222,12 +222,12 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
           .maybeSingle();
 
         if (active && mountedRef.current && convData) {
-          setGroupName(convData.name || 'Groupe');
+          setGroupName(convData.name || 'Group');
         }
       } catch (e) {
         if (active && mountedRef.current) {
           setError(
-            e instanceof Error ? e.message : 'Impossible de charger l\'appel.'
+            e instanceof Error ? e.message : 'Unable to load the call.'
           );
         }
       } finally {
@@ -279,7 +279,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
             setError(
               e instanceof Error
                 ? e.message
-                : "Impossible de rejoindre l'appel."
+                : 'Unable to join the call.'
             );
           }
           exitScreen();
@@ -323,7 +323,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     } catch (e) {
       if (mountedRef.current) {
         setError(
-          e instanceof Error ? e.message : "Impossible d'accepter l'invitation."
+          e instanceof Error ? e.message : 'Unable to accept the invitation.'
         );
       }
       exitScreen();
@@ -343,7 +343,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
       leavingRef.current = false;
       if (mountedRef.current) {
         setError(
-          e instanceof Error ? e.message : "Impossible de refuser l'invitation."
+          e instanceof Error ? e.message : 'Unable to decline the invitation.'
         );
       }
     }
@@ -368,7 +368,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
       livekitConnectedRef.current = livekitConnected;
       if (mountedRef.current) {
         setError(
-          e instanceof Error ? e.message : "Impossible de quitter l'appel."
+          e instanceof Error ? e.message : 'Unable to leave the call.'
         );
       }
     } finally {
@@ -379,16 +379,16 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
   function handleEndCall() {
     if (myRole === 'organizer') {
       Alert.alert(
-        'Quitter l\'appel',
-        'Que veux-tu faire ?',
+        'Leave call',
+        'What would you like to do?',
         [
-          { text: 'Annuler', style: 'cancel' },
+          { text: 'Cancel', style: 'cancel' },
           {
-            text: 'Quitter l\'appel',
+            text: 'Leave call',
             onPress: () => void leaveCall(false),
           },
           {
-            text: 'Terminer pour tous',
+            text: 'End for everyone',
             style: 'destructive',
             onPress: () => void leaveCall(true),
           },
@@ -410,13 +410,13 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
 
   const statusText = useMemo(() => {
     if (livekitConnecting || livekitReconnecting) {
-      return 'Connexion à l\'appel…';
+      return 'Connecting to call…';
     }
     if (livekitError || displayError) return livekitError || displayError;
     if (elapsedSeconds !== null) {
-      return `Appel audio de groupe • ${formatDuration(elapsedSeconds)}`;
+      return `Group voice call • ${formatDuration(elapsedSeconds)}`;
     }
-    return 'Appel audio de groupe';
+    return 'Group voice call';
   }, [
     livekitConnecting,
     livekitReconnecting,
@@ -466,7 +466,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     ) {
       return;
     }
-    setError("Tu ne participes pas à cet appel.");
+    setError("You aren't a participant in this call.");
   }, [participantsLoaded, myUserId, myStatus, displayError]);
 
   // Sort automatiquement quand l'appel ou mon statut devient terminal.
@@ -510,13 +510,13 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
     let message = displayError;
     if (!message) {
       if (myStatus === 'declined') {
-        message = 'Tu as refusé l\'appel.';
+        message = 'You declined the call.';
       } else if (myStatus === 'missed') {
-        message = 'Appel sans réponse.';
+        message = 'Missed call.';
       } else if (myStatus === 'left') {
-        message = 'Tu as quitté l\'appel.';
+        message = 'You left the call.';
       } else {
-        message = 'Cet appel est terminé.';
+        message = 'This call has ended.';
       }
     }
 
@@ -532,7 +532,7 @@ export default function GroupCallScreen({ callId, conversationId }: Props) {
       <IncomingCallUI
         callerName={groupName}
         callerAvatar={null}
-        subtitle="Appel audio de groupe"
+        subtitle="Group voice call"
         onAccept={handleAcceptInvitation}
         onDecline={handleDeclineInvitation}
         disabled={loading}
