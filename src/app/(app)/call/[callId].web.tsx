@@ -3,14 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 export default function CallWebFallback() {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        Yacu Calls
-      </Text>
+    <View style={styles.container} testID="call-web-fallback">
+      <Text style={styles.title}>Yacu Calls</Text>
 
       <Text style={styles.message}>
-        Audio and video calls are available
-        in the Yacu mobile application.
+        Audio and video calls are available in the Yacu mobile application.
       </Text>
     </View>
   );
