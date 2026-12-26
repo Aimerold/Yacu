@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   TextInput,
-  View,
 } from 'react-native';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 
@@ -467,7 +466,7 @@ describe('NewsCommentsModal', () => {
     focusSpy.mockRestore();
   });
 
-  it('rend a plain View container on Android with the correct style', async () => {
+  it('uses KeyboardAvoidingView with padding on Android', async () => {
     const originalOS = Platform.OS;
     Platform.OS = 'android';
     mockUseComments.mockReturnValue(baseResult());
@@ -483,37 +482,23 @@ describe('NewsCommentsModal', () => {
       );
 
       let fiber = getByTestId('comments-container').unstable_fiber;
-      let foundView = false;
       let props;
       while (fiber) {
-        if (fiber.elementType === View) {
+        if (fiber.elementType === KeyboardAvoidingView) {
           props = fiber.memoizedProps;
-          foundView = true;
           break;
         }
         fiber = fiber.return;
       }
-
-      expect(foundView).toBe(true);
       expect(props).toMatchObject({
+        behavior: 'padding',
+        keyboardVerticalOffset: 0,
         style: {
           flex: 1,
           justifyContent: 'flex-end',
           paddingTop: 8,
         },
       });
-
-      let kavFiber = getByTestId('comments-container').unstable_fiber;
-      let foundKAV = false;
-      while (kavFiber) {
-        if (kavFiber.elementType === KeyboardAvoidingView) {
-          foundKAV = true;
-          break;
-        }
-        kavFiber = kavFiber.return;
-      }
-      expect(foundKAV).toBe(false);
-
       unmount();
     } finally {
       Platform.OS = originalOS;

@@ -424,21 +424,16 @@ export default function NewsCommentsModal({
       statusBarTranslucent={isAndroid}
       navigationBarTranslucent={isAndroid}
     >
+      {/* KNOWN ISSUE (Android): the input bar sits too high above the keyboard. Investigated, not fixed yet. Do not enable NEWS_ENABLED for users before resolving. */}
       <View style={styles.overlay}>
-        {isAndroid ? (
-          <View testID="comments-container" style={containerStyle}>
-            {sheetElement}
-          </View>
-        ) : (
-          <KeyboardAvoidingView
-            testID="comments-container"
-            behavior="padding"
-            keyboardVerticalOffset={0}
-            style={containerStyle}
-          >
-            {sheetElement}
-          </KeyboardAvoidingView>
-        )}
+        <KeyboardAvoidingView
+          testID="comments-container"
+          behavior="padding"
+          keyboardVerticalOffset={0}
+          style={containerStyle}
+        >
+          {sheetElement}
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
