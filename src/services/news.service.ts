@@ -142,6 +142,10 @@ export function getNewsErrorMessage(error: unknown): string {
     return 'Post not found.';
   }
 
+  if (message.includes('forbidden_own_comment')) {
+    return "You can't report your own comment.";
+  }
+
   if (message.includes('forbidden')) {
     return 'You do not have permission to do that.';
   }
@@ -152,6 +156,10 @@ export function getNewsErrorMessage(error: unknown): string {
 
   if (message.includes('invalid_reason')) {
     return 'Invalid report reason.';
+  }
+
+  if (message.includes('rate_limited_report')) {
+    return 'You have reported too many times. Try again later.';
   }
 
   if (message.includes('rate_limited')) {
@@ -325,6 +333,34 @@ export async function reportPost(
   });
 
   if (error) {
+    throw new Error(getNewsErrorMessage(error));
+  }
+}
+
+/** Signale un commentaire. */
+export async function reportComment(
+  commentId: string,
+  reason: string
+): Promise<void> {
+  const { error } = await supabase.rpc('report_comment', {
+    p_comment_id: commentId,
+    p_reason: reason,
+  });
+
+  if (error) {
+    const rawMessage = error.message ?? '';
+
+    if (typeof rawMessage === 'string' && rawMessage.includes('forbidden')) {
+      throw new Error('forbidden_own_comment');
+    }
+
+    if (
+      typeof rawMessage === 'string' &&
+      rawMessage.includes('rate_limited')
+    ) {
+      throw new Error('rate_limited_report');
+    }
+
     throw new Error(getNewsErrorMessage(error));
   }
 }

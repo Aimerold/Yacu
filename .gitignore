@@ -58,3 +58,7 @@ call-log.txt
 adb-log*.txt
 modules/*/android/.gradle/
 backup_supabase_y.sql
+
+supabase/snippets/
+
+

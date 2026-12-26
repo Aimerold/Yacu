@@ -8,6 +8,7 @@ import {
   getNewsErrorMessage,
   getPostComments,
   getPostImageUrl,
+  reportComment,
   reportPost,
   toggleReaction,
 } from '@/services/news.service';
@@ -469,6 +470,74 @@ describe('news.service', () => {
     });
   });
 
+  describe('reportComment', () => {
+    it('appelle report_comment avec les bons paramètres', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
+
+      await reportComment('comment-1', 'inappropriate');
+
+      expect(mockRpc).toHaveBeenCalledWith('report_comment', {
+        p_comment_id: 'comment-1',
+        p_reason: 'inappropriate',
+      });
+    });
+
+    it('traduit forbidden en message dédié pour un commentaire personnel', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'forbidden' },
+      });
+
+      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
+        'forbidden_own_comment'
+      );
+    });
+
+    it('traduit comment_not_found', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'comment_not_found' },
+      });
+
+      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
+        'This comment is no longer available.'
+      );
+    });
+
+    it('traduit invalid_reason', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'invalid_reason' },
+      });
+
+      await expect(reportComment('comment-1', '')).rejects.toThrow(
+        'Invalid report reason.'
+      );
+    });
+
+    it('traduit rate_limited avec un message dédié aux signalements', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'rate_limited' },
+      });
+
+      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
+        'rate_limited_report'
+      );
+    });
+
+    it('traduit not_authenticated', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'not_authenticated' },
+      });
+
+      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
+        'Sign in to post or interact.'
+      );
+    });
+  });
+
   describe('getPostImageUrl', () => {
     it('retourne null pour un chemin vide', () => {
       expect(getPostImageUrl('')).toBeNull();
@@ -495,11 +564,16 @@ describe('news.service', () => {
       ['post_not_found', 'Post not found.'],
       ['comment_not_found', 'This comment is no longer available.'],
       ['forbidden', "You do not have permission to do that."],
+      ['forbidden_own_comment', "You can't report your own comment."],
       ['invalid_content', 'Invalid content.'],
       ['invalid_reason', 'Invalid report reason.'],
       [
         'rate_limited',
         'You have posted too many times. Try again in a moment.',
+      ],
+      [
+        'rate_limited_report',
+        'You have reported too many times. Try again later.',
       ],
     ])(
       'traduit le code %s en message français',

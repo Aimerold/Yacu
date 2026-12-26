@@ -5,8 +5,10 @@ import Avatar from '@/components/ui/Avatar';
 import type { Thread } from '@/features/news/hooks/useComments';
 import { MAX_COMMENT_LENGTH, useComments } from '@/features/news/hooks/useComments';
 import type { PostComment } from '@/services/news.service';
+import { getNewsErrorMessage, reportComment } from '@/services/news.service';
 import { colors } from '@/theme/tokens';
 import { formatRelativeTime } from '@/utils/format';
+import ReportReasonSheet from '@/features/news/components/ReportReasonSheet';
 import {
   ActivityIndicator,
   Alert,
@@ -77,6 +79,8 @@ export default function NewsCommentsModal({
   const { height: screenHeight } = useWindowDimensions();
   const inputRef = useRef<TextInputInstance>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<PostComment | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     if (postGone) {
@@ -188,6 +192,17 @@ export default function NewsCommentsModal({
                 >
                   <Text style={styles.replyText}>Reply</Text>
                 </Pressable>
+                {!mine && (
+                  <Pressable
+                    style={styles.reportButton}
+                    onPress={() => setReportTarget(item)}
+                    hitSlop={6}
+                    accessibilityLabel={`Report ${displayName}'s comment`}
+                    testID={`report-button-${item.id}`}
+                  >
+                    <Ionicons name="flag-outline" size={18} color={colors.textMuted} />
+                  </Pressable>
+                )}
                 {mine && (
                   <Pressable
                     style={styles.deleteButton}
@@ -415,15 +430,46 @@ export default function NewsCommentsModal({
     </View>
   );
 
+  const handleReport = useCallback(
+    async (reason: string) => {
+      if (!reportTarget || reporting) return;
+
+      setReporting(true);
+      try {
+        await reportComment(reportTarget.id, reason);
+        setReportTarget(null);
+        Alert.alert('Report sent', 'Thanks for letting us know.');
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Unable to send the report. Try again.';
+
+        if (message.includes('This comment is no longer available.')) {
+          setReportTarget(null);
+          void load();
+          return;
+        }
+
+        const translated = getNewsErrorMessage(error);
+        throw new Error(
+          translated || 'Unable to send the report. Try again.'
+        );
+      } finally {
+        setReporting(false);
+      }
+    },
+    [reportTarget, reporting, load]
+  );
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent={isAndroid}
-      navigationBarTranslucent={isAndroid}
-    >
+    <>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        onRequestClose={onClose}
+        statusBarTranslucent={isAndroid}
+        navigationBarTranslucent={isAndroid}
+      >
       {/* KNOWN ISSUE (Android): the input bar sits too high above the keyboard. Investigated, not fixed yet. Do not enable NEWS_ENABLED for users before resolving. */}
       <View style={styles.overlay}>
         <KeyboardAvoidingView
@@ -435,7 +481,23 @@ export default function NewsCommentsModal({
           {sheetElement}
         </KeyboardAvoidingView>
       </View>
-    </Modal>
+      </Modal>
+
+      <ReportReasonSheet
+        visible={reportTarget !== null}
+        title={
+          reportTarget
+            ? `Report @${reportTarget.authorUsername ?? 'user'}`
+            : 'Report comment'
+        }
+        onClose={() => {
+          if (!reporting) {
+            setReportTarget(null);
+          }
+        }}
+        onSubmit={handleReport}
+      />
+    </>
   );
 }
 
@@ -548,7 +610,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 6,
-    gap: 16,
+    gap: 12,
   },
   replyButton: {
     paddingVertical: 2,
@@ -557,6 +619,9 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 13,
     fontWeight: '600',
+  },
+  reportButton: {
+    padding: 4,
   },
   deleteButton: {
     padding: 4,

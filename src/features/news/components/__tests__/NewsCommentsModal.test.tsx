@@ -12,10 +12,24 @@ import type { PostComment } from '@/services/news.service';
 import { useComments } from '@/features/news/hooks/useComments';
 
 const mockUseComments = jest.fn();
+const mockReportComment = jest.fn();
 
 jest.mock('@/features/news/hooks/useComments', () => ({
   useComments: (...args: unknown[]) => mockUseComments(...args),
   MAX_COMMENT_LENGTH: 2000,
+}));
+
+jest.mock('@/services/news.service', () => ({
+  reportComment: (...args: unknown[]) => mockReportComment(...args),
+  getNewsErrorMessage: (error: unknown) => {
+    if (typeof error === 'string') return error;
+    if (error instanceof Error) return error.message;
+    return 'An error occurred. Try again.';
+  },
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: jest.fn(() => ({ top: 0, right: 0, bottom: 20, left: 0 })),
 }));
 
 import NewsCommentsModal from '@/features/news/components/NewsCommentsModal';
@@ -142,7 +156,41 @@ describe('NewsCommentsModal', () => {
 
     expect(getByTestId('delete-button-mine')).toBeTruthy();
     expect(queryByTestId('delete-button-other')).toBeNull();
+    expect(queryByTestId('report-button-mine')).toBeNull();
+    expect(getByTestId('report-button-other')).toBeTruthy();
     expect(getByTestId('reply-button-other')).toBeTruthy();
+  });
+
+  it('n affiche pas le bouton Report sur les commentaires supprimes', async () => {
+    mockUseComments.mockReturnValue(
+      baseResult({
+        threads: [
+          {
+            root: makeComment({
+              id: 'deleted',
+              authorId: 'user-a',
+              authorUsername: 'alice',
+              isDeleted: true,
+              content: null,
+            }),
+            replies: [],
+            expanded: false,
+          },
+        ],
+      })
+    );
+
+    const { queryByTestId } = await render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(queryByTestId('report-button-deleted')).toBeNull();
+    expect(queryByTestId('reply-button-deleted')).toBeNull();
   });
 
   it('demande une confirmation avant de supprimer', async () => {
@@ -591,9 +639,7 @@ describe('NewsCommentsModal', () => {
         }
         return { remove: jest.fn() };
       });
-    const safeAreaInsetsSpy = jest
-      .spyOn(require('react-native-safe-area-context'), 'useSafeAreaInsets')
-      .mockReturnValue({ top: 0, right: 0, bottom: 20, left: 0 });
+
     mockUseComments.mockReturnValue(baseResult());
 
     try {
@@ -627,7 +673,6 @@ describe('NewsCommentsModal', () => {
       unmount();
     } finally {
       addListenerSpy.mockRestore();
-      safeAreaInsetsSpy.mockRestore();
       Platform.OS = originalOS;
     }
   });
@@ -639,5 +684,202 @@ describe('NewsCommentsModal', () => {
     const { result } = await renderHook(() => mockUseComments());
 
     expect('busyRef' in result.current).toBe(false);
+  });
+});
+
+describe('NewsCommentsModal report', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseComments.mockReset().mockReturnValue(baseResult());
+    mockReportComment.mockReset().mockResolvedValue(undefined);
+  });
+
+  function renderModal() {
+    return render(
+      <NewsCommentsModal
+        postId="post-1"
+        myId="user-me"
+        visible
+        onClose={jest.fn()}
+      />
+    );
+  }
+
+  function withComment(comment: Partial<PostComment> = {}, overrides: Record<string, unknown> = {}) {
+    return baseResult({
+      threads: [
+        {
+          root: makeComment({ authorId: 'user-a', id: 'target', ...comment }),
+          replies: [],
+          expanded: false,
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  it('ouvre et ferme la feuille de signalement', async () => {
+    mockUseComments.mockReturnValue(withComment());
+
+    const { getByTestId, queryByTestId } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    expect(queryByTestId('report-cancel')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('report-cancel'));
+    expect(queryByTestId('report-cancel')).toBeNull();
+  });
+
+  it('desactive le bouton Send sans raison ou pendant l envoi', async () => {
+    let resolveReport: (() => void) | undefined;
+    mockUseComments.mockReturnValue(withComment());
+    mockReportComment.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveReport = resolve;
+        })
+    );
+
+    const { getByTestId } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+
+    const send = getByTestId('report-send');
+    expect(send.props.accessibilityState?.disabled).toBe(true);
+
+    await fireEvent.press(getByTestId('reason-inappropriate'));
+    expect(send.props.accessibilityState?.disabled).toBe(false);
+
+    await fireEvent.press(send);
+    expect(send.props.accessibilityState?.disabled).toBe(true);
+
+    resolveReport?.();
+  });
+
+  it('signale un commentaire et affiche une confirmation', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockUseComments.mockReturnValue(withComment());
+
+    const { getByTestId, queryByTestId } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-inappropriate'));
+
+    await act(async () => {
+      await fireEvent.press(getByTestId('report-send'));
+    });
+
+    await waitFor(() => {
+      expect(queryByTestId('report-cancel')).toBeNull();
+      expect(alertSpy).toHaveBeenCalledWith('Report sent', 'Thanks for letting us know.');
+    });
+    expect(mockReportComment).toHaveBeenCalledTimes(1);
+    expect(mockReportComment).toHaveBeenCalledWith('target', 'inappropriate');
+
+    alertSpy.mockRestore();
+  });
+
+  it('affiche l erreur dans la feuille et la garde ouverte', async () => {
+    mockUseComments.mockReturnValue(withComment());
+    mockReportComment.mockRejectedValue(new Error("You can't report your own comment."));
+
+    const { getByTestId, getByText } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-harassment'));
+    await act(async () => {
+      await fireEvent.press(getByTestId('report-send'));
+    });
+
+    await waitFor(() =>
+      expect(getByText("You can't report your own comment.")).toBeTruthy()
+    );
+    expect(getByTestId('report-cancel')).toBeTruthy();
+  });
+
+  it('ferme la feuille et recharge la liste si le commentaire est introuvable', async () => {
+    const load = jest.fn().mockResolvedValue(undefined);
+    mockUseComments.mockReturnValue(withComment({}, { load }));
+    mockReportComment.mockRejectedValue(new Error('This comment is no longer available.'));
+
+    const { getByTestId, queryByTestId } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-spam'));
+    await act(async () => {
+      await fireEvent.press(getByTestId('report-send'));
+    });
+
+    await waitFor(
+      () => {
+        expect(queryByTestId('report-cancel')).toBeNull();
+        expect(load).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it('traduit invalid_reason', async () => {
+    mockUseComments.mockReturnValue(withComment());
+    mockReportComment.mockRejectedValue(new Error('Invalid report reason.'));
+
+    const { getByTestId, getByText } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-impersonation'));
+    await act(async () => {
+      await fireEvent.press(getByTestId('report-send'));
+    });
+
+    await waitFor(() =>
+      expect(getByText('Invalid report reason.')).toBeTruthy()
+    );
+  });
+
+  it('traduit rate_limited pour les signalements', async () => {
+    mockUseComments.mockReturnValue(withComment());
+    mockReportComment.mockRejectedValue(
+      new Error('You have reported too many times. Try again later.')
+    );
+
+    const { getByTestId, getByText } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-inappropriate'));
+    await act(async () => {
+      await fireEvent.press(getByTestId('report-send'));
+    });
+
+    await waitFor(() =>
+      expect(getByText('You have reported too many times. Try again later.')).toBeTruthy()
+    );
+  });
+
+  it('empeche les doubles envois', async () => {
+    let resolveReport: (() => void) | undefined;
+    mockUseComments.mockReturnValue(withComment());
+    mockReportComment.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveReport = resolve;
+        })
+    );
+
+    const { getByTestId } = await renderModal();
+
+    await fireEvent.press(getByTestId('report-button-target'));
+    await fireEvent.press(getByTestId('reason-inappropriate'));
+
+    const send = getByTestId('report-send');
+    await act(async () => {
+      await fireEvent.press(send);
+    });
+    await act(async () => {
+      await fireEvent.press(send);
+    });
+
+    expect(mockReportComment).toHaveBeenCalledTimes(1);
+
+    resolveReport?.();
   });
 });
