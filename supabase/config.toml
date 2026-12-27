@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.translate-message]
 verify_jwt = true
+
+[functions.cleanup-post-images]
+verify_jwt = false
