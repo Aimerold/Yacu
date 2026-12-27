@@ -21,10 +21,13 @@ jest.mock('@/features/news/hooks/useComments', () => ({
 
 jest.mock('@/services/news.service', () => ({
   reportComment: (...args: unknown[]) => mockReportComment(...args),
-  getNewsErrorMessage: (error: unknown) => {
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    return 'An error occurred. Try again.';
+  NewsError: class NewsError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+      this.name = 'NewsError';
+    }
   },
 }));
 
@@ -33,6 +36,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 import NewsCommentsModal from '@/features/news/components/NewsCommentsModal';
+import { NewsError } from '@/services/news.service';
 
 function makeComment(overrides: Partial<PostComment> = {}): PostComment {
   const id = overrides.id ?? 'comment-1';
@@ -800,7 +804,9 @@ describe('NewsCommentsModal report', () => {
   it('ferme la feuille et recharge la liste si le commentaire est introuvable', async () => {
     const load = jest.fn().mockResolvedValue(undefined);
     mockUseComments.mockReturnValue(withComment({}, { load }));
-    mockReportComment.mockRejectedValue(new Error('This comment is no longer available.'));
+    mockReportComment.mockRejectedValue(
+      new NewsError('comment_not_found', 'This comment is no longer available.')
+    );
 
     const { getByTestId, queryByTestId } = await renderModal();
 

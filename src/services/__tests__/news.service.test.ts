@@ -8,6 +8,7 @@ import {
   getNewsErrorMessage,
   getPostComments,
   getPostImageUrl,
+  NewsError,
   reportComment,
   reportPost,
   toggleReaction,
@@ -482,26 +483,46 @@ describe('news.service', () => {
       });
     });
 
-    it('traduit forbidden en message dédié pour un commentaire personnel', async () => {
+    it('lance NewsError forbidden_own_comment pour un commentaire personnel', async () => {
       mockRpc.mockResolvedValue({
         data: null,
         error: { message: 'forbidden' },
       });
 
-      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
-        'forbidden_own_comment'
+      let thrown: unknown;
+      try {
+        await reportComment('comment-1', 'inappropriate');
+      } catch (e) {
+        thrown = e;
+      }
+
+      expect(thrown).toBeInstanceOf(NewsError);
+      expect((thrown as NewsError).code).toBe('forbidden_own_comment');
+      expect((thrown as NewsError).message).toBe(
+        "You can't report your own comment."
       );
+      expect((thrown as NewsError).message).not.toContain('forbidden');
     });
 
-    it('traduit comment_not_found', async () => {
+    it('lance NewsError comment_not_found avec le code exact', async () => {
       mockRpc.mockResolvedValue({
         data: null,
         error: { message: 'comment_not_found' },
       });
 
-      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
+      let thrown: unknown;
+      try {
+        await reportComment('comment-1', 'inappropriate');
+      } catch (e) {
+        thrown = e;
+      }
+
+      expect(thrown).toBeInstanceOf(NewsError);
+      expect((thrown as NewsError).code).toBe('comment_not_found');
+      expect((thrown as NewsError).message).toBe(
         'This comment is no longer available.'
       );
+      expect((thrown as NewsError).message).not.toContain('comment_not_found');
     });
 
     it('traduit invalid_reason', async () => {
@@ -515,14 +536,26 @@ describe('news.service', () => {
       );
     });
 
-    it('traduit rate_limited avec un message dédié aux signalements', async () => {
+    it('lance NewsError rate_limited_report pour les signalements', async () => {
       mockRpc.mockResolvedValue({
         data: null,
         error: { message: 'rate_limited' },
       });
 
-      await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
-        'rate_limited_report'
+      let thrown: unknown;
+      try {
+        await reportComment('comment-1', 'inappropriate');
+      } catch (e) {
+        thrown = e;
+      }
+
+      expect(thrown).toBeInstanceOf(NewsError);
+      expect((thrown as NewsError).code).toBe('rate_limited_report');
+      expect((thrown as NewsError).message).toBe(
+        'You have reported too many times. Try again later.'
+      );
+      expect((thrown as NewsError).message).not.toContain(
+        'posted too many times'
       );
     });
 
@@ -535,6 +568,24 @@ describe('news.service', () => {
       await expect(reportComment('comment-1', 'inappropriate')).rejects.toThrow(
         'Sign in to post or interact.'
       );
+    });
+
+    it('renvoie un message générique pour une erreur réseau', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'Network request failed' },
+      });
+
+      let thrown: unknown;
+      try {
+        await reportComment('comment-1', 'inappropriate');
+      } catch (e) {
+        thrown = e;
+      }
+
+      expect(thrown).toBeInstanceOf(NewsError);
+      expect((thrown as NewsError).code).toBe('unknown_error');
+      expect((thrown as NewsError).message).toBe('An error occurred. Try again.');
     });
   });
 

@@ -5,7 +5,7 @@ import Avatar from '@/components/ui/Avatar';
 import type { Thread } from '@/features/news/hooks/useComments';
 import { MAX_COMMENT_LENGTH, useComments } from '@/features/news/hooks/useComments';
 import type { PostComment } from '@/services/news.service';
-import { getNewsErrorMessage, reportComment } from '@/services/news.service';
+import { NewsError, reportComment } from '@/services/news.service';
 import { colors } from '@/theme/tokens';
 import { formatRelativeTime } from '@/utils/format';
 import ReportReasonSheet from '@/features/news/components/ReportReasonSheet';
@@ -440,19 +440,18 @@ export default function NewsCommentsModal({
         setReportTarget(null);
         Alert.alert('Report sent', 'Thanks for letting us know.');
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'Unable to send the report. Try again.';
-
-        if (message.includes('This comment is no longer available.')) {
+        if (error instanceof NewsError && error.code === 'comment_not_found') {
           setReportTarget(null);
           void load();
           return;
         }
 
-        const translated = getNewsErrorMessage(error);
-        throw new Error(
-          translated || 'Unable to send the report. Try again.'
-        );
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Unable to send the report. Try again.';
+
+        throw new Error(message || 'Unable to send the report. Try again.');
       } finally {
         setReporting(false);
       }

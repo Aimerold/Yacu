@@ -101,6 +101,17 @@ function mapPostComment(raw: unknown): PostComment {
   };
 }
 
+/** Erreur métier du module actualités, porte un code stable côté consommateur. */
+export class NewsError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'NewsError';
+  }
+}
+
 /** Retourne un message d'erreur lisible à partir d'une erreur serveur. */
 export function getNewsErrorMessage(error: unknown): string {
   let message = '';
@@ -337,6 +348,17 @@ export async function reportPost(
   }
 }
 
+function getServerErrorCode(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string') return message;
+  }
+
+  if (typeof error === 'string') return error;
+
+  return '';
+}
+
 /** Signale un commentaire. */
 export async function reportComment(
   commentId: string,
@@ -348,19 +370,25 @@ export async function reportComment(
   });
 
   if (error) {
-    const rawMessage = error.message ?? '';
+    const rawCode = getServerErrorCode(error);
 
-    if (typeof rawMessage === 'string' && rawMessage.includes('forbidden')) {
-      throw new Error('forbidden_own_comment');
+    if (rawCode.includes('forbidden')) {
+      throw new NewsError(
+        'forbidden_own_comment',
+        getNewsErrorMessage('forbidden_own_comment')
+      );
     }
 
-    if (
-      typeof rawMessage === 'string' &&
-      rawMessage.includes('rate_limited')
-    ) {
-      throw new Error('rate_limited_report');
+    if (rawCode.includes('rate_limited')) {
+      throw new NewsError(
+        'rate_limited_report',
+        getNewsErrorMessage('rate_limited_report')
+      );
     }
 
-    throw new Error(getNewsErrorMessage(error));
+    const message = getNewsErrorMessage(error);
+    const code = /^[a-z_]+$/.test(rawCode) ? rawCode : 'unknown_error';
+
+    throw new NewsError(code, message);
   }
 }
