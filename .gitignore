@@ -28,11 +28,14 @@ modules/*/ios/build/
 *.pem
 *.mobileprovision
 *service-account*.json
+google-services.json
 
 # sauvegardes et archives
 *.bak
 *.backup.*
 *.orig
+backup_*.sql
+backup-*.sql
 /archive/
 /backup-yacu-navigation/
 
@@ -46,18 +49,11 @@ coverage/
 npm-debug.*
 yarn-debug.*
 yarn-error.*
-
-
-backup-yacu-2026-11-30.sql
-
-google-services.json
-
-# logs locaux (ADB, debug, etc.)
 call-log.txt
+tests-stderr.log
 *.log
 adb-log*.txt
 modules/*/android/.gradle/
-backup_supabase_y.sql
 
 supabase/snippets/
 

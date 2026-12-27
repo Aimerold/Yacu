@@ -8,3 +8,27 @@ ios
 *.log
 npm-debug.log*
 
+# environment and secrets
+.env
+.env.*
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*service-account*.json
+google-services.json
+
+# backups and archives
+*.bak
+*.backup.*
+backup_*.sql
+backup-*.sql
+/archive/
+/backup-yacu-navigation/
+
+call-log.txt
+tests-stderr.log
+

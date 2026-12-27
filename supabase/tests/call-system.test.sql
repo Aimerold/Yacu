@@ -1,5 +1,5 @@
 begin;
-select plan(32);
+select plan(38);
 
 -- =============================================================================
 -- Fixtures
@@ -34,6 +34,22 @@ values
   ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', '66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'direct', true),
   ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'direct', true)
 on conflict (id) do nothing;
+
+insert into public.conversation_members (conversation_id, user_id)
+values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '11111111-1111-1111-1111-111111111111'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '33333333-3333-3333-3333-333333333333'),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111'),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', '44444444-4444-4444-4444-444444444444'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '55555555-5555-5555-5555-555555555555'),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111'),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '66666666-6666-6666-6666-666666666666'),
+  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222'),
+  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '33333333-3333-3333-3333-333333333333')
+on conflict (conversation_id, user_id) do nothing;
 
 -- =============================================================================
 -- A. Permissions
@@ -294,7 +310,91 @@ select results_eq(
 );
 
 -- =============================================================================
--- I. Vérification finale des ACL via pg_proc.proacl
+-- I. Régression SEC-3.1 : verrous FOR UPDATE et transitions d'état protégées
+-- =============================================================================
+
+-- I.1 Les définitions sources doivent contenir explicitement un verrou FOR UPDATE.
+select ok(
+  lower(
+    coalesce(
+      (select pg_get_functiondef(oid)
+       from pg_proc
+       where proname = 'end_call'
+         and pg_get_function_identity_arguments(oid) = 'p_call_id uuid, p_status text, p_end_reason text default NULL::text'),
+      ''
+    )
+  ) like '%for update%',
+  'end_call contient explicitement FOR UPDATE'
+);
+
+select ok(
+  lower(
+    coalesce(
+      (select pg_get_functiondef(oid)
+       from pg_proc
+       where proname = 'update_call_status'
+         and pg_get_function_identity_arguments(oid) = 'p_call_id uuid, p_new_status text'),
+      ''
+    )
+  ) like '%for update%',
+  'update_call_status contient explicitement FOR UPDATE'
+);
+
+-- I.2 Un appel déjà accepté ne peut pas être écrasé par des statuts terminaux invalides.
+insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode, started_at)
+values ('00000000-0000-0000-0000-000000000010', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222',
+        'accepted', 'private', 'audio', now());
+
+select throws_ok(
+  $$ select public.end_call('00000000-0000-0000-0000-000000000010'::uuid, 'missed') $$,
+  'call_already_accepted',
+  'Un appel accepté ne peut pas redevenir missed'
+);
+
+select throws_ok(
+  $$ select public.end_call('00000000-0000-0000-0000-000000000010'::uuid, 'declined') $$,
+  'call_already_accepted',
+  'Un appel accepté ne peut pas redevenir declined'
+);
+
+select throws_ok(
+  $$ select public.end_call('00000000-0000-0000-0000-000000000010'::uuid, 'busy') $$,
+  'call_already_accepted',
+  'Un appel accepté ne peut pas redevenir busy'
+);
+
+select lives_ok(
+  $$ select public.end_call('00000000-0000-0000-0000-000000000010'::uuid, 'ended') $$,
+  'Un appel accepté peut être terminé avec ended'
+);
+
+-- I.3 Une seconde acceptation séquentielle échoue avec call_already_accepted.
+insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
+values ('00000000-0000-0000-0000-000000000011', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222',
+        'ringing', 'private', 'audio');
+
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
+end $$;
+
+select lives_ok(
+  $$ select public.update_call_status('00000000-0000-0000-0000-000000000011'::uuid, 'accepted') $$,
+  'Première acceptation d un appel ringing'
+);
+
+select throws_ok(
+  $$ select public.update_call_status('00000000-0000-0000-0000-000000000011'::uuid, 'accepted') $$,
+  'call_already_accepted',
+  'Seconde acceptation séquentielle rejetée'
+);
+
+update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now()
+where id in ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000011');
+
+-- =============================================================================
+-- J. Vérification finale des ACL via pg_proc.proacl
 -- =============================================================================
 
 select ok(
