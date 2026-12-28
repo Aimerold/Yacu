@@ -58,3 +58,6 @@ modules/*/android/.gradle/
 supabase/snippets/
 
 
+
+call-log.*
+tests-stderr.log
