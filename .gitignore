@@ -61,3 +61,6 @@ supabase/snippets/
 
 call-log.*
 tests-stderr.log
+
+call-log.*
+tests-stderr.log
