@@ -144,7 +144,7 @@ export async function fetchAudioInfo(uri: string): Promise<PreparedAudio> {
   }
 
   if (size > AUDIO_MAX_BYTES) {
-    throw new AudioError('Message vocal trop long (5 Mo maximum).');
+    throw new AudioError('Voice message is too long (5 MB maximum).');
   }
 
   return {
@@ -222,8 +222,13 @@ export async function uploadChatAudio(
   console.warn('[audio] uploadChatAudio - error:', error.message);
 
   const message = error.message.toLowerCase();
+  const statusCode = (error as { statusCode?: number }).statusCode;
 
-  if (message.includes('already exists') || message.includes('duplicate')) {
+  if (
+    statusCode === 409 ||
+    message.includes('already exists') ||
+    message.includes('duplicate')
+  ) {
     return;
   }
 

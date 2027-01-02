@@ -18,7 +18,7 @@ export default function PresenceLabel({ typing, recording, presence, fallback }:
   if (recording) {
     return (
       <Text style={[styles.text, styles.typing]}>
-        enregistre un message vocal…
+        recording a voice message…
       </Text>
     );
   }
@@ -33,7 +33,7 @@ export default function PresenceLabel({ typing, recording, presence, fallback }:
     return (
       <View style={styles.row}>
         <View style={styles.dot} />
-        <Text style={styles.text}>en ligne</Text>
+        <Text style={styles.text}>online</Text>
       </View>
     );
   }

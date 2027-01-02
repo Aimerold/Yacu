@@ -18,6 +18,17 @@ export type Message = {
   deleted_at: string | null;
 };
 
+/** Erreur métier des messages, porte un code stable pour les consommateurs. */
+export class MessageError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'MessageError';
+  }
+}
+
 export const MESSAGE_PAGE_SIZE = 30;
 export const MESSAGE_MAX_LENGTH = 5000;
 
@@ -97,8 +108,9 @@ export async function sendTextMessage(params: {
 }): Promise<Message> {
   const content = params.content.trim();
 
-  if (!content) throw new Error('Message vide.');
-  if (content.length > MESSAGE_MAX_LENGTH) throw new Error('Message trop long.');
+  if (!content) throw new MessageError('empty_message', 'Message cannot be empty.');
+  if (content.length > MESSAGE_MAX_LENGTH)
+    throw new MessageError('message_too_long', 'Message is too long.');
 
   const row: Record<string, unknown> = {
     conversation_id: params.conversationId,
@@ -194,7 +206,7 @@ export async function sendAudioMessage(params: {
   }
 
   if (!params.mediaPath?.trim()) {
-    throw new Error('Chemin du fichier audio manquant.');
+    throw new MessageError('missing_audio_path', 'Audio file path is missing.');
   }
 
   const row: Record<string, unknown> = {
@@ -244,8 +256,9 @@ export async function editMessage(params: {
 }): Promise<Message> {
   const content = params.content.trim();
 
-  if (!content) throw new Error('Message vide.');
-  if (content.length > MESSAGE_MAX_LENGTH) throw new Error('Message trop long.');
+  if (!content) throw new MessageError('empty_message', 'Message cannot be empty.');
+  if (content.length > MESSAGE_MAX_LENGTH)
+    throw new MessageError('message_too_long', 'Message is too long.');
 
   const { data, error } = await supabase.rpc('edit_message', {
     p_message_id: params.id,

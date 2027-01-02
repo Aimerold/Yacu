@@ -11,6 +11,17 @@ export interface Profile {
   updated_at: string;
 }
 
+/** Erreur métier du profil, porte un code stable pour les consommateurs. */
+export class ProfileError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'ProfileError';
+  }
+}
+
 /**
  * Récupérer le profil de l'utilisateur connecté.
  */
@@ -77,7 +88,20 @@ export async function updateMyProfile(
     .select('*')
     .single();
 
-  if (error) throw error;
+  if (error) {
+    const code =
+      error.code === '23505' ||
+      /duplicate|unique/i.test(error.message ?? '')
+        ? 'username_taken'
+        : error.code ?? 'unknown_error';
+
+    throw new ProfileError(
+      code,
+      code === 'username_taken'
+        ? 'This username is already taken.'
+        : error.message
+    );
+  }
 
   return data as Profile;
 }

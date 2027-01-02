@@ -60,7 +60,12 @@ import {
 import { unblockUser } from '@/services/block.service';
 
 import { GROUP_CALLS_ENABLED } from '@/features/calls/config';
-import { startAudioCall, startGroupCall, startVideoCall } from '@/services/call.service';
+import {
+  CallError,
+  startAudioCall,
+  startGroupCall,
+  startVideoCall,
+} from '@/services/call.service';
 import { getGroupMembers } from '@/services/group.service';
 import {
   deletePendingAudio,
@@ -578,11 +583,12 @@ export default function ConversationScreen() {
   }
 
   function getGroupCallErrorMessage(error: unknown): string {
-    if (!(error instanceof Error)) {
-      return 'Unable to start the call.';
-    }
-
-    const code = error.message;
+    const code =
+      error instanceof CallError
+        ? error.code
+        : error instanceof Error
+          ? error.message
+          : '';
 
     if (code.includes('call_already_active') || code.includes('call_already_ringing')) {
       return 'A call is already in progress in this conversation.';

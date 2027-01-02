@@ -466,6 +466,20 @@ export default function SettingsScreen() {
 
 
 
+          <Text style={styles.section}>Legal</Text>
+          <View style={styles.group}>
+            <SettingsRow
+              label="Terms of Use"
+              onPress={() => router.push('/(app)/legal/terms' as never)}
+            />
+            <SettingsRow
+              label="Privacy Policy"
+              onPress={() => router.push('/(app)/legal/privacy' as never)}
+            />
+          </View>
+
+
+
           <Text style={styles.section}>Notifications</Text>
           <View style={styles.group}>
             {settings ? (

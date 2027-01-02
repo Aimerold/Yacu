@@ -30,24 +30,29 @@ function friendlyAuthError(error: unknown): string {
     return 'An error occurred.';
   }
 
+  const code = (error as { code?: string }).code?.toLowerCase() ?? '';
   const text = error.message.toLowerCase();
 
-  if (text.includes('invalid login credentials')) {
+  if (code === 'invalid_credentials' || text.includes('invalid login credentials')) {
     return 'Incorrect email or password.';
   }
 
   if (
+    code === 'user_already_registered' ||
+    code === 'email_address_invalid' ||
     text.includes('already registered') ||
     text.includes('already been registered')
   ) {
     return 'This email address may already have a Yacu account. Use “Sign in” or “Forgot password?”.';
   }
 
-  if (text.includes('database error saving new user')) {
+  if (code === 'database_error_saving_new_user' || text.includes('database error saving new user')) {
     return "Unable to create your account. The username may already be taken.";
   }
 
   if (
+    code === 'over_email_send_rate_limit' ||
+    code === 'rate_limit' ||
     text.includes('rate limit') ||
     text.includes('security purposes')
   ) {
@@ -202,9 +207,12 @@ export default function HomeScreen() {
         });
 
         if (error) {
+          const signUpCode = (error as { code?: string }).code?.toLowerCase() ?? '';
           const signUpMessage = error.message.toLowerCase();
 
           if (
+            signUpCode === 'user_already_registered' ||
+            signUpCode === 'email_address_invalid' ||
             signUpMessage.includes('user already registered') ||
             signUpMessage.includes('already registered') ||
             signUpMessage.includes('already been registered')
@@ -232,7 +240,8 @@ export default function HomeScreen() {
       const notConfirmed =
         mode === 'login' &&
         error instanceof Error &&
-        error.message.toLowerCase().includes('email not confirmed');
+        ((error as { code?: string }).code?.toLowerCase() === 'email_not_confirmed' ||
+          error.message.toLowerCase().includes('email not confirmed'));
 
       if (notConfirmed) {
         await resendSignupCode(cleanEmail).catch(() => undefined);

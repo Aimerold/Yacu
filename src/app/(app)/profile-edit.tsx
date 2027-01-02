@@ -1,6 +1,7 @@
 import type { Profile } from '@/services/profile.service';
 import {
   getMyProfile,
+  ProfileError,
   updateMyProfile,
 } from '@/services/profile.service';
 import { Stack, useRouter } from 'expo-router';
@@ -159,13 +160,18 @@ export default function ProfileEditScreen() {
       await updateMyProfile(changes);
       router.back();
     } catch (e) {
-      const message =
-        e instanceof Error ? e.message.toLowerCase() : '';
+      const code =
+        e instanceof ProfileError
+          ? e.code
+          : e instanceof Error
+            ? e.message.toLowerCase()
+            : '';
 
       if (
-        message.includes('duplicate') ||
-        message.includes('unique') ||
-        message.includes('23505')
+        code === 'username_taken' ||
+        code.includes('duplicate') ||
+        code.includes('unique') ||
+        code.includes('23505')
       ) {
         setError('This username is already taken.');
       } else {

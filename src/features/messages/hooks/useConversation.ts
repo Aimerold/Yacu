@@ -119,7 +119,7 @@ export function useConversation({
 
   const loadInitial = useCallback(async () => {
     if (!conversationId) {
-      setError('Conversation manquante.');
+      setError('Conversation missing.');
       setLoading(false);
       return;
     }
@@ -156,7 +156,7 @@ export function useConversation({
       setMemberNames(names);
 
       if (!conversationResult) {
-        setError('Conversation introuvable ou accès refusé.');
+        setError('Conversation not found or access denied.');
         return;
       }
 

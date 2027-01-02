@@ -63,7 +63,7 @@ export function useChatAudioRecorder(
       if (!granted) {
         onError?.(
           new AudioError(
-            "Autorise l'accès au microphone dans les réglages de ton téléphone."
+            'Allow microphone access in your phone settings.'
           )
         );
         return;

@@ -30,12 +30,25 @@ export function upsertMessages(
 }
 
 export function isPermissionError(error: unknown): boolean {
+  const code = (error as { code?: string } | undefined)?.code;
+
+  // PostgREST code 42501 = insufficient privilege (RLS policy violation).
+  if (code === '42501') {
+    const text = error instanceof Error ? error.message.toLowerCase() : '';
+
+    // On ne considère comme erreur de permission que les violations RLS portant
+    // sur les messages ou les conversations. Une violation RLS sur le stockage
+    // (bucket chat-audio, table storage.objects) doit être traitée comme une
+    // erreur technique, pas comme un refus d'accès à la conversation.
+    return (
+      text.includes('messages') ||
+      text.includes('conversation') ||
+      text.includes('conversation_members')
+    );
+  }
+
   const text = error instanceof Error ? error.message.toLowerCase() : '';
 
-  // On ne considère comme erreur de permission que les violations RLS portant
-  // sur les messages ou les conversations. Une violation RLS sur le stockage
-  // (bucket chat-audio, table storage.objects) doit être traitée comme une
-  // erreur technique, pas comme un refus d'accès à la conversation.
   return (
     text.includes('row-level security') &&
     (text.includes('messages') ||
@@ -95,17 +108,18 @@ export function deliveryOf(
 }
 
 export function editErrorMessage(error: unknown): string {
+  const code = (error as { code?: string } | undefined)?.code;
   const text = error instanceof Error ? error.message : '';
 
-  if (text.includes('edit_window_expired')) {
+  if (code === 'edit_window_expired' || text.includes('edit_window_expired')) {
     return `The editing window (${EDIT_WINDOW_MINUTES} minutes) has expired.`;
   }
 
-  if (text.includes('forbidden')) {
+  if (code === 'forbidden' || text.includes('forbidden')) {
     return "You can't edit this message.";
   }
 
-  if (text.includes('not_editable')) {
+  if (code === 'not_editable' || text.includes('not_editable')) {
     return 'This message can no longer be edited.';
   }
 

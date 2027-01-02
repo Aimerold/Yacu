@@ -126,9 +126,14 @@ export async function uploadChatImage(
   if (!error) return;
 
   const message = error.message.toLowerCase();
+  const statusCode = (error as { statusCode?: number }).statusCode;
 
   // Le fichier a déjà été envoyé lors d'une tentative précédente
-  if (message.includes('already exists') || message.includes('duplicate')) {
+  if (
+    statusCode === 409 ||
+    message.includes('already exists') ||
+    message.includes('duplicate')
+  ) {
     return;
   }
 

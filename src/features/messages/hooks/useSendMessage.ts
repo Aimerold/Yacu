@@ -391,7 +391,7 @@ export function useSendMessage({
       const durationMs = Math.round(prepared.durationMs);
 
       if (durationMs < 500) {
-        setNotice('Message vocal trop court.');
+        setNotice('Voice message is too short.');
         return;
       }
 
