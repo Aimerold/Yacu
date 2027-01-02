@@ -1,5 +1,24 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+/**
+ * Edge Function : envoi des notifications push de messages.
+ *
+ * Appelée par le webhook Supabase `send_push_notification` (trigger sur
+ * `messages` après insertion). Elle n'est pas consommée directement par le
+ * client mobile.
+ *
+ * Contrat de réponse JSON :
+ * - 200 skipped : { skipped: 'message_unavailable' | 'call_log' | 'conversation_unavailable' | 'no_recipients' | 'no_device' | 'notifications_disabled' }
+ * - 200 envoyé   : { sent: number, failed: number, group: boolean, recipients: number }
+ * - 500 erreur   : { error: 'server_misconfigured' | 'push_failed' }
+ * - 401          : { error: 'unauthorized' }
+ * - 400          : { error: 'bad_request' }
+ *
+ * Le champ `failed` a été ajouté pour refléter les notifications partiellement
+ * échouées (erreurs Expo ou échec réseau d'un lot). Les consommateurs actuels du
+ * webhook ne l'utilisent pas ; il est fourni à des fins d'observabilité.
+ */
+
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const ANDROID_CHANNEL_ID = 'messages_v2';
 const BODY_MAX_LENGTH = 120;
@@ -33,8 +52,14 @@ Deno.serve(async (request) => {
 
   const secret = Deno.env.get('PUSH_WEBHOOK_SECRET');
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!);
-  const serviceKey = secretKeys['default'];
+
+  let serviceKey = '';
+  try {
+    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    serviceKey = secretKeys['default'] ?? '';
+  } catch {
+    console.error('send-push-notification: invalid SUPABASE_SECRET_KEYS');
+  }
 
   if (!secret || !supabaseUrl || !serviceKey) {
     return json({ error: 'server_misconfigured' }, 500);
@@ -161,7 +186,7 @@ Deno.serve(async (request) => {
         ? conversation.name || 'Group'
         : senderName;
 
-    // ✅ CORRECTION : Gérer les fichiers ET les audios
+    // CORRECTION : Gérer les fichiers ET les audios
     const messagePreview =
       message.type === 'image'
         ? '📷 Photo'
@@ -176,7 +201,7 @@ Deno.serve(async (request) => {
         ? `${senderName}: ${messagePreview}`
         : messagePreview;
 
-    // 7. Envoyer les notifications
+    // 7. Envoyer les notifications par lots de 100 maximum.
     const payloads = validTokens.map((token) => ({
       to: token,
       title,
@@ -191,34 +216,81 @@ Deno.serve(async (request) => {
       },
     }));
 
-    const response = await fetch(EXPO_PUSH_URL, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payloads),
-    });
+    let sent = 0;
+    let failed = 0;
+    const invalidTokens: string[] = [];
+    const BATCH_SIZE = 100;
 
-    const result = (await response.json()) as { data?: ExpoTicket[] };
-    const tickets = result.data ?? [];
+    for (let i = 0; i < payloads.length; i += BATCH_SIZE) {
+      const batch = payloads.slice(i, i + BATCH_SIZE);
+      const batchTokens = validTokens.slice(i, i + BATCH_SIZE);
 
-    // 8. Nettoyer les tokens invalides
-    const invalid = tickets
-      .map((ticket, index) => ({ ticket, token: validTokens[index] }))
-      .filter(
-        ({ ticket }) =>
-          ticket.status === 'error' &&
-          ticket.details?.error === 'DeviceNotRegistered',
-      )
-      .map(({ token }) => token);
+      try {
+        const response = await fetch(EXPO_PUSH_URL, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(batch),
+        });
 
-    if (invalid.length > 0) {
-      await admin.from('push_tokens').delete().in('token', invalid);
+        if (!response.ok) {
+          failed += batch.length;
+          console.error(
+            `send-push-notification: Expo HTTP ${response.status}`
+          );
+          continue;
+        }
+
+        const result = (await response.json()) as {
+          data?: ExpoTicket[];
+          errors?: { message: string }[];
+        };
+        const tickets = result.data ?? [];
+
+        for (const ticket of tickets) {
+          if (ticket.status === 'error') {
+            failed += 1;
+          } else {
+            sent += 1;
+          }
+        }
+
+        if (result.errors && result.errors.length > 0) {
+          failed += result.errors.length;
+        }
+
+        // 8. Nettoyer les tokens invalides
+        const batchInvalid = tickets
+          .map((ticket, index) => ({
+            ticket,
+            token: batchTokens[index],
+          }))
+          .filter(
+            ({ ticket }) =>
+              ticket.status === 'error' &&
+              ticket.details?.error === 'DeviceNotRegistered'
+          )
+          .map(({ token }) => token);
+
+        invalidTokens.push(...batchInvalid);
+      } catch (fetchError) {
+        failed += batch.length;
+        console.error(
+          'send-push-notification: batch fetch failed:',
+          fetchError
+        );
+      }
+    }
+
+    if (invalidTokens.length > 0) {
+      await admin.from('push_tokens').delete().in('token', invalidTokens);
     }
 
     return json({
-      sent: tickets.filter((t) => t.status === 'ok').length,
+      sent,
+      failed,
       group: conversation.type === 'group',
       recipients: recipientIds.length,
     });

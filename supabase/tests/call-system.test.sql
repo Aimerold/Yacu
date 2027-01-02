@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(40);
 
 -- =============================================================================
 -- Fixtures
@@ -32,7 +32,9 @@ values
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', 'direct', true),
   ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555', '11111111-1111-1111-1111-111111111111', 'direct', true),
   ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111', '66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'direct', true),
-  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'direct', true)
+  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'direct', true),
+  ('77777777-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', '66666666-6666-6666-6666-666666666666', '22222222-2222-2222-2222-222222222222', 'direct', true),
+  ('88888888-8888-8888-8888-888888888888', '22222222-2222-2222-2222-222222222222', '55555555-5555-5555-5555-555555555555', '22222222-2222-2222-2222-222222222222', 'direct', true)
 on conflict (id) do nothing;
 
 insert into public.conversation_members (conversation_id, user_id)
@@ -48,8 +50,26 @@ values
   ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '11111111-1111-1111-1111-111111111111'),
   ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '66666666-6666-6666-6666-666666666666'),
   ('ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222'),
-  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '33333333-3333-3333-3333-333333333333')
+  ('ffffffff-ffff-ffff-ffff-ffffffffffff', '33333333-3333-3333-3333-333333333333'),
+  ('77777777-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222'),
+  ('77777777-7777-7777-7777-777777777777', '66666666-6666-6666-6666-666666666666'),
+  ('88888888-8888-8888-8888-888888888888', '22222222-2222-2222-2222-222222222222'),
+  ('88888888-8888-8888-8888-888888888888', '55555555-5555-5555-5555-555555555555')
 on conflict (conversation_id, user_id) do nothing;
+
+-- =============================================================================
+-- Désactivation locale des triggers HTTP
+-- =============================================================================
+-- start_call insère une ligne dans public.calls, ce qui déclenche
+-- "send-call-notification". Celui-ci appelle yacu_call_edge_function(), qui
+-- nécessite les secrets Vault (yacu_edge_functions, yacu_webhook_secret).
+-- En environnement de test local ces secrets ne sont pas présents.
+-- On désactive donc temporairement les triggers HTTP pour tester la logique SQL
+-- de start_call sans effectuer d'appel réel ni nécessiter de secrets.
+-- Les triggers sont réactivés en fin de test avant le rollback.
+-- =============================================================================
+alter table public.calls disable trigger "send-call-notification";
+alter table public.messages disable trigger "push_on_message_insert";
 
 -- =============================================================================
 -- A. Permissions
@@ -227,7 +247,7 @@ update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now(
 -- =============================================================================
 
 insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
-values ('00000000-0000-0000-0000-000000000002', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '66666666-6666-6666-6666-666666666666', 'ringing', 'private', 'audio');
+values ('00000000-0000-0000-0000-000000000002', '77777777-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', '66666666-6666-6666-6666-666666666666', 'ringing', 'private', 'audio');
 
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
@@ -289,7 +309,7 @@ update public.calls set status = 'ended', end_reason = 'hangup', ended_at = now(
 where id = (select call_id from test_call_ids where label = 'audioRinging');
 
 insert into public.calls (id, conversation_id, caller_id, callee_id, status, type, mode)
-values ('00000000-0000-0000-0000-000000000003', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '22222222-2222-2222-2222-222222222222', '55555555-5555-5555-5555-555555555555', 'ringing', 'private', 'audio');
+values ('00000000-0000-0000-0000-000000000003', '88888888-8888-8888-8888-888888888888', '22222222-2222-2222-2222-222222222222', '55555555-5555-5555-5555-555555555555', 'ringing', 'private', 'audio');
 
 select lives_ok(
   $$ insert into test_call_ids (label, call_id)
@@ -320,7 +340,7 @@ select ok(
       (select pg_get_functiondef(oid)
        from pg_proc
        where proname = 'end_call'
-         and pg_get_function_identity_arguments(oid) = 'p_call_id uuid, p_status text, p_end_reason text default NULL::text'),
+         and pg_get_function_identity_arguments(oid) = 'p_call_id uuid, p_status text, p_end_reason text'),
       ''
     )
   ) like '%for update%',
@@ -452,5 +472,10 @@ select ok(
 );
 
 select * from finish();
+
+-- Réactivation des triggers pour ne pas affecter les autres tests/sessions.
+alter table public.calls enable trigger "send-call-notification";
+alter table public.messages enable trigger "push_on_message_insert";
+
 rollback;
 

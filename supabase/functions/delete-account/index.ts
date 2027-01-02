@@ -1,3 +1,5 @@
+
+
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -208,17 +210,23 @@ Deno.serve(async (request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
 
-  const publishableKeys = JSON.parse(
-    Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')!
-  );
+  let anonKey = '';
+  let serviceKey = '';
 
-  const anonKey = publishableKeys['default'];
+  try {
+    const publishableKeys = JSON.parse(
+      Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}'
+    );
+    anonKey = publishableKeys['default'] ?? '';
 
-  const secretKeys = JSON.parse(
-    Deno.env.get('SUPABASE_SECRET_KEYS')!
-  );
-
-  const serviceKey = secretKeys['default'];
+    const secretKeys = JSON.parse(
+      Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}'
+    );
+    serviceKey = secretKeys['default'] ?? '';
+  } catch {
+    console.error('delete-account: invalid key configuration');
+    return json({ error: 'server_misconfigured' }, 500);
+  }
 
   if (!supabaseUrl || !anonKey || !serviceKey) {
     console.error('delete-account: configuration serveur incomplète');
@@ -305,7 +313,15 @@ Deno.serve(async (request) => {
       );
     }
 
-    // 5. Profil : supprime en cascade conversations, messages, blocages,
+    // 5. Compte d'authentification supprimé en premier. La table profiles
+    //    référence auth.users avec ON DELETE CASCADE, donc le profil est
+    //    nettoyé automatiquement ; la suppression explicite ci-dessous est
+    //    une redondance défensive.
+    const { error: authError } = await admin.auth.admin.deleteUser(user.id);
+
+    if (authError) throw new Error(authError.message);
+
+    // 6. Profil : supprime en cascade conversations, messages, blocages,
     //    signalements, amitiés, réglages et présence
     const { error: profileError } = await admin
       .from('profiles')
@@ -313,11 +329,6 @@ Deno.serve(async (request) => {
       .eq('id', user.id);
 
     if (profileError) throw new Error(profileError.message);
-
-    // 6. Compte d'authentification
-    const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
-
-    if (deleteError) throw new Error(deleteError.message);
 
     return json({ ok: true, cleanup: cleanupResults });
   } catch (e) {

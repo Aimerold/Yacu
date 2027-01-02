@@ -241,8 +241,12 @@ insert into auth.users (
   raw_app_meta_data, raw_user_meta_data, is_super_admin
 )
 values
-  ('80000000-0000-0000-0000-000000000001', 'group-admin@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false),
-  ('80000000-0000-0000-0000-000000000002', 'group-member@yacu.test', 'disabled', now(), now(), now(), '{}', '{}', false)
+  ('80000000-0000-0000-0000-000000000001', 'group-admin@yacu.test', 'disabled', now(), now(), now(), '{}',
+   -- Fournir un username unique pour éviter la collision générée par handle_new_yacu_user
+   -- (qui utiliserait par défaut le préfixe d'ID commun user_80000000).
+   jsonb_build_object('username', 'group_admin', 'display_name', 'Group Admin'), false),
+  ('80000000-0000-0000-0000-000000000002', 'group-member@yacu.test', 'disabled', now(), now(), now(), '{}',
+   jsonb_build_object('username', 'group_member', 'display_name', 'Group Member'), false)
 on conflict (id) do nothing;
 
 insert into public.profiles (id, username, display_name, created_at, updated_at)

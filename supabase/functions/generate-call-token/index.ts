@@ -1,6 +1,33 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { AccessToken } from 'npm:livekit-server-sdk@2';
 
+function getEnv(name: string): string {
+  return Deno.env.get(name) ?? '';
+}
+
+function getServiceRoleKey(): string {
+  const plain = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+  if (plain) return plain;
+
+  const map = getEnv('SUPABASE_SECRET_KEYS');
+  if (map) {
+    try {
+      const parsed = JSON.parse(map) as Record<string, string>;
+      return parsed['default'] ?? '';
+    } catch {
+      // fall through
+    }
+  }
+  return '';
+}
+
+function isValidUuid(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
@@ -20,6 +47,17 @@ Deno.serve(async (req) => {
     );
   }
 
+  const supabaseUrl = getEnv('SUPABASE_URL');
+  const anonKey = getEnv('SUPABASE_ANON_KEY');
+  const serviceKey = getServiceRoleKey();
+
+  if (!supabaseUrl || !anonKey || !serviceKey) {
+    return new Response(
+      JSON.stringify({ error: 'Server misconfigured.' }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+
   const authHeader = req.headers.get('Authorization');
   if (!authHeader) {
     return new Response(
@@ -29,13 +67,10 @@ Deno.serve(async (req) => {
   }
 
   // 1. Client Supabase pour vérifier l'utilisateur (avec la clé anon)
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-    {
-      global: { headers: { Authorization: authHeader } },
-    }
-  );
+  const supabase = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -45,8 +80,8 @@ Deno.serve(async (req) => {
     );
   }
 
-  // 2. Récupération du body
-  let body: { callId?: string; conversationId?: string };
+  // 2. Récupération et validation du body
+  let body: { callId?: unknown; conversationId?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -57,18 +92,17 @@ Deno.serve(async (req) => {
   }
 
   const { callId, conversationId } = body;
-  if (!callId || !conversationId) {
+  if (!isValidUuid(callId) || !isValidUuid(conversationId)) {
     return new Response(
-      JSON.stringify({ error: 'callId and conversationId are required.' }),
+      JSON.stringify({ error: 'callId and conversationId must be valid UUIDs.' }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
 
   // 3. Client Admin pour lire la table 'calls' (avec la clé service_role)
-  const serviceClient = createClient(
-    Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  );
+  const serviceClient = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   const deny = (error: string, status: number) =>
     new Response(JSON.stringify({ error }), {

@@ -9,8 +9,16 @@ select has_table(
   'user_conversation_translation_settings existe'
 );
 
-select has_column('public', 'message_translations', 'source_content_hash');
-select has_column('public', 'user_conversation_translation_settings', 'target_language');
+-- pgTAP local n'expose pas la variante 3 arguments de has_column ;
+-- on fournit explicitement une description pour utiliser la signature 4 arguments.
+select has_column(
+  'public', 'message_translations', 'source_content_hash',
+  'message_translations.source_content_hash existe'
+);
+select has_column(
+  'public', 'user_conversation_translation_settings', 'target_language',
+  'user_conversation_translation_settings.target_language existe'
+);
 
 select col_is_pk(
   'public',
@@ -34,14 +42,16 @@ select policies_are(
   'seule la politique de lecture membre est définie'
 );
 
+-- Les politiques ont été créées dans la migration 20261225120000_yacu_translate_v1.sql
+-- avec le préfixe translation_settings_ et le suffixe _member.
 select policies_are(
   'public',
   'user_conversation_translation_settings',
   ARRAY[
-    'user_conversation_translation_settings_select_own',
-    'user_conversation_translation_settings_insert_own',
-    'user_conversation_translation_settings_update_own',
-    'user_conversation_translation_settings_delete_own'
+    'translation_settings_select_own_member',
+    'translation_settings_insert_own_member',
+    'translation_settings_update_own_member',
+    'translation_settings_delete_own_member'
   ],
   'politiques CRUD propres aux préférences utilisateur'
 );

@@ -20,7 +20,14 @@ select
   now(),
   now(),
   '{}',
-  '{}',
+  -- Le trigger handle_new_yacu_user génère un username à partir de raw_user_meta_data
+  -- ou, à défaut, des 8 premiers caractères de l'ID. Tous les utilisateurs de cette
+  -- fixture partageant le même préfixe, il faut fournir un username explicite et
+  -- unique pour éviter la violation de profiles_username_lower_unique.
+  jsonb_build_object(
+    'username', format('group_call_user_%s', user_no),
+    'display_name', format('Group Call User %s', user_no)
+  ),
   false
 from generate_series(1, 16) as users(user_no)
 on conflict (id) do nothing;
@@ -64,6 +71,13 @@ values
   ('72000000-0000-0000-0000-000000000006', '71000000-0000-0000-0000-000000000015'),
   ('72000000-0000-0000-0000-000000000006', '71000000-0000-0000-0000-000000000016')
 on conflict (conversation_id, user_id) do nothing;
+
+-- Désactivation locale des triggers HTTP pour isoler les tests de la logique SQL.
+-- start_group_call insère dans public.calls, ce qui déclenche "send-call-notification"
+-- et appelle yacu_call_edge_function(). Les secrets Vault n'étant pas disponibles en
+-- local, on neutralise temporairement les triggers HTTP et on les réactive en fin de test.
+alter table public.calls disable trigger "send-call-notification";
+alter table public.messages disable trigger "push_on_message_insert";
 
 create temporary table if not exists test_group_call_ids (
   label text primary key,
@@ -384,4 +398,9 @@ select results_eq(
 );
 
 select * from finish();
+
+-- Réactivation des triggers pour ne pas affecter les autres tests/sessions.
+alter table public.calls enable trigger "send-call-notification";
+alter table public.messages enable trigger "push_on_message_insert";
+
 rollback;
