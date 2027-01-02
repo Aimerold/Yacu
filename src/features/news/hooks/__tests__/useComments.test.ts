@@ -9,27 +9,61 @@ const mockGetPostComments = jest.fn();
 const mockAddComment = jest.fn();
 const mockDeleteComment = jest.fn();
 
-jest.mock('@/services/news.service', () => ({
-  getPostComments: (...args: unknown[]) => mockGetPostComments(...args),
-  addComment: (...args: unknown[]) => mockAddComment(...args),
-  deleteComment: (...args: unknown[]) => mockDeleteComment(...args),
-  getNewsErrorMessage: (error: unknown) => {
-    const message =
-      typeof error === 'string'
-        ? error
-        : error instanceof Error
-          ? error.message
-          : '';
+jest.mock('@/services/news.service', () => {
+  const mockNewsError = class NewsError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+      this.name = 'NewsError';
+    }
+  };
 
-    if (message.includes('post_not_found')) return 'Post not found.';
-    if (message.includes('rate_limited'))
-      return 'You have commented too many times. Try again in a moment.';
-    if (message.includes('forbidden')) return "You do not have permission to do that.";
-    if (message.includes('comment_not_found')) return 'This comment is no longer available.';
-    return 'An error occurred. Try again.';
-  },
-}));
+  return {
+    getPostComments: (...args: unknown[]) => mockGetPostComments(...args),
+    addComment: (...args: unknown[]) => mockAddComment(...args),
+    deleteComment: (...args: unknown[]) => mockDeleteComment(...args),
+    NewsError: mockNewsError,
+    getNewsErrorMessage: (error: unknown) => {
+      if (error instanceof mockNewsError) {
+        const code = error.code;
+        if (code === 'post_not_found') return 'Post not found.';
+        if (code === 'rate_limited')
+          return 'You have commented too many times. Try again in a moment.';
+        if (code === 'forbidden') return "You do not have permission to do that.";
+        if (code === 'comment_not_found')
+          return 'This comment is no longer available.';
+        return 'An error occurred. Try again.';
+      }
 
+      const message =
+        typeof error === 'string'
+          ? error
+          : error instanceof Error
+            ? error.message
+            : '';
+
+      if (message.includes('post_not_found')) return 'Post not found.';
+      if (message.includes('rate_limited'))
+        return 'You have commented too many times. Try again in a moment.';
+      if (message.includes('forbidden')) return "You do not have permission to do that.";
+      if (message.includes('comment_not_found')) return 'This comment is no longer available.';
+      return 'An error occurred. Try again.';
+    },
+    getNewsErrorCode: (error: unknown) => {
+      const e = error as { code?: string; message?: string } | undefined;
+      if (e?.code) return e.code;
+      const message = e?.message ?? '';
+      if (message.includes('post_not_found')) return 'post_not_found';
+      if (message.includes('rate_limited')) return 'rate_limited';
+      if (message.includes('forbidden')) return 'forbidden';
+      if (message.includes('comment_not_found')) return 'comment_not_found';
+      return '';
+    },
+  };
+});
+
+import { NewsError } from '@/services/news.service';
 import { useComments } from '@/features/news/hooks/useComments';
 
 function makeComment(overrides: Partial<PostComment> = {}): PostComment {
@@ -302,7 +336,9 @@ describe('useComments', () => {
     ]).mockResolvedValueOnce([
       makeComment({ id: 'root', parentId: null }),
     ]);
-    mockAddComment.mockRejectedValueOnce(new Error('comment_not_found'));
+    mockAddComment.mockRejectedValueOnce(
+      new NewsError('comment_not_found', 'This comment is no longer available.')
+    );
 
     const { result } = await renderHook(() => useComments('post-1', 'user-me'));
 
@@ -676,7 +712,9 @@ describe('useComments', () => {
   });
 
   it('expose postGone si la publication est introuvable', async () => {
-    mockGetPostComments.mockRejectedValueOnce(new Error('post_not_found'));
+    mockGetPostComments.mockRejectedValueOnce(
+      new NewsError('post_not_found', 'Post not found.')
+    );
 
     const { result } = await renderHook(() => useComments('post-1', 'user-me'));
 
@@ -692,7 +730,9 @@ describe('useComments', () => {
 
   it('expose postGone si l ajout echoue avec post_not_found', async () => {
     mockGetPostComments.mockResolvedValueOnce([]);
-    mockAddComment.mockRejectedValueOnce(new Error('post_not_found'));
+    mockAddComment.mockRejectedValueOnce(
+      new NewsError('post_not_found', 'Post not found.')
+    );
 
     const { result } = await renderHook(() => useComments('post-1', 'user-me'));
 

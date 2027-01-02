@@ -3,8 +3,10 @@ import type { PostComment } from '@/services/news.service';
 import {
   addComment,
   deleteComment,
+  getNewsErrorCode,
   getNewsErrorMessage,
   getPostComments,
+  NewsError,
 } from '@/services/news.service';
 
 const PAGE_SIZE = 50;
@@ -214,12 +216,12 @@ export function useComments(
       } catch (e) {
         if (generation !== requestRef.current) return;
 
-        const message = getNewsErrorMessage(e);
+        const code = e instanceof NewsError ? e.code : getNewsErrorCode(e);
 
-        if (message === 'Post not found.' || message.includes('post_not_found')) {
+        if (code === 'post_not_found') {
           setPostGone(true);
         } else {
-          setError(message);
+          setError(getNewsErrorMessage(e));
         }
       } finally {
         if (generation === requestRef.current) {
@@ -271,14 +273,12 @@ export function useComments(
 
       await load();
     } catch (e) {
+      const code = e instanceof NewsError ? e.code : getNewsErrorCode(e);
       const message = getNewsErrorMessage(e);
 
-      if (message === 'Post not found.' || message.includes('post_not_found')) {
+      if (code === 'post_not_found') {
         setPostGone(true);
-      } else if (
-        message === 'This comment is no longer available.' ||
-        message.includes('comment_not_found')
-      ) {
+      } else if (code === 'comment_not_found') {
         setSendError(message);
         setReplyingToState(null);
         setExpandedIds(new Set());

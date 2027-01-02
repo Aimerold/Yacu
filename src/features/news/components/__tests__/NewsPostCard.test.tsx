@@ -3,6 +3,7 @@ import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import NewsPostCard from '@/features/news/components/NewsPostCard';
 import type { FeedPost } from '@/services/news.service';
+import { reportPost } from '@/services/news.service';
 
 function makePost(overrides: Partial<FeedPost> = {}): FeedPost {
   return {
@@ -178,6 +179,54 @@ describe('NewsPostCard interaction', () => {
     });
 
     alertSpy.mockRestore();
+    jest.useRealTimers();
+  });
+});
+
+describe('NewsPostCard reporting', () => {
+  it('proposes all report reasons including Other', async () => {
+    const post = makePost();
+    const { getByLabelText, getByText } = await render(
+      <NewsPostCard
+        post={post}
+        myId="user-me"
+        onLike={jest.fn()}
+        onDelete={jest.fn()}
+      />
+    );
+
+    await fireEvent.press(getByLabelText('Report'));
+
+    expect(getByText('Spam or advertising')).toBeTruthy();
+    expect(getByText('Harassment or threats')).toBeTruthy();
+    expect(getByText('Inappropriate content')).toBeTruthy();
+    expect(getByText('Impersonation')).toBeTruthy();
+    expect(getByText('Other')).toBeTruthy();
+  });
+
+  it('sends a report with reason other', async () => {
+    jest.useFakeTimers();
+    const mockedReportPost = reportPost as jest.MockedFunction<typeof reportPost>;
+    mockedReportPost.mockResolvedValue(undefined);
+    const post = makePost();
+
+    const { getByLabelText, getByText } = await render(
+      <NewsPostCard
+        post={post}
+        myId="user-me"
+        onLike={jest.fn()}
+        onDelete={jest.fn()}
+      />
+    );
+
+    await fireEvent.press(getByLabelText('Report'));
+    await fireEvent.press(getByText('Other'));
+    await fireEvent.press(getByText('Send'));
+
+    await waitFor(() => {
+      expect(mockedReportPost).toHaveBeenCalledWith(post.id, 'other');
+    });
+
     jest.useRealTimers();
   });
 });

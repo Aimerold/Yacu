@@ -114,74 +114,109 @@ export class NewsError extends Error {
 
 /** Retourne un message d'erreur lisible à partir d'une erreur serveur. */
 export function getNewsErrorMessage(error: unknown): string {
-  let message = '';
+  const code = getNewsErrorCode(error);
 
+  // Dispatch prioritaire sur le code métier stable.
+  switch (code) {
+    case 'not_authenticated':
+      return 'Sign in to post or interact.';
+    case 'empty_post':
+      return 'The post cannot be empty.';
+    case 'content_too_long':
+      return 'The content is too long.';
+    case 'invalid_visibility':
+      return 'Invalid visibility.';
+    case 'invalid_image_path':
+      return 'Invalid image.';
+    case 'post_not_found':
+      return 'Post not found.';
+    case 'forbidden_own_comment':
+      return "You can't report your own comment.";
+    case 'forbidden':
+      return 'You do not have permission to do that.';
+    case 'invalid_content':
+      return 'Invalid content.';
+    case 'invalid_reason':
+      return 'Invalid report reason.';
+    case 'rate_limited_report':
+      return 'You have reported too many times. Try again later.';
+    case 'rate_limited':
+      return 'You have posted too many times. Try again in a moment.';
+    case 'comment_not_found':
+      return 'This comment is no longer available.';
+  }
+
+  // Fallback pour les erreurs héritées qui n'ont pas encore été converties
+  // en NewsError ou dont le code n'a pas pu être extrait.
+  const rawMessage = getServerErrorMessage(error);
+
+  if (rawMessage.includes('not_authenticated')) {
+    return 'Sign in to post or interact.';
+  }
+  if (rawMessage.includes('empty_post')) {
+    return 'The post cannot be empty.';
+  }
+  if (rawMessage.includes('content_too_long')) {
+    return 'The content is too long.';
+  }
+  if (rawMessage.includes('invalid_visibility')) {
+    return 'Invalid visibility.';
+  }
+  if (rawMessage.includes('invalid_image_path')) {
+    return 'Invalid image.';
+  }
+  if (rawMessage.includes('post_not_found')) {
+    return 'Post not found.';
+  }
+  if (rawMessage.includes('forbidden_own_comment')) {
+    return "You can't report your own comment.";
+  }
+  if (rawMessage.includes('forbidden')) {
+    return 'You do not have permission to do that.';
+  }
+  if (rawMessage.includes('invalid_content')) {
+    return 'Invalid content.';
+  }
+  if (rawMessage.includes('invalid_reason')) {
+    return 'Invalid report reason.';
+  }
+  if (rawMessage.includes('rate_limited_report')) {
+    return 'You have reported too many times. Try again later.';
+  }
+  if (rawMessage.includes('rate_limited')) {
+    return 'You have posted too many times. Try again in a moment.';
+  }
+  if (rawMessage.includes('comment_not_found')) {
+    return 'This comment is no longer available.';
+  }
+
+  return 'An error occurred. Try again.';
+}
+
+/** Extrait le message brut d'une erreur serveur pour les fallbacks. */
+function getServerErrorMessage(error: unknown): string {
   if (typeof error === 'string') {
-    message = error;
-  } else if (error instanceof Error) {
-    message = error.message;
-  } else if (
+    return error;
+  }
+
+  if (error instanceof NewsError) {
+    return error.message;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (
     error &&
     typeof error === 'object' &&
     'message' in error &&
     typeof (error as { message?: unknown }).message === 'string'
   ) {
-    message = (error as { message: string }).message;
+    return (error as { message: string }).message;
   }
 
-  if (message.includes('not_authenticated')) {
-    return 'Sign in to post or interact.';
-  }
-
-  if (message.includes('empty_post')) {
-    return 'The post cannot be empty.';
-  }
-
-  if (message.includes('content_too_long')) {
-    return 'The content is too long.';
-  }
-
-  if (message.includes('invalid_visibility')) {
-    return 'Invalid visibility.';
-  }
-
-  if (message.includes('invalid_image_path')) {
-    return 'Invalid image.';
-  }
-
-  if (message.includes('post_not_found')) {
-    return 'Post not found.';
-  }
-
-  if (message.includes('forbidden_own_comment')) {
-    return "You can't report your own comment.";
-  }
-
-  if (message.includes('forbidden')) {
-    return 'You do not have permission to do that.';
-  }
-
-  if (message.includes('invalid_content')) {
-    return 'Invalid content.';
-  }
-
-  if (message.includes('invalid_reason')) {
-    return 'Invalid report reason.';
-  }
-
-  if (message.includes('rate_limited_report')) {
-    return 'You have reported too many times. Try again later.';
-  }
-
-  if (message.includes('rate_limited')) {
-    return 'You have posted too many times. Try again in a moment.';
-  }
-
-  if (message.includes('comment_not_found')) {
-    return 'This comment is no longer available.';
-  }
-
-  return 'An error occurred. Try again.';
+  return '';
 }
 
 /** Récupère le fil d'actualité. */
@@ -195,7 +230,7 @@ export async function getFeed(
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 
   return ((data ?? []) as unknown[]).map(mapFeedPost);
@@ -245,10 +280,10 @@ export async function createPost({
     }
 
     if (error) {
-      throw new Error(getNewsErrorMessage(error));
+      throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
     }
 
-    throw new Error(getNewsErrorMessage(null));
+    throw new NewsError('unknown_error', getNewsErrorMessage(null));
   }
 
   return String(data);
@@ -261,7 +296,7 @@ export async function deletePost(postId: string): Promise<void> {
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 }
 
@@ -272,7 +307,7 @@ export async function toggleReaction(postId: string): Promise<boolean> {
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 
   return Boolean(data);
@@ -294,10 +329,13 @@ export async function addComment(
     const rawMessage = error.message ?? '';
 
     if (typeof rawMessage === 'string' && rawMessage.includes('rate_limited')) {
-      throw new Error('You have commented too many times. Try again in a moment.');
+      throw new NewsError(
+        'rate_limited',
+        'You have commented too many times. Try again in a moment.'
+      );
     }
 
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 
   return String(data);
@@ -310,7 +348,7 @@ export async function deleteComment(commentId: string): Promise<void> {
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 }
 
@@ -327,7 +365,7 @@ export async function getPostComments(
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 
   return ((data ?? []) as unknown[]).map(mapPostComment);
@@ -344,7 +382,7 @@ export async function reportPost(
   });
 
   if (error) {
-    throw new Error(getNewsErrorMessage(error));
+    throw new NewsError(getNewsErrorCode(error), getNewsErrorMessage(error));
   }
 }
 
@@ -357,6 +395,15 @@ function getServerErrorCode(error: unknown): string {
   if (typeof error === 'string') return error;
 
   return '';
+}
+
+/** Retourne le code d'erreur stable contenu dans une erreur du fil d'actualité. */
+export function getNewsErrorCode(error: unknown): string {
+  if (error instanceof NewsError) {
+    return error.code;
+  }
+
+  return getServerErrorCode(error);
 }
 
 /** Signale un commentaire. */

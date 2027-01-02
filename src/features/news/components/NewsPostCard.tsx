@@ -15,13 +15,7 @@ import { colors } from '@/theme/tokens';
 import { formatRelativeTime } from '@/utils/format';
 import type { FeedPost } from '@/services/news.service';
 import { reportPost } from '@/services/news.service';
-
-const REPORT_REASONS = [
-  { value: 'inappropriate', label: 'Inappropriate content' },
-  { value: 'harassment', label: 'Harassment or threats' },
-  { value: 'spam', label: 'Spam or advertising' },
-  { value: 'impersonation', label: 'Impersonation' },
-];
+import { REPORT_REASONS } from '@/features/news/reportReasons';
 
 type Props = {
   post: FeedPost;
