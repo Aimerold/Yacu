@@ -39,6 +39,26 @@ export type Call = {
   ended_at: string | null;
 };
 
+/** Erreur métier d'appel, porte un code stable pour les consommateurs. */
+export class CallError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'CallError';
+  }
+}
+
+function getRpcErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const raw = (error as { message: string }).message;
+    if (typeof raw === 'string' && /^[a-z0-9_]+$/.test(raw)) return raw;
+  }
+
+  return 'unknown_error';
+}
+
 async function getCurrentUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
 
@@ -61,19 +81,24 @@ async function startPrivateCall(
   });
 
   if (error) {
-    if (error.message.includes('call_already_ringing')) {
-      throw new Error('A call is already in progress in this conversation.');
+    const code = getRpcErrorCode(error);
+
+    if (code === 'call_already_ringing') {
+      throw new CallError(
+        'call_already_ringing',
+        'A call is already in progress in this conversation.'
+      );
     }
 
-    if (error.message.includes('user_already_in_call')) {
-      throw new Error('A call is already in progress.');
+    if (code === 'user_already_in_call') {
+      throw new CallError('user_already_in_call', 'A call is already in progress.');
     }
 
-    if (error.message.includes('invalid_call_mode')) {
-      throw new Error('Invalid call mode.');
+    if (code === 'invalid_call_mode') {
+      throw new CallError('invalid_call_mode', 'Invalid call mode.');
     }
 
-    throw new Error(error.message);
+    throw new CallError(code, error.message);
   }
 
   return data as Call;
@@ -108,19 +133,24 @@ export async function startGroupCall(
   });
 
   if (error) {
-    if (error.message.includes('call_already_ringing')) {
-      throw new Error('A call is already in progress in this conversation.');
+    const code = getRpcErrorCode(error);
+
+    if (code === 'call_already_ringing') {
+      throw new CallError(
+        'call_already_ringing',
+        'A call is already in progress in this conversation.'
+      );
     }
 
-    if (error.message.includes('user_already_in_call')) {
-      throw new Error('A call is already in progress.');
+    if (code === 'user_already_in_call') {
+      throw new CallError('user_already_in_call', 'A call is already in progress.');
     }
 
-    if (error.message.includes('invalid_call_mode')) {
-      throw new Error('Invalid call mode.');
+    if (code === 'invalid_call_mode') {
+      throw new CallError('invalid_call_mode', 'Invalid call mode.');
     }
 
-    throw new Error(error.message);
+    throw new CallError(code, error.message);
   }
 
   return data as Call;
@@ -132,7 +162,7 @@ export async function acceptGroupCallInvitation(callId: string): Promise<void> {
     p_call_id: callId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Refuse une invitation à un appel de groupe. */
@@ -141,21 +171,21 @@ export async function declineGroupCallInvitation(callId: string): Promise<void> 
     p_call_id: callId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Rejoint un appel de groupe en cours. */
 export async function joinGroupCall(callId: string): Promise<void> {
   const { error } = await supabase.rpc('join_call', { p_call_id: callId });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Quitte un appel de groupe en cours. */
 export async function leaveGroupCall(callId: string): Promise<void> {
   const { error } = await supabase.rpc('leave_call', { p_call_id: callId });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Termine un appel de groupe. */
@@ -168,7 +198,7 @@ export async function endGroupCall(
     p_end_reason: endReason,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Met à jour le statut d'un appel : uniquement pour l'acceptation. */
@@ -181,7 +211,7 @@ export async function updateCallStatus(
     p_new_status: status,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Termine un appel avec un statut terminal et une raison de fin. */
@@ -196,7 +226,7 @@ export async function endCall(
     p_end_reason: endReason ?? null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Marque un appel comme manqué après un délai sans réponse. */
@@ -209,7 +239,7 @@ export async function markCallMissed(
     p_end_reason: endReason,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 }
 
 /** Statuts possibles d'une ligne de call_participants. */
@@ -239,7 +269,7 @@ export async function getCallType(callId: string): Promise<CallType | null> {
     .eq('id', callId)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   return (data?.type as CallType | undefined) ?? null;
 }
@@ -265,7 +295,7 @@ export async function getGroupCallParticipants(
     )
     .eq('call_id', callId);
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   return ((data ?? []) as unknown as {
     user_id: string;
@@ -395,7 +425,7 @@ export async function getCallById(callId: string): Promise<Call | null> {
     .eq('id', callId)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   return (data as Call | null) ?? null;
 }
@@ -412,7 +442,7 @@ export async function getLatestCall(
     .limit(1)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   return data as Call | null;
 }
@@ -461,7 +491,7 @@ export async function getCallWithParticipant(callId: string) {
     .eq('id', callId)
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   if (!data) {
     throw new Error('Call not found.');
@@ -534,7 +564,7 @@ export async function getCallHistory() {
     .order('created_at', { ascending: false })
     .limit(50);
 
-  if (error) throw new Error(error.message);
+  if (error) throw new CallError(getRpcErrorCode(error), error.message);
 
   return (data ?? []).map((item) => {
     const isCaller = item.caller_id === currentUserId;

@@ -15,17 +15,23 @@ const mockDismissFullScreenIncomingCall = jest.fn();
 const mockLivekitConnect = jest.fn().mockResolvedValue(undefined);
 const mockLivekitDisconnect = jest.fn().mockResolvedValue(undefined);
 
-jest.mock('@/services/call.service', () => ({
-  getCallWithParticipant: jest.fn(),
-  updateCallStatus: jest.fn(),
-  endCall: jest.fn(),
-  getGroupCallInvitationInfo: (callId: string) =>
-    mockGetGroupCallInvitationInfo(callId),
-  acceptGroupCallInvitation: (callId: string) =>
-    mockAcceptGroupCallInvitation(callId),
-  declineGroupCallInvitation: (callId: string) =>
-    mockDeclineGroupCallInvitation(callId),
-}));
+jest.mock('@/services/call.service', () => {
+  const { CallError } = jest.requireActual('@/services/call.service');
+  return {
+    CallError,
+    getCallWithParticipant: jest.fn(),
+    updateCallStatus: jest.fn(),
+    endCall: jest.fn(),
+    getGroupCallInvitationInfo: (callId: string) =>
+      mockGetGroupCallInvitationInfo(callId),
+    acceptGroupCallInvitation: (callId: string) =>
+      mockAcceptGroupCallInvitation(callId),
+    declineGroupCallInvitation: (callId: string) =>
+      mockDeclineGroupCallInvitation(callId),
+  };
+});
+
+import { CallError } from '@/services/call.service';
 
 jest.mock('@/lib/notifications', () => ({
   dismissNotificationsByCallId: (callId: string) =>
@@ -205,7 +211,7 @@ describe('IncomingCallModal — appels de groupe', () => {
 
   it('affiche indisponible et ferme si accepter renvoie invitation_already_handled', async () => {
     mockAcceptGroupCallInvitation.mockRejectedValue(
-      new Error('invitation_already_handled')
+      new CallError('invitation_already_handled', 'Invitation already handled.')
     );
     const onClose = jest.fn();
     const { getByTestId, getByText } = await render(
@@ -234,7 +240,7 @@ describe('IncomingCallModal — appels de groupe', () => {
 
   it('affiche indisponible et ferme si refuser renvoie call_already_finished', async () => {
     mockDeclineGroupCallInvitation.mockRejectedValue(
-      new Error('call_already_finished')
+      new CallError('call_already_finished', 'Call already finished.')
     );
     const onClose = jest.fn();
     const { getByTestId, getByText } = await render(
@@ -262,7 +268,9 @@ describe('IncomingCallModal — appels de groupe', () => {
   });
 
   it('affiche une erreur générique si accepter échoue pour une raison inconnue', async () => {
-    mockAcceptGroupCallInvitation.mockRejectedValue(new Error('network'));
+    mockAcceptGroupCallInvitation.mockRejectedValue(
+      new CallError('network', 'Network error.')
+    );
     const onClose = jest.fn();
     const { getByTestId, getByText } = await render(
       <IncomingCallModal call={baseGroupCall as any} onClose={onClose} />
@@ -278,6 +286,28 @@ describe('IncomingCallModal — appels de groupe', () => {
 
     await waitFor(() => {
       expect(getByText("Unable to accept the call.")).toBeTruthy();
+    });
+  });
+
+  it('treats a legacy Error with a known message as unavailable', async () => {
+    mockAcceptGroupCallInvitation.mockRejectedValue(
+      new Error('forbidden')
+    );
+    const onClose = jest.fn();
+    const { getByTestId, getByText } = await render(
+      <IncomingCallModal call={baseGroupCall as any} onClose={onClose} />
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('accept-button')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(getByTestId('accept-button'));
+    });
+
+    await waitFor(() => {
+      expect(getByText("This call is no longer available.")).toBeTruthy();
     });
   });
 });

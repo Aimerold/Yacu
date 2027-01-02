@@ -10,6 +10,7 @@ import { dismissFullScreenIncomingCall } from '@/lib/full-screen-call';
 import type { Call, GroupCallInvitationInfo } from '@/services/call.service';
 import {
   acceptGroupCallInvitation,
+  CallError,
   declineGroupCallInvitation,
   endCall,
   getCallWithParticipant,
@@ -222,12 +223,19 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     return () => clearInterval(timer);
   }, [hasAcceptedEffective]);
 
-  function isUnavailableGroupError(message: string): boolean {
+  function isUnavailableGroupError(error: unknown): boolean {
+    const code =
+      error instanceof CallError
+        ? error.code
+        : error instanceof Error
+          ? error.message
+          : '';
+
     return (
-      message.includes('invitation_already_handled') ||
-      message.includes('call_already_finished') ||
-      message.includes('not_invited') ||
-      message.includes('forbidden')
+      code.includes('invitation_already_handled') ||
+      code.includes('call_already_finished') ||
+      code.includes('not_invited') ||
+      code.includes('forbidden')
     );
   }
 
@@ -246,12 +254,11 @@ export default function IncomingCallModal({ call, onClose }: Props) {
       });
     } catch (e) {
       handledRef.current = false;
-      const message = e instanceof Error ? e.message : '';
       if (__DEV__) {
         console.error('[incoming-call] accept group failed:', call.id, e);
       }
       setError(
-        isUnavailableGroupError(message)
+        isUnavailableGroupError(e)
           ? 'This call is no longer available.'
           : 'Unable to accept the call.'
       );
@@ -315,12 +322,11 @@ export default function IncomingCallModal({ call, onClose }: Props) {
     } catch (e) {
       handledRef.current = false;
       leavingRef.current = false;
-      const message = e instanceof Error ? e.message : '';
       if (__DEV__) {
         console.error('[incoming-call] decline group failed:', call.id, e);
       }
       setError(
-        isUnavailableGroupError(message)
+        isUnavailableGroupError(e)
           ? 'This call is no longer available.'
           : 'Unable to decline the call.'
       );

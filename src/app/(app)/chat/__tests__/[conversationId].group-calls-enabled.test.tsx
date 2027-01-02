@@ -218,11 +218,15 @@ jest.mock('@/features/presence/components/PresenceLabel', () => {
   };
 });
 
-jest.mock('@/services/call.service', () => ({
-  startAudioCall: jest.fn(),
-  startVideoCall: jest.fn(),
-  startGroupCall: jest.fn(),
-}));
+jest.mock('@/services/call.service', () => {
+  const { CallError } = jest.requireActual('@/services/call.service');
+  return {
+    CallError,
+    startAudioCall: jest.fn(),
+    startVideoCall: jest.fn(),
+    startGroupCall: jest.fn(),
+  };
+});
 
 jest.mock('@/services/group.service', () => ({
   getGroupMembers: jest.fn(),

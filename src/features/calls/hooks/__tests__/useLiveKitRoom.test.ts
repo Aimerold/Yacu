@@ -427,7 +427,7 @@ describe('useLiveKitRoom', () => {
     });
 
     await waitFor(() => {
-      expect(onFatalDisconnect).toHaveBeenCalledWith('Connexion perdue.');
+      expect(onFatalDisconnect).toHaveBeenCalledWith('Connection lost.');
     });
   });
 
@@ -536,6 +536,94 @@ describe('useLiveKitRoom', () => {
       facingMode: 'environment',
     });
     expect(result.current.facingMode).toBe('environment');
+  });
+
+  it('garde inRoom vrai et les toggles actifs quand tous les participants distants partent', async () => {
+    mockRoom.remoteParticipants.set('remote-1', { identity: 'remote-1' });
+
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    const participantConnectedHandlers =
+      eventHandlers.get(RoomEvent.ParticipantConnected) ?? [];
+    const participantDisconnectedHandlers =
+      eventHandlers.get(RoomEvent.ParticipantDisconnected) ?? [];
+
+    await act(async () => {
+      participantConnectedHandlers.forEach((handler) => handler());
+    });
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(true);
+      expect(result.current.inRoom).toBe(true);
+    });
+
+    mockRoom.remoteParticipants.clear();
+
+    await act(async () => {
+      participantDisconnectedHandlers.forEach((handler) => handler());
+    });
+
+    await waitFor(() => {
+      expect(result.current.connected).toBe(false);
+      expect(result.current.inRoom).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.toggleMute();
+    });
+
+    expect(
+      mockRoom.localParticipant.setMicrophoneEnabled
+    ).toHaveBeenLastCalledWith(false);
+    expect(result.current.muted).toBe(true);
+
+    await act(async () => {
+      await result.current.toggleSpeaker();
+    });
+
+    expect(AudioSession.getAudioOutputs).toHaveBeenCalled();
+    expect(AudioSession.selectAudioOutput).toHaveBeenCalledWith('speaker');
+    expect(result.current.speakerOn).toBe(true);
+  });
+
+  it('passe inRoom à faux après une déconnexion', async () => {
+    const { result } = await renderHook(() =>
+      useLiveKitRoom({
+        callId: 'call-1',
+        conversationId: 'conv-1',
+        connect: false,
+        onFatalDisconnect: jest.fn(),
+      })
+    );
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    await waitFor(() => {
+      expect(result.current.inRoom).toBe(true);
+    });
+
+    mockRoom.state = 'connected';
+
+    await act(async () => {
+      await result.current.disconnect();
+    });
+
+    await waitFor(() => {
+      expect(result.current.inRoom).toBe(false);
+    });
   });
 
   afterAll(() => {

@@ -8,7 +8,6 @@ import {
   RemoteVideoTrack,
   Room,
   Track,
-  type VideoTrack,
 } from 'livekit-client';
 import {
   ActivityIndicator,
@@ -53,13 +52,13 @@ function getRemoteVideoTrack(room: Room): RemoteVideoTrack | undefined {
   return undefined;
 }
 
-function getLocalVideoTrack(room: Room): VideoTrack | undefined {
+export function getLocalVideoTrack(room: Room): LocalVideoTrack | undefined {
   const publication = room.localParticipant?.getTrackPublication?.(
     Track.Source.Camera
   );
   const track = publication?.track;
-  if (track instanceof LocalVideoTrack || track instanceof RemoteVideoTrack) {
-    return track as VideoTrack;
+  if (track instanceof LocalVideoTrack) {
+    return track;
   }
   return undefined;
 }

@@ -1,7 +1,7 @@
 import { CALL_RINGING_TIMEOUT_SECONDS } from '@/features/calls/config';
 import { supabase } from '@/lib/supabase';
 import { dismissNotificationsByCallId } from '@/lib/notifications';
-import { markCallMissed } from '@/services/call.service';
+import { CallError, markCallMissed } from '@/services/call.service';
 import * as Sentry from '@sentry/react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -211,10 +211,14 @@ export function useCallStatus({
       } catch (error) {
         // Si l'appel a déjà été accepté entre-temps, le timeout est obsolète.
         // On ignore silencieusement pour ne pas afficher d'erreur à l'utilisateur.
-        if (
-          error instanceof Error &&
-          error.message.includes('call_already_accepted')
-        ) {
+        const code =
+          error instanceof CallError
+            ? error.code
+            : error instanceof Error
+              ? error.message
+              : '';
+
+        if (code.includes('call_already_accepted')) {
           return;
         }
 

@@ -34,6 +34,11 @@ jest.mock('@/lib/active-call', () => ({
   getActiveCallId: () => mockActiveCallId,
 }));
 
+jest.mock('@/features/calls/config', () => ({
+  CALL_RINGING_TIMEOUT_SECONDS: 45,
+  GROUP_CALLS_ENABLED: false,
+}));
+
 import { useIncomingCalls } from '@/features/calls/hooks/useIncomingCalls';
 
 type CallPayload = {

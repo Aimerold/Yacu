@@ -49,6 +49,8 @@ export type UseLiveKitRoomResult = {
   room: Room;
   connecting: boolean;
   connected: boolean;
+  /** True once the local participant has successfully joined the LiveKit room and enabled the microphone. */
+  inRoom: boolean;
   reconnecting: boolean;
   muted: boolean;
   speakerOn: boolean;
@@ -100,6 +102,7 @@ export function useLiveKitRoom({
 
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [inRoom, setInRoom] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(false);
@@ -150,6 +153,7 @@ export function useLiveKitRoom({
       await stopAudioSession();
       if (mountedRef.current) {
         setConnected(false);
+        setInRoom(false);
         setReconnecting(false);
         setCameraEnabled(false);
       }
@@ -241,6 +245,10 @@ export function useLiveKitRoom({
           return;
         }
 
+        if (mountedRef.current) {
+          setInRoom(true);
+        }
+
         if (isVideoCall) {
           if (enableCameraOnConnect && cameraPermissionGranted) {
             await room.localParticipant.setCameraEnabled(true, {
@@ -301,6 +309,7 @@ export function useLiveKitRoom({
     if (mountedRef.current) {
       setConnecting(false);
       setConnected(false);
+      setInRoom(false);
       setReconnecting(false);
       setMuted(false);
       setSpeakerOn(false);
@@ -341,7 +350,7 @@ export function useLiveKitRoom({
       clearReconnectionTimer();
       if (mountedRef.current) setReconnecting(true);
       reconnectTimerRef.current = setTimeout(() => {
-        void handleFatalDisconnect('Connexion perdue.');
+        void handleFatalDisconnect('Connection lost.');
       }, RECONNECTION_TIMEOUT_MS);
     };
 
@@ -350,15 +359,17 @@ export function useLiveKitRoom({
       if (mountedRef.current) {
         setReconnecting(false);
         setConnected(true);
+        setInRoom(true);
       }
     };
 
     const handleDisconnected = () => {
       if (mountedRef.current && !fatalRef.current) {
         setConnected(false);
+        setInRoom(false);
         setCameraEnabled(false);
         if (reconnecting) {
-          void handleFatalDisconnect('Connexion perdue.');
+          void handleFatalDisconnect('Connection lost.');
         }
       }
     };
@@ -385,7 +396,7 @@ export function useLiveKitRoom({
   }, [room, callId, reconnecting, handleFatalDisconnect, clearReconnectionTimer]);
 
   const toggleMute = useCallback(async () => {
-    if (!connected || !mountedRef.current || fatalRef.current) return;
+    if (!inRoom || !mountedRef.current || fatalRef.current) return;
 
     const nextMuted = !muted;
     try {
@@ -394,10 +405,10 @@ export function useLiveKitRoom({
     } catch {
       if (mountedRef.current) setError('Unable to change the microphone.');
     }
-  }, [connected, muted, room]);
+  }, [inRoom, muted, room]);
 
   const toggleSpeaker = useCallback(async () => {
-    if (!connected || !mountedRef.current || fatalRef.current) return;
+    if (!inRoom || !mountedRef.current || fatalRef.current) return;
 
     const nextSpeakerOn = !speakerOn;
     try {
@@ -419,10 +430,10 @@ export function useLiveKitRoom({
     } catch {
       if (mountedRef.current) setError('Unable to change the speaker.');
     }
-  }, [connected, speakerOn, getAudioSession]);
+  }, [inRoom, speakerOn, getAudioSession]);
 
   const toggleCamera = useCallback(async () => {
-    if (!isVideoCall || !connected || !mountedRef.current || fatalRef.current) {
+    if (!isVideoCall || !inRoom || !mountedRef.current || fatalRef.current) {
       return;
     }
 
@@ -448,10 +459,10 @@ export function useLiveKitRoom({
     } catch {
       if (mountedRef.current) setError('Unable to change the camera.');
     }
-  }, [isVideoCall, connected, cameraEnabled, facingMode, room]);
+  }, [isVideoCall, inRoom, cameraEnabled, facingMode, room]);
 
   const switchCamera = useCallback(async () => {
-    if (!isVideoCall || !connected || !mountedRef.current || fatalRef.current) {
+    if (!isVideoCall || !inRoom || !mountedRef.current || fatalRef.current) {
       return;
     }
 
@@ -479,12 +490,13 @@ export function useLiveKitRoom({
     } catch {
       if (mountedRef.current) setError('Unable to switch cameras.');
     }
-  }, [isVideoCall, connected, facingMode, room]);
+  }, [isVideoCall, inRoom, facingMode, room]);
 
   return {
     room,
     connecting,
     connected,
+    inRoom,
     reconnecting,
     muted,
     speakerOn,
